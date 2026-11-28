@@ -5,7 +5,12 @@ const mentions={parse:[],users:[],roles:[],repliedUser:false};
 const commands=['painelhierarquia','efetivos'].map(n=>new D.SlashCommandBuilder().setName(n).setDescription(n==='efetivos'?'Publicar a estrutura hierárquica atualizada':'Publicar a central de gestão de cargos').setDefaultMemberPermissions(P.Administrator));
 const row=(...items)=>new D.ActionRowBuilder().addComponents(...items);
 const text=s=>new D.TextDisplayBuilder().setContent(s);
-const btn=(id,label,style=B.Secondary)=>new D.ButtonBuilder().setCustomId('nh:'+id).setLabel(label).setStyle(style);
+const buttonIcons={promote:'⬆️',demote:'⬇️',inspect:'🔎',preview:'👥',roles:'🎖️',appearance:'🎨',permissions:'🛡️',channels:'📢',diagnose:'🔧',menu:'↩️',settings:'⚙️',title:'🔤',banner:'🖼️',empty:'📋',count:'🔢',order:'🔀',up:'⬆️',down:'⬇️',remove:'🗑️',clearManagers:'🔒',moveback:'↩️',rankback:'↩️',openreason:'📝'};
+const btn=(id,label,style=B.Secondary,disabled=false)=>{
+ const b=new D.ButtonBuilder().setCustomId('nh:'+id).setLabel(label).setStyle(style).setDisabled(disabled);
+ const emoji=label==='Voltar'?'↩️':buttonIcons[id.split(':')[0]];
+ if(emoji)b.setEmoji(emoji);return b;
+};
 const gear=()=>new D.ButtonBuilder().setCustomId('nh:settings').setEmoji('⚙️').setStyle(B.Secondary);
 const sep=()=>new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small);
 const roleMenu=(id,placeholder,max=1)=>new D.RoleSelectMenuBuilder().setCustomId('nh:'+id).setPlaceholder(placeholder).setMinValues(1).setMaxValues(max);
@@ -35,8 +40,7 @@ function home(i){
  const c=container('🏅 Central de Hierarquia');
  c.addTextDisplayComponents(text('Selecione uma ação para continuar.')).addSeparatorComponents(sep());
  c.addActionRowComponents(row(btn('promote','Promover',B.Success),btn('demote','Rebaixar',B.Danger)));
- c.addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Estrutura')));
- if(admin(i))c.addActionRowComponents(row(gear()));
+ c.addSeparatorComponents(sep()).addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Efetivo',B.Primary),...(admin(i)?[gear()]:[])));
  return c;
 }
 const back=(id='menu')=>row(btn(id,'Voltar'));
@@ -57,7 +61,7 @@ async function interactionError(i,e){
 // O banner de efetivo não depende de fontes instaladas na hospedagem.
 // Converte os caracteres da fonte distribuída com o Nero em contornos SVG.
 let rosterFonts;
-function rosterBannerSvg(){
+function hierarchyBannerSvg(spec){
  if(!rosterFonts){
   const fs=require('node:fs'),path=require('node:path'),opentype=require('opentype.js');
   const root=path.dirname(require.resolve('@fontsource/noto-sans/400.css'));
@@ -71,20 +75,18 @@ function rosterBannerSvg(){
   const d=font.getPath(chars,x,y,size).toPathData(2);
   return '<path fill="'+fill+'" d="'+d+'"/>';
  };
- return '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0b0911"/><stop offset="1" stop-color="#35205e"/></linearGradient><linearGradient id="t" x2="0" y2="1"><stop stop-color="#e6c9ff"/><stop offset="1" stop-color="#9452e8"/></linearGradient></defs><rect width="1200" height="420" rx="24" fill="url(#bg)"/><path d="M840 0H1200V420H580Z" fill="#7839c7" opacity=".13"/><path d="M1010 30L1140 85V208Q1125 300 1010 362Q895 300 880 208V85Z" fill="#1c122d" stroke="#a66cf6" stroke-width="6"/><g fill="url(#t)"><path d="M940 135L1010 85L1080 135V170L1010 120L940 170Z"/><path d="M940 205L1010 155L1080 205V240L1010 190L940 240Z"/><path d="M940 275L1010 225L1080 275V310L1010 260L940 310Z"/></g>'+
+ return ('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0b0911"/><stop offset="1" stop-color="#35205e"/></linearGradient><linearGradient id="t" x2="0" y2="1"><stop stop-color="#e6c9ff"/><stop offset="1" stop-color="#9452e8"/></linearGradient></defs><rect width="1200" height="420" rx="24" fill="url(#bg)"/><path d="M840 0H1200V420H580Z" fill="#7839c7" opacity=".13"/><path d="M1010 30L1140 85V208Q1125 300 1010 362Q895 300 880 208V85Z" fill="#1c122d" stroke="#a66cf6" stroke-width="6"/><g fill="url(#t)"><path d="M940 135L1010 85L1080 135V170L1010 120L940 170Z"/><path d="M940 205L1010 155L1080 205V240L1010 190L940 240Z"/><path d="M940 275L1010 225L1080 275V310L1010 260L940 310Z"/></g>'+
  line('NERO BOT V4',65,75,34,700,'#c6a5ff',750)+
- line('ESTRUTURA',65,175,72,700,'#ffffff',750)+
- line('EFETIVO GERAL',60,275,94,700,'#c084fc',750)+
- '<rect x="65" y="305" width="650" height="5" rx="2" fill="#a66cf6"/>'+
- line('Relação de integrantes por cargo',65,365,34,400,'#ded5ed',750)+'</svg>';
+ line(spec.line1,65,175,72,700,'#ffffff',750)+
+ line(spec.line2,60,275,94,700,spec.light,750)+
+ '<rect x="65" y="305" width="650" height="5" rx="2" fill="'+spec.light+'"/>'+
+ line(spec.sub,65,365,34,400,'#ded5ed',750)+'</svg>').replaceAll('#35205e',spec.dark).replaceAll('#a66cf6',spec.light).replaceAll('#9452e8',spec.light).replaceAll('#e6c9ff',spec.bright).replaceAll('#7839c7',spec.light);
 }
 const bannerCache=new Map();
 async function banner(kind='hierarchy'){
- const spec=kind==='promote'?{name:'nero-promocao.png',line1:'MOVIMENTAÇÃO',line2:'PROMOÇÃO',sub:'Reconhecimento e evolução na organização',dark:'#133c2b',light:'#64dfab',bright:'#c3f8db'}:kind==='demote'?{name:'nero-rebaixamento.png',line1:'MOVIMENTAÇÃO',line2:'REBAIXAMENTO',sub:'Registro de alteração hierárquica',dark:'#481c29',light:'#f07684',bright:'#ffd1d5'}:kind==='roster'?{name:'nero-efetivo.png',line1:'ESTRUTURA',line2:'EFETIVO GERAL',sub:'Relação de integrantes por cargo',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'}:{name:'nero-hierarquia.png'};
+ const spec=kind==='promote'?{name:'nero-promocao.png',line1:'MOVIMENTAÇÃO',line2:'PROMOÇÃO',sub:'Reconhecimento e evolução na organização',dark:'#133c2b',light:'#64dfab',bright:'#c3f8db'}:kind==='demote'?{name:'nero-rebaixamento.png',line1:'MOVIMENTAÇÃO',line2:'REBAIXAMENTO',sub:'Registro de alteração hierárquica',dark:'#481c29',light:'#f07684',bright:'#ffd1d5'}:kind==='roster'?{name:'nero-efetivo.png',line1:'ESTRUTURA',line2:'EFETIVO GERAL',sub:'Relação de integrantes por cargo',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'}:{name:'nero-hierarquia.png',line1:'CENTRAL DE',line2:'HIERARQUIA',sub:'Gestão de cargos e integrantes',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'};
  if(!bannerCache.has(kind)){
- let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420"><defs><linearGradient id="bg"><stop stop-color="#0b0911"/><stop offset="1" stop-color="#35205e"/></linearGradient><linearGradient id="t" x2="0" y2="1"><stop stop-color="#e6c9ff"/><stop offset="1" stop-color="#9452e8"/></linearGradient></defs><rect width="1200" height="420" rx="24" fill="url(#bg)"/><path d="M840 0H1200V420H580Z" fill="#7839c7" opacity=".13"/><path d="M1010 30L1140 85V208Q1125 300 1010 362Q895 300 880 208V85Z" fill="#1c122d" stroke="#a66cf6" stroke-width="6"/><g fill="url(#t)"><path d="M940 135L1010 85L1080 135V170L1010 120L940 170Z"/><path d="M940 205L1010 155L1080 205V240L1010 190L940 240Z"/><path d="M940 275L1010 225L1080 275V310L1010 260L940 310Z"/></g><g font-family="sans-serif" font-weight="bold"><text x="65" y="75" font-size="32" fill="#c6a5ff" letter-spacing="6">NERO BOT V4</text><text x="65" y="180" font-size="70" fill="#fff">CENTRAL DE</text><text x="60" y="276" font-size="100" fill="url(#t)">HIERARQUIA</text></g><rect x="65" y="304" width="650" height="5" rx="2" fill="#a66cf6"/><text x="65" y="365" font-family="sans-serif" font-size="31" fill="#ded5ed">Gestão de cargos e integrantes</text></svg>';
- if(kind!=='hierarchy')svg=svg.replace('CENTRAL DE',spec.line1).replace('HIERARQUIA</text>',spec.line2+'</text>').replace('Gestão de cargos e integrantes',spec.sub).replace('font-size="70"','font-size="58"').replace('font-size="100"','font-size="76"').replaceAll('#35205e',spec.dark).replaceAll('#a66cf6',spec.light).replaceAll('#9452e8',spec.light).replaceAll('#e6c9ff',spec.bright);
- if(kind==='roster')svg=rosterBannerSvg();
+ const svg=hierarchyBannerSvg(spec);
  bannerCache.set(kind,await require('sharp')(Buffer.from(svg)).png().toBuffer());
  }
  return new D.AttachmentBuilder(bannerCache.get(kind),{name:spec.name});
@@ -92,35 +94,42 @@ async function banner(kind='hierarchy'){
 function gallery(c,name='nero-hierarquia.png',description='Central de Hierarquia Nero'){return c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+name).setDescription(description)));}
 async function panel(){
  const c=new D.ContainerBuilder().setAccentColor(0x8954DC);gallery(c);
- c.addTextDisplayComponents(text('## 🏅 Central de Hierarquia\nGerencie os cargos e consulte a estrutura da organização.')).addSeparatorComponents(sep());
- c.addActionRowComponents(row(btn('promote','Promover',B.Success),btn('demote','Rebaixar',B.Danger),gear()));
- c.addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Estrutura',B.Secondary)));
+ c.addTextDisplayComponents(text('## 🏅 Central de Hierarquia\nGerencie as movimentações e consulte o efetivo da organização.')).addSeparatorComponents(sep());
+ c.addTextDisplayComponents(text('**Movimentações de cargos**'));
+ c.addActionRowComponents(row(btn('promote','Promover',B.Success),btn('demote','Rebaixar',B.Danger)));
+ c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**Consultas e configurações**'));
+ c.addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Efetivo',B.Primary),gear()));
  c.addTextDisplayComponents(text('-# Nero Bot • Gestão de cargos'));
  return payload(c,false,[await banner()]);
 }
 function settings(s,g){
  const c=container('⚙️ Configurações de hierarquia');
- c.addTextDisplayComponents(text('**Cargos:** '+s.roles.length+'\n**Modelo do efetivo:** Components V2'+'\n**Ordem:** '+(s.order==='discord'?'Discord':'Personalizada')));
- c.addActionRowComponents(row(btn('roles','Cargos'),btn('appearance','Visual'),btn('permissions','Permissões')));
- c.addActionRowComponents(row(btn('channels','Canais'),btn('diagnose','Diagnóstico')));
- c.addActionRowComponents(back());
- return c;
+ c.addTextDisplayComponents(text('**Cargos cadastrados:** '+s.roles.length+'\n**Publicação do efetivo:** Components V2\n**Ordem:** '+(s.order==='discord'?'Discord':'Personalizada')));
+ c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**🎖️ Estrutura e aparência**\n-# Cadastre patentes, organize a ordem e personalize o efetivo.'));
+ c.addActionRowComponents(row(btn('roles','Cargos',B.Primary),btn('appearance','Visual',B.Primary)));
+ c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**🛡️ Administração**\n-# Controle o acesso, os canais e verifique as permissões do bot.'));
+ c.addActionRowComponents(row(btn('permissions','Permissões'),btn('channels','Canais')));
+ c.addActionRowComponents(row(btn('diagnose','Diagnóstico',B.Secondary)));
+ c.addSeparatorComponents(sep()).addActionRowComponents(back());return c;
 }
 function roleSettings(s,g){
  const c=container('🎖️ Cargos hierárquicos');
  c.addTextDisplayComponents(text(s.roles.map((id,i)=>(i+1)+'. <@&'+id+'>').join('\n').slice(0,3500)||'Nenhum cargo cadastrado.'));
- c.addActionRowComponents(row(roleMenu('add','Adicionar cargos',25)));
- if(s.roles.length)c.addActionRowComponents(row(new D.StringSelectMenuBuilder().setCustomId('nh:rankselect').setPlaceholder('Escolher cargo para organizar').addOptions(s.roles.slice(0,25).map(id=>({label:g.roles.cache.get(id)?.name?.slice(0,100)||'Cargo removido',value:id})))));
+ c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**➕ Adicionar patentes**\n-# Escolha os cargos existentes no Discord.'));
+ c.addActionRowComponents(row(roleMenu('add','Selecionar cargos para adicionar',25)));
+ if(s.roles.length){c.addTextDisplayComponents(text('**🔀 Organizar ou remover**'));c.addActionRowComponents(row(new D.StringSelectMenuBuilder().setCustomId('nh:rankselect').setPlaceholder('Selecionar cargo cadastrado').addOptions(s.roles.slice(0,25).map((id,index)=>({label:g.roles.cache.get(id)?.name?.slice(0,100)||'Cargo removido',value:id,description:'Posição '+(index+1)+' na hierarquia'})))));}
  c.addActionRowComponents(row(btn('settings','Voltar')));
  return c;
 }
 function appearance(s){
  const c=container('🎨 Visual do efetivo');
- c.addTextDisplayComponents(text('**Modelo:** Components V2'+'\n**Títulos:** '+s.titleStyle+'\n**Banner:** '+(s.banner?'Sim':'Não')+'\n**Cargos vazios:** '+(s.showEmpty?'Sim':'Não')+'\n**Contagem:** '+(s.count?'Sim':'Não')));
- c.addActionRowComponents(row(btn('title','Estilo de título')));
- c.addActionRowComponents(row(btn('banner','Banner'),btn('empty','Cargos vazios'),btn('count','Contagem')));
- c.addActionRowComponents(row(btn('order','Ordem Discord / manual'),btn('settings','Voltar')));
- return c;
+ c.addTextDisplayComponents(text('**Modelo:** Components V2\n-# As mudanças são salvas automaticamente.'));
+ c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**🖼️ Exibição**'));
+ c.addActionRowComponents(row(btn('banner','Banner: '+(s.banner?'ON':'OFF'),s.banner?B.Success:B.Secondary),btn('empty','Vazios: '+(s.showEmpty?'ON':'OFF'),s.showEmpty?B.Success:B.Secondary)));
+ c.addActionRowComponents(row(btn('count','Contagem: '+(s.count?'ON':'OFF'),s.count?B.Success:B.Secondary),btn('title',s.titleStyle==='normal'?'Título: normal':'Título: MAIÚSCULAS',B.Primary)));
+ c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**🔀 Ordem dos cargos**'));
+ c.addActionRowComponents(row(btn('order',s.order==='discord'?'Ordem: Discord':'Ordem: manual',B.Primary)));
+ c.addActionRowComponents(back('settings'));return c;
 }
 function rankIds(g,s){const ids=s.roles.filter(id=>g.roles.cache.has(id));return s.order==='discord'?ids.sort((a,b)=>g.roles.cache.get(b).comparePositionTo(g.roles.cache.get(a))):ids;}
 function diagnostics(g,s){
@@ -205,6 +214,17 @@ function channelsView(s){
  for(const a of ['promote','demote'])c.addTextDisplayComponents(text((a==='promote'?'**Promoções:** ':'**Rebaixamentos:** ')+(s[a+'Channel']?'<#'+s[a+'Channel']+'>':'Não configurado'))).addActionRowComponents(row(channelMenu('channel:'+a)));
  c.addActionRowComponents(back('settings'));return c;
 }
+// Modal nativo: três campos, sem mensagens intermediárias. A direção é
+// validada contra a patente atual no envio, pois o membro é escolhido no modal.
+function movementModal(g,s,action){
+ const options=rankIds(g,s).map(id=>g.roles.cache.get(id)).filter(r=>r?.editable&&!r.managed&&!r.permissions.has(P.Administrator)&&!r.permissions.has(P.ManageGuild)&&!r.permissions.has(P.ManageRoles)).map(r=>({label:r.name.slice(0,100),value:r.id}));
+ ensure(options.length,'Cadastre patentes que o bot possa gerenciar nas configurações.');
+ return {custom_id:'nh:movement:'+action,title:action==='promote'?'⬆️ Promover membro':'⬇️ Rebaixar membro',components:[
+  {type:18,label:'Membro',description:'Selecione o integrante da organização.',component:{type:5,custom_id:'target',placeholder:'Selecionar integrante',min_values:1,max_values:1,required:true}},
+  {type:18,label:'Nova patente',description:'Selecione o cargo de destino cadastrado.',component:{type:3,custom_id:'next',placeholder:'Selecionar patente',min_values:1,max_values:1,required:true,options}},
+  {type:18,label:'Motivo da movimentação',component:{type:4,custom_id:'reason',style:2,required:true,min_length:1,max_length:400,placeholder:'Informe o motivo da alteração.'}}
+ ]};
+}
 async function change(i,s,flow,reason){
  const g=i.guild,actor=await g.members.fetch(i.user.id),target=await g.members.fetch(flow.target),me=g.members.me;
  ensure(permitted(i,s),'Sem permissão para movimentar cargos.');
@@ -243,7 +263,7 @@ async function handle(i){
  try{
  if(command){ensure(admin(i),'Somente administradores.');await i.deferReply({flags:E});if(i.commandName==='painelhierarquia'){await i.channel.send(await panel());await reply(i,'✅ Painel publicado.');}else{ensure(s.roles.length,'Cadastre os cargos em /painelhierarquia.');await refresh(g,true,i.channel);await reply(i,'✅ Efetivo publicado e sincronizado.');}return true;}
  const action=i.customId.slice(3);
- const publicActions=['menu','promote','demote','inspect','preview','pickuser','pickrank','reason','moveback','rankback','openreason'];
+ const publicActions=['menu','promote','demote','inspect','preview','pickuser','pickrank','reason','moveback','rankback','openreason','movement:promote','movement:demote'];
  ensure(admin(i)||(publicActions.includes(action)&&permitted(i,s)),'Somente administradores ou responsáveis autorizados.');
  if(action==='menu'){sessions.delete(key(i));await show(i,home(i));}
  else if(action==='settings')await show(i,settings(s,g));
@@ -253,7 +273,7 @@ async function handle(i){
   ensure(new Set([...s.roles,...ids]).size<=25,'Limite de 25 cargos cadastrados.');
   s.roles=[...new Set([...s.roles,...ids])];store.save();schedule(g);await show(i,roleSettings(s,g));
  }else if(action==='rankselect'){
-  const id=i.values[0],c=container('Organizar cargo');c.addTextDisplayComponents(text('<@&'+id+'>')).addActionRowComponents(row(btn('up:'+id,'Subir'),btn('down:'+id,'Descer'),btn('remove:'+id,'Remover',B.Danger))).addActionRowComponents(back('roles'));await show(i,c);
+  const id=i.values[0],n=s.roles.indexOf(id),c=container('🎖️ Organizar cargo');ensure(n>=0,'Cargo não cadastrado.');c.addTextDisplayComponents(text('**Cargo:** <@&'+id+'>\n**Posição:** '+(n+1)+' de '+s.roles.length+'\n-# Subir e descer alteram a ordem personalizada.')).addSeparatorComponents(sep()).addActionRowComponents(row(btn('up:'+id,'Subir',B.Primary,n===0),btn('down:'+id,'Descer',B.Primary,n===s.roles.length-1))).addActionRowComponents(row(btn('remove:'+id,'Remover',B.Danger),btn('roles','Voltar')));await show(i,c);
  }else if(/^(up|down|remove):/.test(action)){
   const [a,id]=action.split(':'),n=s.roles.indexOf(id);ensure(n>=0,'Cargo não cadastrado.');
   if(a==='remove')s.roles.splice(n,1);else{const j=n+(a==='up'?-1:1);if(j>=0&&j<s.roles.length)[s.roles[n],s.roles[j]]=[s.roles[j],s.roles[n]];s.order='manual';}
@@ -267,7 +287,16 @@ async function handle(i){
  else if(action.startsWith('channel:')){const type=action.split(':')[1];ensure(['promote','demote'].includes(type),'Canal inválido.');s[type+'Channel']=i.values[0];store.save();await show(i,channelsView(s));}
  else if(action==='diagnose'){const c=container('Diagnóstico');c.addTextDisplayComponents(text(diagnostics(g,s))).addActionRowComponents(back('settings'));await show(i,c);}
  else if(action==='preview'){await waitView(i);const data=await roster(g,s),parts=v2Pages(data,s),c=rosterContainer(s,parts[0],data.total,0,parts.length);c.addActionRowComponents(back());await show(i,c);}
- else if(['promote','demote','inspect'].includes(action)){
+ else if(action==='promote'||action==='demote'){await i.showModal(movementModal(g,s,action));}
+ else if(action==='movement:promote'||action==='movement:demote'){
+  ensure(i.isModalSubmit(),'Interação inválida.');const kind=action.split(':')[1];
+  const target=i.fields.getSelectedUsers('target',true).first()?.id,next=i.fields.getStringSelectValues('next')[0],reason=i.fields.getTextInputValue('reason').trim();
+  ensure(target&&next&&reason,'Preencha todos os campos.');
+  await waitView(i);const member=await g.members.fetch(target),old=rankIds(g,s).find(id=>member.roles.cache.has(id));
+  ensure(old,'O integrante não possui patente cadastrada.');
+  ensure(directionAllowed(rankIds(g,s),old,next,kind),kind==='promote'?'Selecione uma patente superior à atual.':'Selecione uma patente inferior à atual.');
+  const result=await change(i,s,{action:kind,target,old,next},reason);await notice(i,'Movimentação concluída',result);
+ }else if(action==='inspect'){
   setSession(i,{action});await show(i,memberView(session(i)));
   if(!privateV2(i)){const msg=await i.fetchReply();const f=sessions.get(key(i));if(f&&!f.messageId)f.messageId=msg.id;}
  }else if(action==='moveback'){const f=session(i);delete f.target;delete f.old;delete f.next;await show(i,memberView(f));}
