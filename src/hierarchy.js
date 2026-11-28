@@ -19,16 +19,52 @@ const admin=i=>i.memberPermissions?.has(P.Administrator);
 const permitted=(i,s)=>admin(i)||s.managerRoles?.some(id=>i.member?.roles?.cache?.has(id));
 const ensure=(v,msg)=>{if(!v)throw Error(msg);};
 const reply=(i,msg)=>i.deferred?i.editReply({content:msg,allowedMentions:mentions}):i.reply({content:msg,flags:E,allowedMentions:mentions});
-const show=(i,c)=>i.reply(payload(c,true));
-let bannerCache;
-async function banner(){
- if(!bannerCache){
- const svg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420"><defs><linearGradient id="bg"><stop stop-color="#0b0911"/><stop offset="1" stop-color="#35205e"/></linearGradient><linearGradient id="t" x2="0" y2="1"><stop stop-color="#e6c9ff"/><stop offset="1" stop-color="#9452e8"/></linearGradient></defs><rect width="1200" height="420" rx="24" fill="url(#bg)"/><path d="M840 0H1200V420H580Z" fill="#7839c7" opacity=".13"/><path d="M1010 30L1140 85V208Q1125 300 1010 362Q895 300 880 208V85Z" fill="#1c122d" stroke="#a66cf6" stroke-width="6"/><g fill="url(#t)"><path d="M940 135L1010 85L1080 135V170L1010 120L940 170Z"/><path d="M940 205L1010 155L1080 205V240L1010 190L940 240Z"/><path d="M940 275L1010 225L1080 275V310L1010 260L940 310Z"/></g><g font-family="sans-serif" font-weight="bold"><text x="65" y="75" font-size="32" fill="#c6a5ff" letter-spacing="6">NERO BOT V4</text><text x="65" y="180" font-size="70" fill="#fff">CENTRAL DE</text><text x="60" y="276" font-size="100" fill="url(#t)">HIERARQUIA</text></g><rect x="65" y="304" width="650" height="5" rx="2" fill="#a66cf6"/><text x="65" y="365" font-family="sans-serif" font-size="31" fill="#ded5ed">Gestão de cargos e integrantes</text></svg>';
- bannerCache=await require('sharp')(Buffer.from(svg)).png().toBuffer();
- }
- return new D.AttachmentBuilder(bannerCache,{name:'nero-hierarquia.png'});
+const privateMessage=i=>Boolean(i.message?.flags?.has(E));
+const privateV2=i=>privateMessage(i)&&i.message.flags.has(V);
+async function show(i,c){
+ const p={components:[c],allowedMentions:mentions};
+ if(i.deferred||i.replied)return i.editReply({...p,flags:V});
+ if(privateV2(i))return i.update(p);
+ return i.reply(payload(c,true));
 }
-function gallery(c){return c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-hierarquia.png').setDescription('Central de Hierarquia Nero')));}
+async function waitView(i){
+ if(privateV2(i))return i.deferUpdate();
+ return i.deferReply({flags:E});
+}
+function home(i){
+ const c=container('🏅 Central de Hierarquia');
+ c.addTextDisplayComponents(text('Selecione uma ação para continuar.')).addSeparatorComponents(sep());
+ c.addActionRowComponents(row(btn('promote','Promover',B.Success),btn('demote','Rebaixar',B.Danger)));
+ c.addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Estrutura')));
+ if(admin(i))c.addActionRowComponents(row(gear()));
+ return c;
+}
+const back=(id='menu')=>row(btn(id,'Voltar'));
+function notice(i,title,body,backId='menu'){
+ const c=container(title);c.addTextDisplayComponents(text(body)).addActionRowComponents(back(backId));return show(i,c);
+}
+async function interactionError(i,e){
+ const msg='⚠️ '+safe(e.message||'Erro inesperado.');
+ if(privateV2(i)||i.deferred){
+  const c=container('Não foi possível concluir');c.addTextDisplayComponents(text(msg));
+  const f=sessions.get(key(i));
+  if(f&&Date.now()-f.time<600000)c.addActionRowComponents(row(btn('moveback','Voltar à seleção'),btn('menu','Menu inicial')));
+  else c.addActionRowComponents(back(admin(i)?'settings':'menu'));
+  return show(i,c);
+ }
+ return reply(i,msg);
+}
+const bannerCache=new Map();
+async function banner(kind='hierarchy'){
+ const spec=kind==='promote'?{name:'nero-promocao.png',line1:'MOVIMENTAÇÃO',line2:'PROMOÇÃO',sub:'Reconhecimento e evolução na organização',dark:'#133c2b',light:'#64dfab',bright:'#c3f8db'}:kind==='demote'?{name:'nero-rebaixamento.png',line1:'MOVIMENTAÇÃO',line2:'REBAIXAMENTO',sub:'Registro de alteração hierárquica',dark:'#481c29',light:'#f07684',bright:'#ffd1d5'}:{name:'nero-hierarquia.png'};
+ if(!bannerCache.has(kind)){
+ let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420"><defs><linearGradient id="bg"><stop stop-color="#0b0911"/><stop offset="1" stop-color="#35205e"/></linearGradient><linearGradient id="t" x2="0" y2="1"><stop stop-color="#e6c9ff"/><stop offset="1" stop-color="#9452e8"/></linearGradient></defs><rect width="1200" height="420" rx="24" fill="url(#bg)"/><path d="M840 0H1200V420H580Z" fill="#7839c7" opacity=".13"/><path d="M1010 30L1140 85V208Q1125 300 1010 362Q895 300 880 208V85Z" fill="#1c122d" stroke="#a66cf6" stroke-width="6"/><g fill="url(#t)"><path d="M940 135L1010 85L1080 135V170L1010 120L940 170Z"/><path d="M940 205L1010 155L1080 205V240L1010 190L940 240Z"/><path d="M940 275L1010 225L1080 275V310L1010 260L940 310Z"/></g><g font-family="sans-serif" font-weight="bold"><text x="65" y="75" font-size="32" fill="#c6a5ff" letter-spacing="6">NERO BOT V4</text><text x="65" y="180" font-size="70" fill="#fff">CENTRAL DE</text><text x="60" y="276" font-size="100" fill="url(#t)">HIERARQUIA</text></g><rect x="65" y="304" width="650" height="5" rx="2" fill="#a66cf6"/><text x="65" y="365" font-family="sans-serif" font-size="31" fill="#ded5ed">Gestão de cargos e integrantes</text></svg>';
+ if(kind!=='hierarchy')svg=svg.replace('CENTRAL DE',spec.line1).replace('HIERARQUIA</text>',spec.line2+'</text>').replace('Gestão de cargos e integrantes',spec.sub).replace('font-size="70"','font-size="58"').replace('font-size="100"','font-size="76"').replaceAll('#35205e',spec.dark).replaceAll('#a66cf6',spec.light).replaceAll('#9452e8',spec.light).replaceAll('#e6c9ff',spec.bright);
+ bannerCache.set(kind,await require('sharp')(Buffer.from(svg)).png().toBuffer());
+ }
+ return new D.AttachmentBuilder(bannerCache.get(kind),{name:spec.name});
+}
+function gallery(c,name='nero-hierarquia.png',description='Central de Hierarquia Nero'){return c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+name).setDescription(description)));}
 async function panel(){
  const c=new D.ContainerBuilder().setAccentColor(0x8954DC);gallery(c);
  c.addTextDisplayComponents(text('## 🏅 Central de Hierarquia\nGerencie os cargos e consulte a estrutura da organização.')).addSeparatorComponents(sep());
@@ -42,6 +78,7 @@ function settings(s,g){
  c.addTextDisplayComponents(text('**Cargos:** '+s.roles.length+'\n**Modelo do efetivo:** '+(s.model==='normal'?'Normal':'Components V2')+'\n**Ordem:** '+(s.order==='discord'?'Discord':'Personalizada')));
  c.addActionRowComponents(row(btn('roles','Cargos'),btn('appearance','Visual'),btn('permissions','Permissões')));
  c.addActionRowComponents(row(btn('channels','Canais'),btn('diagnose','Diagnóstico')));
+ c.addActionRowComponents(back());
  return c;
 }
 function roleSettings(s,g){
@@ -103,8 +140,37 @@ async function refresh(g,force=false,newChannel=null){
 }
 function schedule(g){if(!state(g).publication)return;clearTimeout(timers.get(g.id));const t=setTimeout(()=>{timers.delete(g.id);refresh(g).catch(e=>console.warn('Efetivo:',e.message));},1500);t.unref?.();timers.set(g.id,t);}
 const sessions=new Map(),key=i=>i.guildId+':'+i.user.id;
-const session=i=>{const s=sessions.get(key(i));ensure(s&&Date.now()-s.time<600000,'Seleção expirada. Comece novamente.');return s;};
-function setSession(i,s){sessions.set(key(i),{...s,time:Date.now()});}
+const session=i=>{const s=sessions.get(key(i));ensure(s&&Date.now()-s.time<600000,'Seleção expirada. Comece novamente.');ensure(!s.messageId||s.messageId===i.message?.id,'Esta janela não é a seleção ativa.');return s;};
+function setSession(i,s){sessions.set(key(i),{...s,time:Date.now(),messageId:privateV2(i)?i.message.id:null});}
+function memberView(f){
+ const c=container(f.action==='inspect'?'🔎 Consultar membro':f.action==='promote'?'⬆️ Promover membro':'⬇️ Rebaixar membro');
+ c.addTextDisplayComponents(text('**Etapa 1 — Integrante**\nSelecione o membro para consultar os cargos disponíveis.')).addActionRowComponents(row(userMenu('pickuser','Selecionar integrante'))).addActionRowComponents(back());
+ return c;
+}
+function destinationView(g,s,f,i){
+ const options=rankIds(g,s).filter(id=>directionAllowed(rankIds(g,s),f.old,id,f.action)).map(id=>g.roles.cache.get(id)).filter(r=>r?.editable&&!r.managed&&!r.permissions.has(P.Administrator)&&!r.permissions.has(P.ManageGuild)&&!r.permissions.has(P.ManageRoles)).map(r=>({label:r.name.slice(0,100),value:r.id}));
+ const c=container(f.action==='promote'?'⬆️ Promover membro':'⬇️ Rebaixar membro');
+ c.addTextDisplayComponents(text('**Etapa 2 — Nova patente**\n**Membro:** <@'+f.target+'>\n**Patente atual:** <@&'+f.old+'>')).addSeparatorComponents(sep());
+ if(options.length)c.addActionRowComponents(row(new D.StringSelectMenuBuilder().setCustomId('nh:pickrank').setPlaceholder('Selecionar nova patente').addOptions(options)));
+ else c.addTextDisplayComponents(text('⚠️ Nenhuma patente disponível nessa direção ou dentro das permissões do bot.'));
+ c.addActionRowComponents(back('moveback'));return c;
+}
+function confirmView(f){
+ const c=container(f.action==='promote'?'⬆️ Confirmar promoção':'⬇️ Confirmar rebaixamento');
+ c.addTextDisplayComponents(text('**Etapa 3 — Conferência**\n**Membro:** <@'+f.target+'>\n**Patente anterior:** <@&'+f.old+'>\n**Nova patente:** <@&'+f.next+'>')).addSeparatorComponents(sep());
+ c.addTextDisplayComponents(text('Informe o motivo no formulário para confirmar a movimentação.')).addActionRowComponents(row(btn('openreason','Informar motivo',f.action==='promote'?B.Success:B.Danger),btn('rankback','Voltar')));
+ return c;
+}
+function permsView(s){
+ const c=container('🛡️ Permissões');
+ c.addTextDisplayComponents(text((s.managerRoles||[]).map(id=>'<@&'+id+'>').join(', ')||'Somente administradores.')).addActionRowComponents(row(roleMenu('managers','Selecionar cargos autorizados',25))).addActionRowComponents(row(btn('clearManagers','Somente administradores'),btn('settings','Voltar')));
+ return c;
+}
+function channelsView(s){
+ const c=container('📢 Canais de publicação');
+ for(const a of ['promote','demote'])c.addTextDisplayComponents(text((a==='promote'?'**Promoções:** ':'**Rebaixamentos:** ')+(s[a+'Channel']?'<#'+s[a+'Channel']+'>':'Não configurado'))).addActionRowComponents(row(channelMenu('channel:'+a)));
+ c.addActionRowComponents(back('settings'));return c;
+}
 async function change(i,s,flow,reason){
  const g=i.guild,actor=await g.members.fetch(i.user.id),target=await g.members.fetch(flow.target),me=g.members.me;
  ensure(permitted(i,s),'Sem permissão para movimentar cargos.');
@@ -122,7 +188,17 @@ async function change(i,s,flow,reason){
  if(added)await target.roles.add(next,reason);
  try{await target.roles.remove(before,reason);}catch(e){if(added)await target.roles.remove(next,'Reversão de falha').catch(()=>{});throw e;}
  (s.history??=[]).push({target:target.id,actor:actor.id,from:old,to:next.id,action:flow.action,reason,at:Date.now()});s.history=s.history.slice(-1000);store.save();schedule(g);
- const channelId=s[flow.action+'Channel'];if(channelId){try{const ch=await g.channels.fetch(channelId);const c=container(flow.action==='promote'?'🏅 Promoção':'Movimentação de cargo');c.addTextDisplayComponents(text('**Membro:** <@'+target.id+'>\n**Anterior:** <@&'+old+'>\n**Novo cargo:** <@&'+next.id+'>\n**Responsável:** <@'+actor.id+'>\n**Motivo:** '+safe(reason)));await ch.send(payload(c));}catch(e){return 'Cargo alterado. Não foi possível publicar no canal: '+e.message;}}
+ const channelId=s[flow.action+'Channel'];if(channelId){try{
+  const ch=await g.channels.fetch(channelId),promotion=flow.action==='promote',kind=promotion?'promote':'demote';
+  ensure(ch?.send,'Canal de publicação indisponível.');
+  const c=new D.ContainerBuilder().setAccentColor(promotion?0x37B881:0xE06474);
+  gallery(c,promotion?'nero-promocao.png':'nero-rebaixamento.png',promotion?'Promoção Nero':'Rebaixamento Nero');
+  c.addTextDisplayComponents(text('## '+(promotion?'⬆️ Promoção hierárquica':'⬇️ Rebaixamento hierárquico')+'\n**Integrante:** <@'+target.id+'>')).addSeparatorComponents(sep());
+  c.addTextDisplayComponents(text('### 🎖️ Alteração de patente\n**Anterior:** <@&'+old+'>\n**Nova:** <@&'+next.id+'>')).addSeparatorComponents(sep());
+  c.addTextDisplayComponents(text('### 📝 Motivo\n'+safe(reason))).addSeparatorComponents(sep());
+  c.addTextDisplayComponents(text('**Responsável:** <@'+actor.id+'>\n**Data:** <t:'+Math.floor(Date.now()/1000)+':f>\n-# Nero Bot • Registro de hierarquia'));
+  await ch.send(payload(c,false,[await banner(kind)]));
+ }catch(e){return 'Cargo alterado. Não foi possível publicar no canal: '+e.message;}}
  return '✅ Cargo atualizado.';
 }
 async function handle(i){
@@ -133,16 +209,17 @@ async function handle(i){
  try{
  if(command){ensure(admin(i),'Somente administradores.');await i.deferReply({flags:E});if(i.commandName==='painelhierarquia'){await i.channel.send(await panel());await reply(i,'✅ Painel publicado.');}else{ensure(s.roles.length,'Cadastre os cargos em /painelhierarquia.');await refresh(g,true,i.channel);await reply(i,'✅ Efetivo publicado e sincronizado.');}return true;}
  const action=i.customId.slice(3);
- const publicActions=['promote','demote','inspect','preview','pickuser','pickrank','reason'];
+ const publicActions=['menu','promote','demote','inspect','preview','pickuser','pickrank','reason','moveback','rankback','openreason'];
  ensure(admin(i)||(publicActions.includes(action)&&permitted(i,s)),'Somente administradores ou responsáveis autorizados.');
- if(action==='settings')await show(i,settings(s,g));
+ if(action==='menu'){sessions.delete(key(i));await show(i,home(i));}
+ else if(action==='settings')await show(i,settings(s,g));
  else if(action==='roles')await show(i,roleSettings(s,g));
  else if(action==='add'){
   const ids=i.values.filter(id=>id!==g.id&&g.roles.cache.has(id)&&!g.roles.cache.get(id).managed);
   ensure(new Set([...s.roles,...ids]).size<=25,'Limite de 25 cargos cadastrados.');
   s.roles=[...new Set([...s.roles,...ids])];store.save();schedule(g);await show(i,roleSettings(s,g));
  }else if(action==='rankselect'){
-  const id=i.values[0],c=container('Organizar cargo');c.addTextDisplayComponents(text('<@&'+id+'>')).addActionRowComponents(row(btn('up:'+id,'Subir'),btn('down:'+id,'Descer'),btn('remove:'+id,'Remover',B.Danger)));await show(i,c);
+  const id=i.values[0],c=container('Organizar cargo');c.addTextDisplayComponents(text('<@&'+id+'>')).addActionRowComponents(row(btn('up:'+id,'Subir'),btn('down:'+id,'Descer'),btn('remove:'+id,'Remover',B.Danger))).addActionRowComponents(back('roles'));await show(i,c);
  }else if(/^(up|down|remove):/.test(action)){
   const [a,id]=action.split(':'),n=s.roles.indexOf(id);ensure(n>=0,'Cargo não cadastrado.');
   if(a==='remove')s.roles.splice(n,1);else{const j=n+(a==='up'?-1:1);if(j>=0&&j<s.roles.length)[s.roles[n],s.roles[j]]=[s.roles[j],s.roles[n]];s.order='manual';}
@@ -150,21 +227,33 @@ async function handle(i){
  }else if(action==='appearance')await show(i,appearance(s));
  else if(['model','title','banner','empty','count','order'].includes(action)){
   if(action==='model')s.model=s.model==='normal'?'v2':'normal';if(action==='title')s.titleStyle=s.titleStyle==='normal'?'upper':'normal';if(action==='banner')s.banner=!s.banner;if(action==='empty')s.showEmpty=!s.showEmpty;if(action==='count')s.count=!s.count;if(action==='order')s.order=s.order==='discord'?'manual':'discord';store.save();schedule(g);await show(i,appearance(s));
- }else if(action==='permissions'){const c=container('Permissões');c.addTextDisplayComponents(text((s.managerRoles||[]).map(id=>'<@&'+id+'>').join(', ')||'Somente administradores.')).addActionRowComponents(row(roleMenu('managers','Selecionar cargos autorizados',25))).addActionRowComponents(row(btn('clearManagers','Restaurar somente administradores')));await show(i,c);
- }else if(action==='managers'||action==='clearManagers'){s.managerRoles=action==='managers'?i.values.filter(id=>id!==g.id):[];store.save();await reply(i,'✅ Permissões salvas.');
- }else if(action==='channels'){const c=container('Canais de publicação');for(const a of ['promote','demote'])c.addTextDisplayComponents(text((a==='promote'?'Promoções: ':'Rebaixamentos: ')+(s[a+'Channel']?'<#'+s[a+'Channel']+'>':'Não configurado'))).addActionRowComponents(row(channelMenu('channel:'+a)));await show(i,c);
- }else if(action.startsWith('channel:')){s[action.split(':')[1]+'Channel']=i.values[0];store.save();await reply(i,'✅ Canal salvo.');
- }else if(action==='diagnose'){const c=container('Diagnóstico');c.addTextDisplayComponents(text(diagnostics(g,s)));await show(i,c);
- }else if(action==='preview'){await i.deferReply({flags:E});const data=await roster(g,s);await reply(i,pages(data,s)[0]+'\n-# Prévia (primeira página).');
- }else if(['promote','demote','inspect'].includes(action)){setSession(i,{action});const c=container(action==='inspect'?'Consultar membro':'Selecionar membro');c.addActionRowComponents(row(userMenu('pickuser','Selecionar integrante')));await show(i,c);
- }else if(action==='pickuser'){
-  await i.deferReply({flags:E});const f=session(i);f.target=i.values[0];const m=await g.members.fetch(f.target);const ids=rankIds(g,s);f.old=ids.find(id=>m.roles.cache.has(id));
-  if(f.action==='inspect'){const hist=(s.history||[]).filter(h=>h.target===m.id).slice(-5).reverse().map(h=>'<@&'+h.from+'> → <@&'+h.to+'> • <t:'+Math.floor(h.at/1000)+':d>').join('\n');await reply(i,'**Membro:** <@'+m.id+'>\n**Cargo:** '+(f.old?'<@&'+f.old+'>':'Não cadastrado')+'\n**Histórico:**\n'+(hist||'Sem movimentações.'));}
-  else{ensure(f.old,'O membro não possui patente cadastrada.');const options=ids.filter(id=>directionAllowed(ids,f.old,id,f.action)).map(id=>({label:g.roles.cache.get(id).name.slice(0,100),value:id}));ensure(options.length,'Não há patente disponível nessa direção.');const c=container('Escolher nova patente');c.addTextDisplayComponents(text('**Atual:** <@&'+f.old+'>')).addActionRowComponents(row(new D.StringSelectMenuBuilder().setCustomId('nh:pickrank').setPlaceholder('Selecionar patente').addOptions(options)));await i.editReply({flags:V,components:[c],allowedMentions:mentions});}
- }else if(action==='pickrank'){const f=session(i);f.next=i.values[0];const input=new D.TextInputBuilder().setCustomId('reason').setLabel('Motivo da alteração').setStyle(D.TextInputStyle.Paragraph).setRequired(true).setMaxLength(400);await i.showModal(new D.ModalBuilder().setCustomId('nh:reason').setTitle('Confirmar movimentação').addComponents(row(input)));
- }else if(action==='reason'){await i.deferReply({flags:E});const f=session(i);sessions.delete(key(i));await reply(i,await change(i,s,f,i.fields.getTextInputValue('reason').trim()));}
+ }else if(action==='permissions')await show(i,permsView(s));
+ else if(action==='managers'||action==='clearManagers'){s.managerRoles=action==='managers'?i.values.filter(id=>id!==g.id):[];store.save();await show(i,permsView(s));}
+ else if(action==='channels')await show(i,channelsView(s));
+ else if(action.startsWith('channel:')){const type=action.split(':')[1];ensure(['promote','demote'].includes(type),'Canal inválido.');s[type+'Channel']=i.values[0];store.save();await show(i,channelsView(s));}
+ else if(action==='diagnose'){const c=container('Diagnóstico');c.addTextDisplayComponents(text(diagnostics(g,s))).addActionRowComponents(back('settings'));await show(i,c);}
+ else if(action==='preview'){await waitView(i);const data=await roster(g,s);await notice(i,'Prévia do efetivo',pages(data,s)[0]+'\n-# Primeira página.');}
+ else if(['promote','demote','inspect'].includes(action)){
+  setSession(i,{action});await show(i,memberView(session(i)));
+  if(!privateV2(i)){const msg=await i.fetchReply();const f=sessions.get(key(i));if(f&&!f.messageId)f.messageId=msg.id;}
+ }else if(action==='moveback'){const f=session(i);delete f.target;delete f.old;delete f.next;await show(i,memberView(f));}
+ else if(action==='pickuser'){
+  const f=session(i);await waitView(i);f.target=i.values[0];delete f.next;
+  const m=await g.members.fetch(f.target);const ids=rankIds(g,s);f.old=ids.find(id=>m.roles.cache.has(id));
+  if(f.action==='inspect'){const hist=(s.history||[]).filter(h=>h.target===m.id).slice(-5).reverse().map(h=>'<@&'+h.from+'> → <@&'+h.to+'> • <t:'+Math.floor(h.at/1000)+':d>').join('\n');await notice(i,'Ficha funcional','**Membro:** <@'+m.id+'>\n**Cargo:** '+(f.old?'<@&'+f.old+'>':'Não cadastrado')+'\n**Histórico:**\n'+(hist||'Sem movimentações.'),'moveback');}
+  else{ensure(f.old,'O membro não possui patente cadastrada.');await show(i,destinationView(g,s,f,i));}
+ }else if(action==='rankback'){const f=session(i);ensure(f.old,'Selecione o membro novamente.');delete f.next;await show(i,destinationView(g,s,f,i));}
+ else if(action==='pickrank'){const f=session(i);const next=i.values[0];ensure(directionAllowed(rankIds(g,s),f.old,next,f.action),'Patente inválida.');f.next=next;await show(i,confirmView(f));}
+ else if(action==='openreason'){
+  const f=session(i);ensure(f.next,'Selecione a patente primeiro.');
+  const input=new D.TextInputBuilder().setCustomId('reason').setLabel('Motivo da alteração').setStyle(D.TextInputStyle.Paragraph).setRequired(true).setMaxLength(400);
+  await i.showModal(new D.ModalBuilder().setCustomId('nh:reason').setTitle(f.action==='promote'?'Confirmar promoção':'Confirmar rebaixamento').addComponents(row(input)));
+ }else if(action==='reason'){
+  const f=session(i);const reason=i.fields.getTextInputValue('reason').trim();ensure(reason,'Informe o motivo.');
+  await waitView(i);const result=await change(i,s,f,reason);sessions.delete(key(i));await notice(i,'Movimentação concluída',result);
+ }
  else throw Error('Opção indisponível.');
- }catch(e){console.warn('Hierarquia:',e.message);try{await reply(i,'⚠️ '+safe(e.message));}catch{}}
+ }catch(e){console.warn('Hierarquia:',e.message);try{await interactionError(i,e);}catch(err){console.warn('Resposta de hierarquia:',err.message);}}
  return true;
 }
 function install(client){
