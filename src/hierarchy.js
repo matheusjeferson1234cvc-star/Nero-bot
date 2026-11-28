@@ -1,5 +1,5 @@
 'use strict';
-const D=require('discord.js'),store=require('./store'),{buildRoster,pages,directionAllowed}=require('./hierarchy-logic');
+const D=require('discord.js'),store=require('./store'),{buildRoster,pages,directionAllowed,v2Pages}=require('./hierarchy-logic');
 const P=D.PermissionFlagsBits,E=D.MessageFlags.Ephemeral,V=D.MessageFlags.IsComponentsV2,B=D.ButtonStyle;
 const mentions={parse:[],users:[],roles:[],repliedUser:false};
 const commands=['painelhierarquia','efetivos'].map(n=>new D.SlashCommandBuilder().setName(n).setDescription(n==='efetivos'?'Publicar a estrutura hierárquica atualizada':'Publicar a central de gestão de cargos').setDefaultMemberPermissions(P.Administrator));
@@ -11,7 +11,7 @@ const sep=()=>new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSp
 const roleMenu=(id,placeholder,max=1)=>new D.RoleSelectMenuBuilder().setCustomId('nh:'+id).setPlaceholder(placeholder).setMinValues(1).setMaxValues(max);
 const userMenu=(id,placeholder)=>new D.UserSelectMenuBuilder().setCustomId('nh:'+id).setPlaceholder(placeholder).setMinValues(1).setMaxValues(1);
 const channelMenu=id=>new D.ChannelSelectMenuBuilder().setCustomId('nh:'+id).setPlaceholder('Selecionar canal de publicação').addChannelTypes(D.ChannelType.GuildText).setMinValues(1).setMaxValues(1);
-const state=g=>{const root=store.get(g.id);return root.hierarchy??={roles:[],managerRoles:[],showEmpty:false,count:true,model:'normal',titleStyle:'upper',publication:null,history:[],banner:true};};
+const state=g=>{const root=store.get(g.id);const s=root.hierarchy??={roles:[],managerRoles:[],showEmpty:false,count:true,titleStyle:'upper',publication:null,history:[],banner:true};s.model='v2';return s;};
 const safe=s=>String(s??'').replace(/@/g,'@\u200b').slice(0,500);
 const container=title=>new D.ContainerBuilder().setAccentColor(0x8954DC).addTextDisplayComponents(text('## '+title));
 const payload=(c,priv=false,files=[])=>({flags:V|(priv?E:0),components:[c],files,allowedMentions:mentions});
@@ -56,7 +56,7 @@ async function interactionError(i,e){
 }
 const bannerCache=new Map();
 async function banner(kind='hierarchy'){
- const spec=kind==='promote'?{name:'nero-promocao.png',line1:'MOVIMENTAÇÃO',line2:'PROMOÇÃO',sub:'Reconhecimento e evolução na organização',dark:'#133c2b',light:'#64dfab',bright:'#c3f8db'}:kind==='demote'?{name:'nero-rebaixamento.png',line1:'MOVIMENTAÇÃO',line2:'REBAIXAMENTO',sub:'Registro de alteração hierárquica',dark:'#481c29',light:'#f07684',bright:'#ffd1d5'}:{name:'nero-hierarquia.png'};
+ const spec=kind==='promote'?{name:'nero-promocao.png',line1:'MOVIMENTAÇÃO',line2:'PROMOÇÃO',sub:'Reconhecimento e evolução na organização',dark:'#133c2b',light:'#64dfab',bright:'#c3f8db'}:kind==='demote'?{name:'nero-rebaixamento.png',line1:'MOVIMENTAÇÃO',line2:'REBAIXAMENTO',sub:'Registro de alteração hierárquica',dark:'#481c29',light:'#f07684',bright:'#ffd1d5'}:kind==='roster'?{name:'nero-efetivo.png',line1:'ESTRUTURA',line2:'EFETIVO GERAL',sub:'Relação de integrantes por cargo',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'}:{name:'nero-hierarquia.png'};
  if(!bannerCache.has(kind)){
  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420"><defs><linearGradient id="bg"><stop stop-color="#0b0911"/><stop offset="1" stop-color="#35205e"/></linearGradient><linearGradient id="t" x2="0" y2="1"><stop stop-color="#e6c9ff"/><stop offset="1" stop-color="#9452e8"/></linearGradient></defs><rect width="1200" height="420" rx="24" fill="url(#bg)"/><path d="M840 0H1200V420H580Z" fill="#7839c7" opacity=".13"/><path d="M1010 30L1140 85V208Q1125 300 1010 362Q895 300 880 208V85Z" fill="#1c122d" stroke="#a66cf6" stroke-width="6"/><g fill="url(#t)"><path d="M940 135L1010 85L1080 135V170L1010 120L940 170Z"/><path d="M940 205L1010 155L1080 205V240L1010 190L940 240Z"/><path d="M940 275L1010 225L1080 275V310L1010 260L940 310Z"/></g><g font-family="sans-serif" font-weight="bold"><text x="65" y="75" font-size="32" fill="#c6a5ff" letter-spacing="6">NERO BOT V4</text><text x="65" y="180" font-size="70" fill="#fff">CENTRAL DE</text><text x="60" y="276" font-size="100" fill="url(#t)">HIERARQUIA</text></g><rect x="65" y="304" width="650" height="5" rx="2" fill="#a66cf6"/><text x="65" y="365" font-family="sans-serif" font-size="31" fill="#ded5ed">Gestão de cargos e integrantes</text></svg>';
  if(kind!=='hierarchy')svg=svg.replace('CENTRAL DE',spec.line1).replace('HIERARQUIA</text>',spec.line2+'</text>').replace('Gestão de cargos e integrantes',spec.sub).replace('font-size="70"','font-size="58"').replace('font-size="100"','font-size="76"').replaceAll('#35205e',spec.dark).replaceAll('#a66cf6',spec.light).replaceAll('#9452e8',spec.light).replaceAll('#e6c9ff',spec.bright);
@@ -75,7 +75,7 @@ async function panel(){
 }
 function settings(s,g){
  const c=container('⚙️ Configurações de hierarquia');
- c.addTextDisplayComponents(text('**Cargos:** '+s.roles.length+'\n**Modelo do efetivo:** '+(s.model==='normal'?'Normal':'Components V2')+'\n**Ordem:** '+(s.order==='discord'?'Discord':'Personalizada')));
+ c.addTextDisplayComponents(text('**Cargos:** '+s.roles.length+'\n**Modelo do efetivo:** Components V2'+'\n**Ordem:** '+(s.order==='discord'?'Discord':'Personalizada')));
  c.addActionRowComponents(row(btn('roles','Cargos'),btn('appearance','Visual'),btn('permissions','Permissões')));
  c.addActionRowComponents(row(btn('channels','Canais'),btn('diagnose','Diagnóstico')));
  c.addActionRowComponents(back());
@@ -91,8 +91,8 @@ function roleSettings(s,g){
 }
 function appearance(s){
  const c=container('🎨 Visual do efetivo');
- c.addTextDisplayComponents(text('**Modelo:** '+s.model+'\n**Títulos:** '+s.titleStyle+'\n**Banner:** '+(s.banner?'Sim':'Não')+'\n**Cargos vazios:** '+(s.showEmpty?'Sim':'Não')+'\n**Contagem:** '+(s.count?'Sim':'Não')));
- c.addActionRowComponents(row(btn('model','Alternar normal / V2'),btn('title','Estilo de título')));
+ c.addTextDisplayComponents(text('**Modelo:** Components V2'+'\n**Títulos:** '+s.titleStyle+'\n**Banner:** '+(s.banner?'Sim':'Não')+'\n**Cargos vazios:** '+(s.showEmpty?'Sim':'Não')+'\n**Contagem:** '+(s.count?'Sim':'Não')));
+ c.addActionRowComponents(row(btn('title','Estilo de título')));
  c.addActionRowComponents(row(btn('banner','Banner'),btn('empty','Cargos vazios'),btn('count','Contagem')));
  c.addActionRowComponents(row(btn('order','Ordem Discord / manual'),btn('settings','Voltar')));
  return c;
@@ -104,35 +104,40 @@ function diagnostics(g,s){
 }
 const running=new Map(),timers=new Map();
 async function roster(g,s){const members=await g.members.fetch();return buildRoster(rankIds(g,s),g.roles.cache,members,s.showEmpty);}
-async function publicationPayload(s,body,index,total){
- const footer='-# Nero Bot • Atualização automática • '+(index+1)+'/'+total;
- const files=index===0&&s.banner?[await banner()]:[];
- if(s.model==='normal')return {content:body+'\n\n'+footer,files,allowedMentions:mentions};
+function rosterContainer(s,sections,total,index,pageCount,withBanner=false,updatedAt=null){
  const c=new D.ContainerBuilder().setAccentColor(0x8954DC);
- if(files.length)gallery(c);
- c.addTextDisplayComponents(text(body)).addSeparatorComponents(sep()).addTextDisplayComponents(text(footer));
- return payload(c,false,files);
+ if(withBanner)gallery(c,'nero-efetivo.png','Estrutura hierárquica — Efetivo Geral');
+ const title=s.titleStyle==='normal'?'Estrutura hierárquica':'ESTRUTURA HIERÁRQUICA';
+ c.addTextDisplayComponents(text('## 🏅 '+title+'\n👥 **Efetivo geral: '+total+' '+(total===1?'membro':'membros')+'**'));
+ for(const block of sections)c.addSeparatorComponents(sep()).addTextDisplayComponents(text(block));
+ c.addSeparatorComponents(sep()).addTextDisplayComponents(text('🟢 **Atualização automática**'+(updatedAt?' • <t:'+Math.floor(updatedAt/1000)+':R>':'')+'\n-# Nero Bot • '+(index+1)+'/'+pageCount));
+ return c;
+}
+async function publicationPayload(s,sections,index,total,data,updatedAt){
+ const files=index===0&&s.banner?[await banner('roster')]:[];
+ return payload(rosterContainer(s,sections,data.total,index,total,files.length>0,updatedAt),false,files);
 }
 async function refresh(g,force=false,newChannel=null){
  if(running.has(g.id)){await running.get(g.id);if(!force)return;}
  const work=(async()=>{
  const s=state(g),old=s.publication;if(!old&&!newChannel)return;
  const ch=newChannel||await g.channels.fetch(old.channelId);ensure(ch?.send,'Canal do efetivo inacessível.');
- const data=await roster(g,s),parts=pages(data,s);
- const hash=JSON.stringify([parts,s.model,s.banner]);
+ const data=await roster(g,s),parts=v2Pages(data,s),updatedAt=Date.now();
+ const hash=JSON.stringify(['roster-v2.1',data.total,parts,s.titleStyle,s.banner]);
  if(!force&&old?.hash===hash)return;
- const same=old?.channelId===ch.id&&old.model===s.model&&old.banner===s.banner;
+ const same=old?.channelId===ch.id&&old.model==='v2'&&old.banner===s.banner;
  const ids=[];
  for(let n=0;n<parts.length;n++){
-  const p=await publicationPayload(s,parts[n],n,parts.length);
+  const p=await publicationPayload(s,parts[n],n,parts.length,data,updatedAt);
   let msg=same&&old.ids[n]?await ch.messages.fetch(old.ids[n]).catch(()=>null):null;
   if(msg){
-   const edit={...p};delete edit.files;delete edit.flags;
+   const edit={...p};delete edit.flags;
+   if(old.layout==='roster-v2.1'){delete edit.files;}else if(n===0){edit.attachments=[];}
    await msg.edit(edit);
   }else msg=await ch.send(p);
   ids.push(msg.id);
  }
- s.publication={channelId:ch.id,ids,model:s.model,banner:s.banner,hash};store.save();
+ s.publication={channelId:ch.id,ids,model:'v2',banner:s.banner,hash,layout:'roster-v2.1'};store.save();
  if(old){const oldCh=old.channelId===ch.id?ch:await g.channels.fetch(old.channelId).catch(()=>null);
  for(const id of old.ids.filter(id=>!ids.includes(id)))if(oldCh)await oldCh.messages.delete(id).catch(()=>{});}
  })();
@@ -225,14 +230,14 @@ async function handle(i){
   if(a==='remove')s.roles.splice(n,1);else{const j=n+(a==='up'?-1:1);if(j>=0&&j<s.roles.length)[s.roles[n],s.roles[j]]=[s.roles[j],s.roles[n]];s.order='manual';}
   store.save();schedule(g);await show(i,roleSettings(s,g));
  }else if(action==='appearance')await show(i,appearance(s));
- else if(['model','title','banner','empty','count','order'].includes(action)){
-  if(action==='model')s.model=s.model==='normal'?'v2':'normal';if(action==='title')s.titleStyle=s.titleStyle==='normal'?'upper':'normal';if(action==='banner')s.banner=!s.banner;if(action==='empty')s.showEmpty=!s.showEmpty;if(action==='count')s.count=!s.count;if(action==='order')s.order=s.order==='discord'?'manual':'discord';store.save();schedule(g);await show(i,appearance(s));
+ else if(['title','banner','empty','count','order'].includes(action)){
+  if(action==='title')s.titleStyle=s.titleStyle==='normal'?'upper':'normal';if(action==='banner')s.banner=!s.banner;if(action==='empty')s.showEmpty=!s.showEmpty;if(action==='count')s.count=!s.count;if(action==='order')s.order=s.order==='discord'?'manual':'discord';store.save();schedule(g);await show(i,appearance(s));
  }else if(action==='permissions')await show(i,permsView(s));
  else if(action==='managers'||action==='clearManagers'){s.managerRoles=action==='managers'?i.values.filter(id=>id!==g.id):[];store.save();await show(i,permsView(s));}
  else if(action==='channels')await show(i,channelsView(s));
  else if(action.startsWith('channel:')){const type=action.split(':')[1];ensure(['promote','demote'].includes(type),'Canal inválido.');s[type+'Channel']=i.values[0];store.save();await show(i,channelsView(s));}
  else if(action==='diagnose'){const c=container('Diagnóstico');c.addTextDisplayComponents(text(diagnostics(g,s))).addActionRowComponents(back('settings'));await show(i,c);}
- else if(action==='preview'){await waitView(i);const data=await roster(g,s);await notice(i,'Prévia do efetivo',pages(data,s)[0]+'\n-# Primeira página.');}
+ else if(action==='preview'){await waitView(i);const data=await roster(g,s),parts=v2Pages(data,s),c=rosterContainer(s,parts[0],data.total,0,parts.length);c.addActionRowComponents(back());await show(i,c);}
  else if(['promote','demote','inspect'].includes(action)){
   setSession(i,{action});await show(i,memberView(session(i)));
   if(!privateV2(i)){const msg=await i.fetchReply();const f=sessions.get(key(i));if(f&&!f.messageId)f.messageId=msg.id;}

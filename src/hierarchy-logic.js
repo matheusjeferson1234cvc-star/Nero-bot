@@ -31,4 +31,25 @@ function directionAllowed(ids,oldId,newId,action){
  const a=ids.indexOf(oldId),b=ids.indexOf(newId);
  return a>=0&&b>=0&&(action==='promote'?b<a:b>a);
 }
-module.exports={buildRoster,pages,directionAllowed};
+// Mantém cada patente identificada mesmo quando precisa continuar em outra mensagem.
+function v2Pages(data,settings={}){
+ const out=[];let sections=[],used=0;
+ const flush=()=>{if(sections.length){out.push(sections);sections=[];used=0;}};
+ for(const g of data.groups){
+  const name=clean(settings.titleStyle==='normal'?g.name:g.name.toLocaleUpperCase('pt-BR'))||'Cargo';
+  const hasEmoji=/\p{Extended_Pictographic}/u.test(name);
+  const heading=(hasEmoji?'':'🎖️ ')+name+(settings.count===false?'':' · '+g.members.length+' '+(g.members.length===1?'membro':'membros'));
+  const lines=g.members.length?g.members.map(id=>'• <@'+id+'>'):['_Nenhum integrante._'];
+  let index=0;
+  while(index<lines.length){
+   const title='### '+heading+(index?' (continuação)':'');
+   if(sections.length>=10||used+title.length+lines[index].length+2>1700)flush();
+   let block=title;
+   do{block+='\n'+lines[index++];}while(index<lines.length&&used+block.length+lines[index].length+1<=1700);
+   sections.push(block);used+=block.length;
+   if(index<lines.length)flush();
+  }
+ }
+ flush();return out.length?out:[['_Nenhum integrante nos cargos cadastrados._']];
+}
+module.exports={buildRoster,pages,directionAllowed,v2Pages};
