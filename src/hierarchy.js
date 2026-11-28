@@ -110,7 +110,7 @@ function settings(s,g){
  c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**🛡️ Administração**\n-# Controle o acesso, os canais e verifique as permissões do bot.'));
  c.addActionRowComponents(row(btn('permissions','Permissões'),btn('channels','Canais')));
  c.addActionRowComponents(row(btn('diagnose','Diagnóstico',B.Secondary)));
- c.addSeparatorComponents(sep()).addActionRowComponents(back());return c;
+ return c;
 }
 function roleSettings(s,g){
  const c=container('🎖️ Cargos hierárquicos');
