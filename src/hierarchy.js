@@ -36,25 +36,20 @@ async function waitView(i){
  if(privateV2(i))return i.deferUpdate();
  return i.deferReply({flags:E});
 }
-function home(i){
- const c=container('🏅 Central de Hierarquia');
- c.addTextDisplayComponents(text('Selecione uma ação para continuar.')).addSeparatorComponents(sep());
- c.addActionRowComponents(row(btn('promote','Promover',B.Success),btn('demote','Rebaixar',B.Danger)));
- c.addSeparatorComponents(sep()).addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Efetivo',B.Primary),...(admin(i)?[gear()]:[])));
- return c;
-}
-const back=(id='menu')=>row(btn(id,'Voltar'));
-function notice(i,title,body,backId='menu'){
- const c=container(title);c.addTextDisplayComponents(text(body)).addActionRowComponents(back(backId));return show(i,c);
+// Apenas telas internas têm retorno. Resultados e telas iniciais são terminais.
+const back=id=>row(btn(id,'Voltar'));
+function notice(i,title,body,backId=null){
+ const c=container(title);c.addTextDisplayComponents(text(body));
+ if(backId)c.addActionRowComponents(back(backId));
+ return show(i,c);
 }
 async function interactionError(i,e){
  const msg='⚠️ '+safe(e.message||'Erro inesperado.');
  if(privateV2(i)||i.deferred){
-  const c=container('Não foi possível concluir');c.addTextDisplayComponents(text(msg));
-  const f=sessions.get(key(i));
-  if(f&&Date.now()-f.time<600000)c.addActionRowComponents(row(btn('moveback','Voltar à seleção'),btn('menu','Menu inicial')));
-  else c.addActionRowComponents(back(admin(i)?'settings':'menu'));
-  return show(i,c);
+  const action=(i.customId||'').slice(3);
+  const settingsActions=['roles','add','rankselect','appearance','title','banner','empty','count','order','permissions','managers','clearManagers','channels','diagnose'];
+  const returnToSettings=admin(i)&&(settingsActions.includes(action)||/^(up|down|remove|channel):/.test(action));
+  return notice(i,'Não foi possível concluir',msg,returnToSettings?'settings':null);
  }
  return reply(i,msg);
 }
@@ -187,7 +182,7 @@ const session=i=>{const s=sessions.get(key(i));ensure(s&&Date.now()-s.time<60000
 function setSession(i,s){sessions.set(key(i),{...s,time:Date.now(),messageId:privateV2(i)?i.message.id:null});}
 function memberView(f){
  const c=container(f.action==='inspect'?'🔎 Consultar membro':f.action==='promote'?'⬆️ Promover membro':'⬇️ Rebaixar membro');
- c.addTextDisplayComponents(text('**Etapa 1 — Integrante**\nSelecione o membro para consultar os cargos disponíveis.')).addActionRowComponents(row(userMenu('pickuser','Selecionar integrante'))).addActionRowComponents(back());
+ c.addTextDisplayComponents(text('**Etapa 1 — Integrante**\nSelecione o membro para consultar os cargos disponíveis.')).addActionRowComponents(row(userMenu('pickuser','Selecionar integrante')));
  return c;
 }
 function destinationView(g,s,f,i){
@@ -255,17 +250,50 @@ async function change(i,s,flow,reason){
  }catch(e){return 'Cargo alterado. Não foi possível publicar no canal: '+e.message;}}
  return '✅ Cargo atualizado.';
 }
+// Impede duas movimentações simultâneas do mesmo integrante.
+const movementLocks=new Set(),panelLocks=new Set();
+async function changeOnce(i,s,flow,reason){
+ const k=i.guildId+':'+flow.target;
+ ensure(!movementLocks.has(k),'Já existe uma movimentação em andamento para este membro.');
+ movementLocks.add(k);
+ try{return await change(i,s,flow,reason);}finally{movementLocks.delete(k);}
+}
+function isHierarchyPanel(message,botId){
+ if(message.author?.id!==botId)return false;
+ const ids=[];
+ function walk(c){if(c.customId)ids.push(c.customId);for(const child of c.components||[])walk(child);}
+ for(const c of message.components||[])walk(c);
+ return ['nh:promote','nh:demote','nh:inspect','nh:settings'].every(id=>ids.includes(id));
+}
+async function publishHierarchy(i,s){
+ const ch=i.channel,k=i.guildId+':'+ch.id;
+ ensure(!panelLocks.has(k),'O painel já está sendo atualizado.');
+ panelLocks.add(k);
+ try{
+  s.adminPanels??={};
+  let msg=s.adminPanels[ch.id]?await ch.messages.fetch(s.adminPanels[ch.id]).catch(()=>null):null;
+  if(!msg){
+   const recent=await ch.messages.fetch({limit:50}).catch(()=>null);
+   msg=recent?.find(m=>isHierarchyPanel(m,i.client.user.id))||null;
+  }
+  const p=await panel();
+  if(msg){const edit={...p,attachments:[]};delete edit.flags;await msg.edit(edit);}
+  else msg=await ch.send(p);
+  s.adminPanels[ch.id]=msg.id;store.save();
+  return '✅ Painel publicado ou atualizado.';
+ }finally{panelLocks.delete(k);}
+}
 async function handle(i){
  const command=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName);
  const comp=typeof i.customId==='string'&&i.customId.startsWith('nh:');
  if(!command&&!comp)return false;
  const g=i.guild,s=state(g);
  try{
- if(command){ensure(admin(i),'Somente administradores.');await i.deferReply({flags:E});if(i.commandName==='painelhierarquia'){await i.channel.send(await panel());await reply(i,'✅ Painel publicado.');}else{ensure(s.roles.length,'Cadastre os cargos em /painelhierarquia.');await refresh(g,true,i.channel);await reply(i,'✅ Efetivo publicado e sincronizado.');}return true;}
+ if(command){ensure(admin(i),'Somente administradores.');await i.deferReply({flags:E});if(i.commandName==='painelhierarquia'){await reply(i,await publishHierarchy(i,s));}else{ensure(s.roles.length,'Cadastre os cargos em /painelhierarquia.');await refresh(g,true,i.channel);await reply(i,'✅ Efetivo publicado e sincronizado.');}return true;}
  const action=i.customId.slice(3);
  const publicActions=['menu','promote','demote','inspect','preview','pickuser','pickrank','reason','moveback','rankback','openreason','movement:promote','movement:demote'];
  ensure(admin(i)||(publicActions.includes(action)&&permitted(i,s)),'Somente administradores ou responsáveis autorizados.');
- if(action==='menu'){sessions.delete(key(i));await show(i,home(i));}
+ if(action==='menu'){sessions.delete(key(i));await notice(i,'Sessão encerrada','Use o painel original para iniciar outra ação.');}
  else if(action==='settings')await show(i,settings(s,g));
  else if(action==='roles')await show(i,roleSettings(s,g));
  else if(action==='add'){
@@ -286,7 +314,7 @@ async function handle(i){
  else if(action==='channels')await show(i,channelsView(s));
  else if(action.startsWith('channel:')){const type=action.split(':')[1];ensure(['promote','demote'].includes(type),'Canal inválido.');s[type+'Channel']=i.values[0];store.save();await show(i,channelsView(s));}
  else if(action==='diagnose'){const c=container('Diagnóstico');c.addTextDisplayComponents(text(diagnostics(g,s))).addActionRowComponents(back('settings'));await show(i,c);}
- else if(action==='preview'){await waitView(i);const data=await roster(g,s),parts=v2Pages(data,s),c=rosterContainer(s,parts[0],data.total,0,parts.length);c.addActionRowComponents(back());await show(i,c);}
+ else if(action==='preview'){await waitView(i);const data=await roster(g,s),parts=v2Pages(data,s),c=rosterContainer(s,parts[0],data.total,0,parts.length);await show(i,c);}
  else if(action==='promote'||action==='demote'){await i.showModal(movementModal(g,s,action));}
  else if(action==='movement:promote'||action==='movement:demote'){
   ensure(i.isModalSubmit(),'Interação inválida.');const kind=action.split(':')[1];
@@ -295,7 +323,7 @@ async function handle(i){
   await waitView(i);const member=await g.members.fetch(target),old=rankIds(g,s).find(id=>member.roles.cache.has(id));
   ensure(old,'O integrante não possui patente cadastrada.');
   ensure(directionAllowed(rankIds(g,s),old,next,kind),kind==='promote'?'Selecione uma patente superior à atual.':'Selecione uma patente inferior à atual.');
-  const result=await change(i,s,{action:kind,target,old,next},reason);await notice(i,'Movimentação concluída',result);
+  const result=await changeOnce(i,s,{action:kind,target,old,next},reason);sessions.delete(key(i));await notice(i,'Movimentação concluída',result);
  }else if(action==='inspect'){
   setSession(i,{action});await show(i,memberView(session(i)));
   if(!privateV2(i)){const msg=await i.fetchReply();const f=sessions.get(key(i));if(f&&!f.messageId)f.messageId=msg.id;}
@@ -313,7 +341,7 @@ async function handle(i){
   await i.showModal(new D.ModalBuilder().setCustomId('nh:reason').setTitle(f.action==='promote'?'Confirmar promoção':'Confirmar rebaixamento').addComponents(row(input)));
  }else if(action==='reason'){
   const f=session(i);const reason=i.fields.getTextInputValue('reason').trim();ensure(reason,'Informe o motivo.');
-  await waitView(i);const result=await change(i,s,f,reason);sessions.delete(key(i));await notice(i,'Movimentação concluída',result);
+  await waitView(i);const result=await changeOnce(i,s,f,reason);sessions.delete(key(i));await notice(i,'Movimentação concluída',result);
  }
  else throw Error('Opção indisponível.');
  }catch(e){console.warn('Hierarquia:',e.message);try{await interactionError(i,e);}catch(err){console.warn('Resposta de hierarquia:',err.message);}}
