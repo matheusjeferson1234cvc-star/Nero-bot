@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+      - feature/nero-hierarquia-efetivos
       - feature/nero-v41-modulos
       - feature/nero-v42-boasvindas
       - feature/nero-v43-reunioes
@@ -32,6 +33,8 @@ jobs:
       - name: Verificar código do Nero
         run: |
           npm run check
+          node --check src/hierarchy.js
+          node --test test/hierarchy.test.js
           node --check src/nero-modules.js
           node --check src/meeting-v2.js
           node --check src/meeting-form.js
