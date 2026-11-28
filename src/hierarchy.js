@@ -54,12 +54,37 @@ async function interactionError(i,e){
  }
  return reply(i,msg);
 }
+// O banner de efetivo não depende de fontes instaladas na hospedagem.
+// Converte os caracteres da fonte distribuída com o Nero em contornos SVG.
+let rosterFonts;
+function rosterBannerSvg(){
+ if(!rosterFonts){
+  const fs=require('node:fs'),path=require('node:path'),opentype=require('opentype.js');
+  const root=path.dirname(require.resolve('@fontsource/noto-sans/400.css'));
+  const load=weight=>{const b=fs.readFileSync(path.join(root,'files','noto-sans-latin-'+weight+'-normal.woff'));return opentype.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
+  rosterFonts={400:load(400),700:load(700)};
+ }
+ const line=(value,x,y,size,weight,fill,maxWidth)=>{
+  const font=rosterFonts[weight],chars=value.normalize('NFC');
+  const width=font.getAdvanceWidth(chars,size);
+  if(width>maxWidth)size=Math.floor(size*maxWidth/width);
+  const d=font.getPath(chars,x,y,size).toPathData(2);
+  return '<path fill="'+fill+'" d="'+d+'"/>';
+ };
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0b0911"/><stop offset="1" stop-color="#35205e"/></linearGradient><linearGradient id="t" x2="0" y2="1"><stop stop-color="#e6c9ff"/><stop offset="1" stop-color="#9452e8"/></linearGradient></defs><rect width="1200" height="420" rx="24" fill="url(#bg)"/><path d="M840 0H1200V420H580Z" fill="#7839c7" opacity=".13"/><path d="M1010 30L1140 85V208Q1125 300 1010 362Q895 300 880 208V85Z" fill="#1c122d" stroke="#a66cf6" stroke-width="6"/><g fill="url(#t)"><path d="M940 135L1010 85L1080 135V170L1010 120L940 170Z"/><path d="M940 205L1010 155L1080 205V240L1010 190L940 240Z"/><path d="M940 275L1010 225L1080 275V310L1010 260L940 310Z"/></g>'+
+ line('NERO BOT V4',65,75,34,700,'#c6a5ff',750)+
+ line('ESTRUTURA',65,175,72,700,'#ffffff',750)+
+ line('EFETIVO GERAL',60,275,94,700,'#c084fc',750)+
+ '<rect x="65" y="305" width="650" height="5" rx="2" fill="#a66cf6"/>'+
+ line('Relação de integrantes por cargo',65,365,34,400,'#ded5ed',750)+'</svg>';
+}
 const bannerCache=new Map();
 async function banner(kind='hierarchy'){
  const spec=kind==='promote'?{name:'nero-promocao.png',line1:'MOVIMENTAÇÃO',line2:'PROMOÇÃO',sub:'Reconhecimento e evolução na organização',dark:'#133c2b',light:'#64dfab',bright:'#c3f8db'}:kind==='demote'?{name:'nero-rebaixamento.png',line1:'MOVIMENTAÇÃO',line2:'REBAIXAMENTO',sub:'Registro de alteração hierárquica',dark:'#481c29',light:'#f07684',bright:'#ffd1d5'}:kind==='roster'?{name:'nero-efetivo.png',line1:'ESTRUTURA',line2:'EFETIVO GERAL',sub:'Relação de integrantes por cargo',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'}:{name:'nero-hierarquia.png'};
  if(!bannerCache.has(kind)){
  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420"><defs><linearGradient id="bg"><stop stop-color="#0b0911"/><stop offset="1" stop-color="#35205e"/></linearGradient><linearGradient id="t" x2="0" y2="1"><stop stop-color="#e6c9ff"/><stop offset="1" stop-color="#9452e8"/></linearGradient></defs><rect width="1200" height="420" rx="24" fill="url(#bg)"/><path d="M840 0H1200V420H580Z" fill="#7839c7" opacity=".13"/><path d="M1010 30L1140 85V208Q1125 300 1010 362Q895 300 880 208V85Z" fill="#1c122d" stroke="#a66cf6" stroke-width="6"/><g fill="url(#t)"><path d="M940 135L1010 85L1080 135V170L1010 120L940 170Z"/><path d="M940 205L1010 155L1080 205V240L1010 190L940 240Z"/><path d="M940 275L1010 225L1080 275V310L1010 260L940 310Z"/></g><g font-family="sans-serif" font-weight="bold"><text x="65" y="75" font-size="32" fill="#c6a5ff" letter-spacing="6">NERO BOT V4</text><text x="65" y="180" font-size="70" fill="#fff">CENTRAL DE</text><text x="60" y="276" font-size="100" fill="url(#t)">HIERARQUIA</text></g><rect x="65" y="304" width="650" height="5" rx="2" fill="#a66cf6"/><text x="65" y="365" font-family="sans-serif" font-size="31" fill="#ded5ed">Gestão de cargos e integrantes</text></svg>';
  if(kind!=='hierarchy')svg=svg.replace('CENTRAL DE',spec.line1).replace('HIERARQUIA</text>',spec.line2+'</text>').replace('Gestão de cargos e integrantes',spec.sub).replace('font-size="70"','font-size="58"').replace('font-size="100"','font-size="76"').replaceAll('#35205e',spec.dark).replaceAll('#a66cf6',spec.light).replaceAll('#9452e8',spec.light).replaceAll('#e6c9ff',spec.bright);
+ if(kind==='roster')svg=rosterBannerSvg();
  bannerCache.set(kind,await require('sharp')(Buffer.from(svg)).png().toBuffer());
  }
  return new D.AttachmentBuilder(bannerCache.get(kind),{name:spec.name});
@@ -123,7 +148,7 @@ async function refresh(g,force=false,newChannel=null){
  const s=state(g),old=s.publication;if(!old&&!newChannel)return;
  const ch=newChannel||await g.channels.fetch(old.channelId);ensure(ch?.send,'Canal do efetivo inacessível.');
  const data=await roster(g,s),parts=v2Pages(data,s),updatedAt=Date.now();
- const hash=JSON.stringify(['roster-v2.1',data.total,parts,s.titleStyle,s.banner]);
+ const hash=JSON.stringify(['roster-v2.2',data.total,parts,s.titleStyle,s.banner]);
  if(!force&&old?.hash===hash)return;
  const same=old?.channelId===ch.id&&old.model==='v2'&&old.banner===s.banner;
  const ids=[];
@@ -132,12 +157,16 @@ async function refresh(g,force=false,newChannel=null){
   let msg=same&&old.ids[n]?await ch.messages.fetch(old.ids[n]).catch(()=>null):null;
   if(msg){
    const edit={...p};delete edit.flags;
-   if(old.layout==='roster-v2.1'){delete edit.files;}else if(n===0){edit.attachments=[];}
+   if(n===0&&s.banner){
+    const hasBanner=msg.attachments?.some(a=>a.name==='nero-efetivo.png');
+    if(old.layout==='roster-v2.2'&&hasBanner)delete edit.files;
+    else edit.attachments=[];
+   }else{delete edit.files;}
    await msg.edit(edit);
   }else msg=await ch.send(p);
   ids.push(msg.id);
  }
- s.publication={channelId:ch.id,ids,model:'v2',banner:s.banner,hash,layout:'roster-v2.1'};store.save();
+ s.publication={channelId:ch.id,ids,model:'v2',banner:s.banner,hash,layout:'roster-v2.2'};store.save();
  if(old){const oldCh=old.channelId===ch.id?ch:await g.channels.fetch(old.channelId).catch(()=>null);
  for(const id of old.ids.filter(id=>!ids.includes(id)))if(oldCh)await oldCh.messages.delete(id).catch(()=>{});}
  })();
