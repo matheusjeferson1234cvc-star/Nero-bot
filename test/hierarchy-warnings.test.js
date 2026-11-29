@@ -36,3 +36,14 @@ test('painel abre modal diretamente e configurações ficam na engrenagem da hie
  assert.match(w,/verbal:'🟡',escrita:'🟠',grave:'🔴'/);
  assert.doesNotMatch(w,/Consultar cartões|hw:find|hw:chooseRevoke/);
 });
+
+test('canal de publicação configurável, sem substituir o resumo privado',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const w=fs.readFileSync(path.join(__dirname,'../src/hierarchy-warnings.js'),'utf8');
+ assert.match(w,/setCustomId\('hw:publicationChannel'\)/);
+ assert.match(w,/s\.publicationChannelId=ch\.id/);
+ assert.match(w,/s\.publicationChannelId=null/);
+ assert.match(w,/perms\?\.has\(P\.ViewChannel\)&&perms\.has\(P\.SendMessages\)/);
+ assert.match(w,/await sendSummary\(t,c\)/);
+ assert.match(w,/await sendSummary\(ch,c\)/);
+});

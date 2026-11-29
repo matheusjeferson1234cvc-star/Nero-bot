@@ -14,7 +14,7 @@ const ts=n=>'<t:'+Math.floor(n/1000)+':d>';
 function data(g){
  const root=store.get(g.id);
  root.hierarchy??={roles:[],managerRoles:[],showEmpty:false,count:true,titleStyle:'upper',history:[],banner:true};
- return root.hierarchy.discipline??={enabled:false,managerRoles:[],roleIds:[null,null,null],cards:[],pending:{}};
+ return root.hierarchy.discipline??={enabled:false,managerRoles:[],roleIds:[null,null,null],cards:[],pending:{},publicationChannelId:null};
 }
 function admin(i){return i.memberPermissions?.has(P.Administrator);}
 async function actor(i,s){
@@ -53,6 +53,9 @@ function settings(g,s){
  .addActionRowComponents(row(btn('clear','Somente administradores')));
  for(let n=0;n<3;n++)c.addTextDisplayComponents(txt('**'+(n+1)+'ª advertência:** '+(s.roleIds[n]?'<@&'+s.roleIds[n]+'>':'Não configurada')))
  .addActionRowComponents(row(roles('role:'+n,'Selecionar cargo da '+(n+1)+'ª advertência')));
+ c.addTextDisplayComponents(txt('**📢 Canal de publicação:** '+(s.publicationChannelId?'<#'+s.publicationChannelId+'>':'Não configurado')+'\n-# O cartão será publicado no canal escolhido e enviado no privado. Prefira um canal restrito à administração.'))
+ .addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('hw:publicationChannel').setPlaceholder('Selecionar canal de publicação').addChannelTypes(D.ChannelType.GuildText).setMinValues(1).setMaxValues(1)))
+ .addActionRowComponents(row(btn('clearPublicationChannel','Remover canal')));
  c.addTextDisplayComponents(txt('-# Use três cargos exclusivos, sem permissões de servidor, abaixo do cargo do Nero. A validade é definida no formulário.'))
  .addActionRowComponents(row(new D.ButtonBuilder().setCustomId('nh:settings').setLabel('Voltar').setEmoji('↩️').setStyle(B.Secondary)));
  return c;
@@ -70,9 +73,16 @@ function cardSummary(c){
  '\n**Tipo:** '+L.TYPES[c.type]+'\n**Motivo:** '+safe(c.reason)+'\n**Aplicação:** '+ts(c.createdAt)+'\n**Validade:** '+(c.expiresAt?ts(c.expiresAt):'Indeterminada')+'\n**Responsável:** <@'+c.actorId+'>';
 }
 async function sendSummary(t,c){
- const message=box('⚠️ Advertência disciplinar',c.type==='grave'?0xe06474:0xf0b64d)
+ const message=box('⚠️ Advertência disciplinar',({verbal:0xf0b64d,escrita:0xf97316,grave:0xe06474})[c.type]||0x8954DC)
  .addTextDisplayComponents(txt(cardSummary(c))).addTextDisplayComponents(txt('-# Nero Bot • Sistema de Hierarquia'));
  await t.send({components:[message],flags:F.IsComponentsV2,allowedMentions:mentions});
+}
+async function publicationChannel(g,id){
+ const ch=await g.channels.fetch(id,{force:true});
+ assert(ch&&ch.guildId===g.id&&ch.type===D.ChannelType.GuildText&&typeof ch.send==='function','Selecione um canal de texto deste servidor.');
+ const perms=ch.permissionsFor(g.members.me);
+ assert(perms?.has(P.ViewChannel)&&perms.has(P.SendMessages),'O Nero precisa visualizar e enviar mensagens no canal.');
+ return ch;
 }
 const locks=new Set();
 async function locked(g,fn){
@@ -106,11 +116,13 @@ async function handle(i){
  const m=await actor(i,s);
  if(a==='apply'||a==='home'){assert(i.isButton()&&s.enabled,'Sistema desativado. Configure pela engrenagem da hierarquia.');await i.showModal(modal());}
  else if(a==='settings'){assert(admin(i),'Somente administradores.');await show(i,settings(g,s));}
- else if(a==='toggle'||a==='clear'||a==='managers'||a.startsWith('role:')){
+ else if(a==='toggle'||a==='clear'||a==='managers'||a==='publicationChannel'||a==='clearPublicationChannel'||a.startsWith('role:')){
   assert(admin(i),'Somente administradores.');
   await locked(g,async()=>{
    if(a==='toggle'){if(!s.enabled)assert(ready(g,s),'Configure três cargos exclusivos antes de ativar.');s.enabled=!s.enabled;}
    else if(a==='clear')s.managerRoles=[];
+   else if(a==='publicationChannel'){assert(i.isChannelSelectMenu()&&i.values.length===1,'Selecione um canal.');const ch=await publicationChannel(g,i.values[0]);s.publicationChannelId=ch.id;}
+   else if(a==='clearPublicationChannel')s.publicationChannelId=null;
    else if(a==='managers'){const ids=[...new Set(i.values)];assert(ids.every(id=>id!==g.id&&g.roles.cache.has(id)&&!s.roleIds.includes(id)),'Escolha cargos válidos, diferentes dos disciplinares.');s.managerRoles=ids;}
    else{
     assert(!Object.keys(s.pending).length&&!s.cards.some(c=>c.type!=='verbal'&&L.active(c)),'Não altere os cargos enquanto houver cartões escritos/graves ativos ou sincronização pendente.');
@@ -134,7 +146,9 @@ async function handle(i){
    s.cards.push(c);if(type!=='verbal')s.pending[t.id]??=[];store.save();
    const roleResult=type==='verbal'?'Cartão verbal sem cargo.':await resultRole(g,s,t.id);
    let dm='Resumo enviado no privado.';try{await sendSummary(t,c);}catch{dm='Não foi possível enviar o resumo no privado.';}
-   return roleResult+'\n'+dm;
+   let published='Canal de publicação não configurado.';
+   if(s.publicationChannelId){try{const ch=await publicationChannel(g,s.publicationChannelId);await sendSummary(ch,c);published='Cartão publicado em <#'+ch.id+'>.';}catch{published='Cartão salvo, mas não foi possível publicar no canal configurado. Confira as permissões do Nero.';}}
+   return roleResult+'\n'+dm+'\n'+published;
   });
   await notice(i,'✅ Advertência registrada',message);
  }else throw Error('Opção indisponível.');
