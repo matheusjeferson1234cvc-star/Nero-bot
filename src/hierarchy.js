@@ -1,5 +1,6 @@
 'use strict';
 const D=require('discord.js'),store=require('./store'),{buildRoster,pages,directionAllowed,v2Pages}=require('./hierarchy-logic');
+const discipline=require('./hierarchy-warnings');
 const P=D.PermissionFlagsBits,E=D.MessageFlags.Ephemeral,V=D.MessageFlags.IsComponentsV2,B=D.ButtonStyle;
 const mentions={parse:[],users:[],roles:[],repliedUser:false};
 const commands=['painelhierarquia','efetivos'].map(n=>new D.SlashCommandBuilder().setName(n).setDescription(n==='efetivos'?'Publicar a estrutura hierárquica atualizada':'Publicar a central de gestão de cargos').setDefaultMemberPermissions(P.Administrator));
@@ -94,6 +95,7 @@ async function panel(){
  c.addActionRowComponents(row(btn('promote','Promover',B.Success),btn('demote','Rebaixar',B.Danger)));
  c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**Consultas e configurações**'));
  c.addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Efetivo',B.Primary),gear()));
+ c.addActionRowComponents(row(new D.ButtonBuilder().setCustomId('hw:home').setLabel('Advertências').setEmoji('⚠️').setStyle(B.Secondary)));
  c.addTextDisplayComponents(text('-# Nero Bot • Gestão de cargos'));
  return payload(c,false,[await banner()]);
 }
@@ -284,6 +286,7 @@ async function publishHierarchy(i,s){
  }finally{panelLocks.delete(k);}
 }
 async function handle(i){
+ if(await discipline.handle(i))return true;
  const command=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName);
  const comp=typeof i.customId==='string'&&i.customId.startsWith('nh:');
  if(!command&&!comp)return false;
@@ -348,6 +351,7 @@ async function handle(i){
  return true;
 }
 function install(client){
+ discipline.install(client);
  client.on(D.Events.GuildMemberAdd,m=>schedule(m.guild));client.on(D.Events.GuildMemberRemove,m=>schedule(m.guild));
  client.on(D.Events.GuildMemberUpdate,(a,b)=>{if(a.roles.cache.size!==b.roles.cache.size||a.roles.cache.some(r=>!b.roles.cache.has(r.id))||a.displayName!==b.displayName)schedule(b.guild);});
  for(const event of [D.Events.GuildRoleUpdate,D.Events.GuildRoleDelete])client.on(event,(a,b)=>schedule((b||a).guild));
