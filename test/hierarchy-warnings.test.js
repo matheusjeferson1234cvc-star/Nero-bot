@@ -44,6 +44,26 @@ test('canal de publicação configurável, sem substituir o resumo privado',()=>
  assert.match(w,/s\.publicationChannelId=ch\.id/);
  assert.match(w,/s\.publicationChannelId=null/);
  assert.match(w,/perms\?\.has\(P\.ViewChannel\)&&perms\.has\(P\.SendMessages\)/);
- assert.match(w,/await sendSummary\(t,c\)/);
- assert.match(w,/await sendSummary\(ch,c\)/);
+ assert.match(w,/await sendSummary\(t,c,\{privateMessage:true/);
+ assert.match(w,/await sendSummary\(ch,c,\{guild:g/);
+});
+
+test('cartões Components V2 têm cabeçalhos distintos, seções, avatar e nenhum botão',()=>{
+ const {warningCard}=require('../src/hierarchy-warnings');
+ const c={id:'123',userId:'123456789012345678',actorId:'234567890123456789',rankId:'345678901234567890',type:'grave',reason:'Regra interna',createdAt:now,expiresAt:now+7*86400000};
+ const opts={guild:{name:'Organização RP'},avatar:'https://cdn.discordapp.com/embed/avatars/0.png'};
+ for(const privateMessage of [false,true]){
+  const payload=warningCard(c,{...opts,privateMessage});
+  const json=payload.components[0].toJSON(),serialized=JSON.stringify(json);
+  assert.equal(json.accent_color,0xe5484d);
+  assert.equal(payload.flags,32768);
+  assert.ok(json.components.some(x=>x.type===9));
+  assert.ok(json.components.filter(x=>x.type===14).length>=4);
+  assert.ok(!json.components.some(x=>x.type===1));
+  assert.match(serialized,/ADVERTÊNCIA GRAVE/);
+  assert.match(serialized,/ADV-123/);
+  assert.equal(serialized.includes('Notificação disciplinar'),privateMessage);
+  assert.equal(serialized.includes('comunicado é automático'),privateMessage);
+  assert.deepEqual(payload.allowedMentions.parse,[]);
+ }
 });

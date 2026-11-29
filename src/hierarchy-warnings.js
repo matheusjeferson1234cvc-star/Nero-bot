@@ -68,14 +68,30 @@ function modal(){
  {type:18,label:'📅 Validade',component:{type:3,custom_id:'days',placeholder:'Selecionar validade',min_values:1,max_values:1,required:true,options:[7,15,30,60,90,0].map(n=>({value:String(n),label:n?n+' dias':'Indeterminada'}))}}
  ]};
 }
-function cardSummary(c){
- return '**Protocolo:** ADV-'+c.id+'\n**Membro:** <@'+c.userId+'>\n**Patente:** '+(c.rankId?'<@&'+c.rankId+'>':'Não cadastrada')+
- '\n**Tipo:** '+L.TYPES[c.type]+'\n**Motivo:** '+safe(c.reason)+'\n**Aplicação:** '+ts(c.createdAt)+'\n**Validade:** '+(c.expiresAt?ts(c.expiresAt):'Indeterminada')+'\n**Responsável:** <@'+c.actorId+'>';
+const warningStyles={
+ verbal:{color:0xeab308,icon:'🟡',title:'ADVERTÊNCIA VERBAL'},
+ escrita:{color:0xf97316,icon:'🟠',title:'ADVERTÊNCIA ESCRITA'},
+ grave:{color:0xe5484d,icon:'🔴',title:'ADVERTÊNCIA GRAVE'}
+};
+const divider=()=>new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small);
+function warningCard(c,{privateMessage=false,guild=null,avatar=null}={}){
+ const style=warningStyles[c.type]||warningStyles.verbal;
+ const message=box(privateMessage?'📩 Notificação disciplinar':style.icon+' '+style.title,style.color);
+ const heading=privateMessage?'**'+style.icon+' '+style.title+'**\nVocê recebeu uma advertência da administração da organização.':'-# CENTRAL DE HIERARQUIA • Registro disciplinar';
+ message.addTextDisplayComponents(txt(heading)).addSeparatorComponents(divider());
+ const identity='### 👤 Identificação\n**Membro:** <@'+c.userId+'>\n**Patente:** '+(c.rankId?'<@&'+c.rankId+'>':'Não cadastrada')+(guild?'\n**Organização:** '+safe(guild.name):'');
+ if(avatar){
+  message.addSectionComponents(new D.SectionBuilder().addTextDisplayComponents(txt(identity)).setThumbnailAccessory(new D.ThumbnailBuilder().setURL(avatar)));
+ }else message.addTextDisplayComponents(txt(identity));
+ message.addSeparatorComponents(divider()).addTextDisplayComponents(txt('### 📝 Motivo da advertência\n'+safe(c.reason)));
+ message.addSeparatorComponents(divider()).addTextDisplayComponents(txt('### 📅 Período de validade\n**Aplicação:** '+ts(c.createdAt)+'\n**Vencimento:** '+(c.expiresAt?ts(c.expiresAt):'Indeterminado')));
+ message.addSeparatorComponents(divider()).addTextDisplayComponents(txt('### 🛡️ Registro administrativo\n**Responsável:** <@'+c.actorId+'>\n**Protocolo:** ADV-'+c.id));
+ if(privateMessage)message.addTextDisplayComponents(txt('-# Este comunicado é automático e informativo. Guarde o protocolo para consultar a administração.'));
+ message.addSeparatorComponents(divider()).addTextDisplayComponents(txt('-# NERO BOT • Sistema de Hierarquia'));
+ return {components:[message],flags:F.IsComponentsV2,allowedMentions:mentions};
 }
-async function sendSummary(t,c){
- const message=box('⚠️ Advertência disciplinar',({verbal:0xf0b64d,escrita:0xf97316,grave:0xe06474})[c.type]||0x8954DC)
- .addTextDisplayComponents(txt(cardSummary(c))).addTextDisplayComponents(txt('-# Nero Bot • Sistema de Hierarquia'));
- await t.send({components:[message],flags:F.IsComponentsV2,allowedMentions:mentions});
+async function sendSummary(t,c,options){
+ await t.send(warningCard(c,options));
 }
 async function publicationChannel(g,id){
  const ch=await g.channels.fetch(id,{force:true});
@@ -145,9 +161,9 @@ async function handle(i){
    const c=L.createCard(s.cards,{id:i.id,userId:t.id,actorId:current.id,type,days,reason,rankId});
    s.cards.push(c);if(type!=='verbal')s.pending[t.id]??=[];store.save();
    const roleResult=type==='verbal'?'Cartão verbal sem cargo.':await resultRole(g,s,t.id);
-   let dm='Resumo enviado no privado.';try{await sendSummary(t,c);}catch{dm='Não foi possível enviar o resumo no privado.';}
+   let dm='Resumo enviado no privado.';try{await sendSummary(t,c,{privateMessage:true,guild:g,avatar:t.displayAvatarURL({size:128})});}catch{dm='Não foi possível enviar o resumo no privado.';}
    let published='Canal de publicação não configurado.';
-   if(s.publicationChannelId){try{const ch=await publicationChannel(g,s.publicationChannelId);await sendSummary(ch,c);published='Cartão publicado em <#'+ch.id+'>.';}catch{published='Cartão salvo, mas não foi possível publicar no canal configurado. Confira as permissões do Nero.';}}
+   if(s.publicationChannelId){try{const ch=await publicationChannel(g,s.publicationChannelId);await sendSummary(ch,c,{guild:g,avatar:t.displayAvatarURL({size:128})});published='Cartão publicado em <#'+ch.id+'>.';}catch{published='Cartão salvo, mas não foi possível publicar no canal configurado. Confira as permissões do Nero.';}}
    return roleResult+'\n'+dm+'\n'+published;
   });
   await notice(i,'✅ Advertência registrada',message);
@@ -166,4 +182,4 @@ function install(client){
  client.once(D.Events.ClientReady,()=>{tick().catch(()=>{});});
  const timer=setInterval(()=>tick().catch(()=>{}),60000);timer.unref?.();
 }
-module.exports={handle,install};
+module.exports={handle,install,warningCard};
