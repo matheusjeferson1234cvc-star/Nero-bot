@@ -44,14 +44,6 @@ async function show(i,c){
  return i.reply({...p,flags:F.Ephemeral|F.IsComponentsV2});
 }
 function notice(i,title,message){return show(i,box(title).addTextDisplayComponents(txt(message)));}
-function home(s,i){
- const c=box('⚠️ Advertências');
- c.addTextDisplayComponents(txt('**Limite:** 3 advertências escritas/graves ativas.\nVerbal: cartão sem cargo. Escrita e grave: cartão com progressão de cargo.'));
- if(s.enabled)c.addActionRowComponents(row(btn('apply','Aplicar advertência',B.Primary),btn('lookup','Consultar cartões')));
- if(admin(i))c.addActionRowComponents(row(btn('settings','Configurações')));
- if(!s.enabled)c.addTextDisplayComponents(txt('Sistema desativado.'));
- return c;
-}
 function settings(g,s){
  const c=box('⚙️ Configurações de advertências');
  c.addTextDisplayComponents(txt('**Sistema:** '+(s.enabled?'Ativo':'Desativado')+'\n**Limite fixo:** 3 cartões escritos/graves ativos.'))
@@ -62,16 +54,15 @@ function settings(g,s){
  for(let n=0;n<3;n++)c.addTextDisplayComponents(txt('**'+(n+1)+'ª advertência:** '+(s.roleIds[n]?'<@&'+s.roleIds[n]+'>':'Não configurada')))
  .addActionRowComponents(row(roles('role:'+n,'Selecionar cargo da '+(n+1)+'ª advertência')));
  c.addTextDisplayComponents(txt('-# Use três cargos exclusivos, sem permissões de servidor, abaixo do cargo do Nero. A validade é definida no formulário.'))
- .addActionRowComponents(row(btn('home','Voltar')));
+ .addActionRowComponents(row(new D.ButtonBuilder().setCustomId('nh:settings').setLabel('Voltar').setEmoji('↩️').setStyle(B.Secondary)));
  return c;
 }
-function modal(lookup=false){
- const user={type:18,label:'Pesquisar membro',component:{type:5,custom_id:'target',placeholder:'Pesquisar pelo nome ou ID',min_values:1,max_values:1,required:true}};
- if(lookup)return {custom_id:'hw:find',title:'Consultar advertências',components:[user]};
- return {custom_id:'hw:submit',title:'Aplicar advertência',components:[user,
- {type:18,label:'Tipo de advertência',component:{type:3,custom_id:'type',placeholder:'Selecionar tipo',min_values:1,max_values:1,required:true,options:Object.entries(L.TYPES).map(([value,label])=>({value,label}))}},
- {type:18,label:'Motivo',component:{type:4,custom_id:'reason',style:2,required:true,min_length:1,max_length:400}},
- {type:18,label:'Validade',component:{type:3,custom_id:'days',placeholder:'Selecionar validade',min_values:1,max_values:1,required:true,options:[7,15,30,60,90,0].map(n=>({value:String(n),label:n?n+' dias':'Indeterminada'}))}}
+function modal(){
+ const user={type:18,label:'👤 Pesquisar membro',component:{type:5,custom_id:'target',placeholder:'Pesquisar pelo nome ou ID',min_values:1,max_values:1,required:true}};
+ return {custom_id:'hw:submit',title:'⚠️ Aplicar advertência',components:[user,
+ {type:18,label:'⚠️ Tipo de advertência',component:{type:3,custom_id:'type',placeholder:'Selecionar tipo',min_values:1,max_values:1,required:true,options:Object.entries(L.TYPES).map(([value,label])=>({value,label:({verbal:'🟡',escrita:'🟠',grave:'🔴'})[value]+' Advertência '+label.toLowerCase()}))}},
+ {type:18,label:'📝 Motivo',component:{type:4,custom_id:'reason',style:2,required:true,min_length:1,max_length:400}},
+ {type:18,label:'📅 Validade',component:{type:3,custom_id:'days',placeholder:'Selecionar validade',min_values:1,max_values:1,required:true,options:[7,15,30,60,90,0].map(n=>({value:String(n),label:n?n+' dias':'Indeterminada'}))}}
  ]};
 }
 function cardSummary(c){
@@ -113,7 +104,7 @@ async function handle(i){
  const g=i.guild,s=data(g),a=i.customId.slice(3);
  try{
  const m=await actor(i,s);
- if(a==='home')await show(i,home(s,i));
+ if(a==='apply'||a==='home'){assert(i.isButton()&&s.enabled,'Sistema desativado. Configure pela engrenagem da hierarquia.');await i.showModal(modal());}
  else if(a==='settings'){assert(admin(i),'Somente administradores.');await show(i,settings(g,s));}
  else if(a==='toggle'||a==='clear'||a==='managers'||a.startsWith('role:')){
   assert(admin(i),'Somente administradores.');
@@ -129,8 +120,7 @@ async function handle(i){
    }
    store.save();
   });await show(i,settings(g,s));
- }else if(a==='apply'||a==='lookup'){assert(s.enabled||a==='lookup','Sistema desativado.');await i.showModal(modal(a==='lookup'));}
- else if(a==='submit'){
+ }else if(a==='submit'){
   assert(i.isModalSubmit()&&s.enabled,'Sistema desativado.');
   const id=i.fields.getSelectedUsers('target',true).first()?.id;
   const type=i.fields.getStringSelectValues('type')[0],days=Number(i.fields.getStringSelectValues('days')[0]),reason=i.fields.getTextInputValue('reason');
@@ -147,25 +137,6 @@ async function handle(i){
    return roleResult+'\n'+dm;
   });
   await notice(i,'✅ Advertência registrada',message);
- }else if(a==='find'){
-  assert(i.isModalSubmit(),'Formulário inválido.');
-  await i.deferReply({flags:F.Ephemeral});
-  const t=await target(i,m,i.fields.getSelectedUsers('target',true).first()?.id);
-  const cards=s.cards.filter(c=>c.userId===t.id).slice().reverse(),active=cards.filter(c=>L.active(c)).slice(0,25);
-  const c=box('📋 Cartões disciplinares');
-  c.addTextDisplayComponents(txt('**Membro:** <@'+t.id+'>\n**Escritas/graves ativas:** '+L.level(cards,t.id)+'/3\n**Total registrado:** '+cards.length));
-  for(const item of cards.slice(0,5))c.addTextDisplayComponents(txt('**'+L.TYPES[item.type]+' • '+ts(item.createdAt)+' • '+(item.revokedAt?'Revogada':L.active(item)?'Ativa':'Expirada')+'**\n'+safe(item.reason)));
-  if(active.length)c.addActionRowComponents(row(new D.StringSelectMenuBuilder().setCustomId('hw:chooseRevoke').setPlaceholder('Selecionar cartão para revogar').addOptions(active.map(x=>({label:(L.TYPES[x.type]+' • ADV-'+x.id).slice(0,100),value:x.id})))));
-  await show(i,c);
- }else if(a==='chooseRevoke'){
-  const c=s.cards.find(x=>x.id===i.values[0]);assert(c&&L.active(c),'Cartão indisponível.');await target(i,m,c.userId);
-  await show(i,box('Confirmar revogação').addTextDisplayComponents(txt(cardSummary(c))).addActionRowComponents(row(btn('revoke:'+c.id,'Confirmar revogação',B.Danger),btn('home','Cancelar'))));
- }else if(a.startsWith('revoke:')){
-  await i.deferUpdate();
-  const msg=await locked(g,async()=>{const c=s.cards.find(x=>x.id===a.slice(7));assert(c&&L.active(c),'Cartão indisponível.');
-   const current=await actor(i,s);await target(i,current,c.userId);c.revokedAt=Date.now();c.revokedBy=current.id;store.save();
-   return c.type==='verbal'?'Cartão verbal revogado.':await resultRole(g,s,c.userId);
-  });await notice(i,'✅ Revogação registrada',msg);
  }else throw Error('Opção indisponível.');
  }catch(e){try{await notice(i,'Não foi possível concluir','⚠️ '+safe(e.message));}catch{}}
  return true;

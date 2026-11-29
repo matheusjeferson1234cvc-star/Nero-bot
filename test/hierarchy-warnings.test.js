@@ -24,3 +24,15 @@ test('bloqueia protocolo duplicado e valores inválidos',()=>{
  assert.throws(()=>add('bad','outro'),/Tipo/);
  assert.throws(()=>add('bad','grave',12),/Validade/);
 });
+
+test('painel abre modal diretamente e configurações ficam na engrenagem da hierarquia',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const h=fs.readFileSync(path.join(__dirname,'../src/hierarchy.js'),'utf8');
+ const w=fs.readFileSync(path.join(__dirname,'../src/hierarchy-warnings.js'),'utf8');
+ assert.match(h.slice(h.indexOf('async function panel()'),h.indexOf('function settings(s,g)')),/setCustomId\('hw:apply'\)/);
+ assert.match(h.slice(h.indexOf('function settings(s,g)'),h.indexOf('function roleSettings')),/setCustomId\('hw:settings'\)/);
+ assert.match(w,/setCustomId\('nh:settings'\)/);
+ assert.match(w,/i\.showModal\(modal\(\)\)/);
+ assert.match(w,/verbal:'🟡',escrita:'🟠',grave:'🔴'/);
+ assert.doesNotMatch(w,/Consultar cartões|hw:find|hw:chooseRevoke/);
+});

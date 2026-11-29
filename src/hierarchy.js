@@ -95,7 +95,7 @@ async function panel(){
  c.addActionRowComponents(row(btn('promote','Promover',B.Success),btn('demote','Rebaixar',B.Danger)));
  c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**Consultas e configurações**'));
  c.addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Efetivo',B.Primary),gear()));
- c.addActionRowComponents(row(new D.ButtonBuilder().setCustomId('hw:home').setLabel('Advertências').setEmoji('⚠️').setStyle(B.Secondary)));
+ c.addActionRowComponents(row(new D.ButtonBuilder().setCustomId('hw:apply').setLabel('Advertências').setEmoji('⚠️').setStyle(B.Secondary)));
  c.addTextDisplayComponents(text('-# Nero Bot • Gestão de cargos'));
  return payload(c,false,[await banner()]);
 }
@@ -106,7 +106,7 @@ function settings(s,g){
  c.addActionRowComponents(row(btn('roles','Cargos',B.Primary),btn('appearance','Visual',B.Primary)));
  c.addSeparatorComponents(sep()).addTextDisplayComponents(text('**🛡️ Administração**\n-# Controle o acesso, os canais e verifique as permissões do bot.'));
  c.addActionRowComponents(row(btn('permissions','Permissões'),btn('channels','Canais')));
- c.addActionRowComponents(row(btn('diagnose','Diagnóstico',B.Secondary)));
+ c.addActionRowComponents(row(btn('diagnose','Diagnóstico',B.Secondary),new D.ButtonBuilder().setCustomId('hw:settings').setLabel('Advertências').setEmoji('⚠️').setStyle(B.Secondary)));
  return c;
 }
 function roleSettings(s,g){
