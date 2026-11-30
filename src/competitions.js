@@ -117,6 +117,12 @@ async function panel(g,s){
  intro(c,g,'🏆 CENTRAL DE COMPETIÇÕES',a&&a.status==='active'?'**Competição:** '+safe(a.name)+'\n**Encerramento:** '+time(a.endAt)+'\n**Participantes:** '+sorted(a).length+' • **Pontuados:** '+sorted(a).filter(x=>x.points>0).length:'Nenhuma competição em andamento.');
  c.addSeparatorComponents(sep()).addActionRowComponents(row(b('create','Criar competição','🏆',B.Success).setDisabled(Boolean(a&&['active','draft'].includes(a.status))),b('points','Adicionar pontos','🎯',B.Primary).setDisabled(!(a&&a.status==='active'))));
  c.addSeparatorComponents(sep()).addActionRowComponents(row(b('cancel:'+(a?.id||'none'),'Cancelar competição','✖️',B.Danger).setDisabled(!(a&&a.status==='active')),b('settings','Configurações','⚙️')));
+ if(a?.status==='active'){
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('📢 **Canal de publicação:** '+(a.announcementChannel?'<#'+a.announcementChannel+'>':'Não registrado')+'\n**Anúncio:** '+(a.announcementMessage?'Registrado no banco (verifique abaixo)':'Não registrado')));
+  const actions=[b('repairpost:'+a.id,'Verificar / republicar aviso','📢',B.Primary)];
+  if(a.announcementChannel&&a.announcementMessage)actions.push(new D.ButtonBuilder().setStyle(B.Link).setLabel('Abrir aviso').setURL('https://discord.com/channels/'+g.id+'/'+a.announcementChannel+'/'+a.announcementMessage));
+  c.addActionRowComponents(row(...actions));
+ }
  if(a?.status==='draft')c.addActionRowComponents(row(b('draft','Continuar rascunho','📝',B.Primary)));
  return payload(c,true,files);
 }
@@ -214,16 +220,36 @@ function checkPublishPermissions(g,channel,post){
  if(!perms?.has(P.ViewChannel)||!perms.has(P.SendMessages))throw Error('O Nero não tem permissão para ver ou enviar mensagens no canal de anúncios.');
  if(post.files?.length&&!perms.has(P.AttachFiles))throw Error('O Nero não tem a permissão Anexar arquivos no canal de anúncios.');
 }
-async function publishEvent(g,s,c,dest,{persist=store.save}={}){
- const post=announcement(g,c);checkPublishPermissions(g,dest,post);
+async function sendOfficialAnnouncement(g,c,dest){
+ const post=publicAnnouncement(g,c);checkPublishPermissions(g,dest,post);
  const msg=await dest.send(post).catch(e=>{console.warn('[Nero publicar anúncio]',e.message);throw Error('Discord recusou a publicação do evento: '+String(e.message||e).slice(0,350));});
  if(c.image?.file&&!msg.attachments?.some(a=>a.name===c.image.file)){
   await msg.delete().catch(e=>console.warn('[Nero anexo rollback]',e.message));
   throw Error('O Discord não confirmou o anexo da imagem. Envie novamente.');
  }
+ return msg;
+}
+async function publishEvent(g,s,c,dest,{persist=store.save}={}){
+ const msg=await sendOfficialAnnouncement(g,c,dest);
  c.announcementMessage=msg.id;c.announcementChannel=dest.id;c.rankMessage=null;c.rankChannel=null;c.status='active';persist();
  try{const rank=await dest.send(ranking(g,c));c.rankMessage=rank.id;c.rankChannel=dest.id;persist();return {msg,rank};}
  catch(e){console.warn('[Nero ranking após anúncio]',e.message);return {msg,rank:null,rankingError:String(e.message||e).slice(0,250)};}
+}
+async function verifyAnnouncement(g,c,dest,{persist=store.save,lookup=ch}={}){
+ let previous=null;
+ if(c.announcementMessage&&c.announcementChannel){
+  try{
+   const source=await lookup(g,c.announcementChannel);
+   previous=await source.messages.fetch({message:c.announcementMessage,force:true});
+   if(previous.author.id!==g.client.user.id)throw Error('O aviso registrado não pertence ao Nero.');
+  }catch(e){if(Number(e.code)!==10008&&Number(e.code)!==10003)throw Error('Não foi possível verificar o aviso anterior: '+e.message);}
+ }
+ if(previous&&previous.channelId===dest.id&&!previous.flags.has(V)&&(!c.image?.file||previous.attachments?.some(a=>a.name===c.image.file)))return {msg:previous,created:false};
+ const msg=await sendOfficialAnnouncement(g,c,dest);
+ c.announcementMessage=msg.id;c.announcementChannel=dest.id;persist();
+ let cleanupError=null;
+ if(previous)try{await previous.delete();}catch(e){cleanupError=e.message;console.warn('[Nero aviso anterior]',e.message);}
+ return {msg,created:true,cleanupError};
 }
 async function refresh(g,c){if(!c.rankMessage)return;try{const channel=await ch(g,c.rankChannel),m=await channel.messages.fetch(c.rankMessage);if(m.author.id===g.client.user.id)await m.edit(ranking(g,c));}catch(e){console.warn('[Nero ranking]',e.message);}}
 async function deleteCancelledRank(g,c){if(!c.rankMessage)return;try{const channel=await g.channels.fetch(c.rankChannel);if(!channel){c.rankMessage=null;c.rankChannel=null;store.save();return;}if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de ranking inválido.');const m=await channel.messages.fetch(c.rankMessage);if(m.author.id!==g.client.user.id)throw Error('Mensagem do ranking não pertence ao bot.');await m.delete();}catch(e){if(Number(e.code)!==10008&&Number(e.code)!==10003)throw e;}c.rankMessage=null;c.rankChannel=null;store.save();}
@@ -265,6 +291,18 @@ async function handle(i){
  const r={id:randomUUID().slice(0,12),ids:members,delta,reason,actor:i.user.id,at:Date.now(),totals};c.records.push(r);store.save();sessions.delete(g.id+':'+i.user.id);await refresh(g,c);await i.editReply('✅ Pontuação registrada para '+members.length+' integrantes. Registro '+r.id+'.');void log(g,s,c,r).catch(e=>console.warn('[Nero notificações]',e.message));return true;
  }finally{locks.delete(g.id);}}
  needAdmin(i);
+ if(act==='repairpost'){
+  c=active(s);if(c.id!==a||locks.has(g.id))throw Error('Competição mudou ou operação em andamento.');
+  locks.add(g.id);try{
+   await deferPanel(i);
+   const dest=await ch(g,s.settings.announce||c.announcementChannel).catch(()=>{throw Error('Configure o canal de anúncios em Configurações.');});
+   const out=await verifyAnnouncement(g,c,dest);
+   await show(i,await panel(g,s));
+   await i.followUp({content:(out.created?'✅ Aviso republicado como mensagem normal.':'✅ O aviso já está publicado como mensagem normal.')+'\n'+(out.msg.url||'https://discord.com/channels/'+g.id+'/'+dest.id+'/'+out.msg.id)+(out.cleanupError?'\n⚠️ Não foi possível apagar o aviso anterior.':''),
+    flags:E,allowedMentions:{parse:[]}});
+   return true;
+  }finally{locks.delete(g.id);}
+ }
  if(act==='cancel'){c=active(s);if(c.id!==a)throw Error('Competição mudou.');const o=box();intro(o,g,'🚫 CANCELAR COMPETIÇÃO','**'+safe(c.name)+'**\nTodas as pontuações serão zeradas e o ranking será excluído. Nenhuma premiação será distribuída. Esta ação não pode ser desfeita.');o.addActionRowComponents(row(b('confirmcancel:'+c.id,'Confirmar cancelamento','✖️',B.Danger),b('home','Voltar','↩️')));await show(i,payload(o,true));return true;}
  if(act==='confirmcancel'){c=active(s);if(c.id!==a||locks.has(g.id))throw Error('Competição mudou ou operação em andamento.');locks.add(g.id);try{await i.deferUpdate();c.status='cancelled';c.cancelledAt=Date.now();c.cancelledBy=i.user.id;c.points={};c.participantRoles={};c.participantNames={};c.records=[];s.activeId=null;for(const [key,q] of sessions)if(key.startsWith(g.id+':')&&q.competitionId===c.id)sessions.delete(key);store.save();let pending=false;try{await deleteCancelledRank(g,c);}catch(e){pending=true;console.warn('[Nero cancelar ranking]',e.message);}if(c.announcementMessage)try{const m=await (await ch(g,c.announcementChannel)).messages.fetch(c.announcementMessage);if(m.flags.has(V)){const o=box();intro(o,g,'🚫 COMPETIÇÃO CANCELADA','**'+safe(c.name)+'**\nPontuações zeradas. Nenhuma premiação será distribuída.');await m.edit({...payload(o),attachments:[]});}else await m.edit({...normalPayload(header('🚫','Competição cancelada')+'\n\n**'+safe(eventName(c))+'**\nPontuações zeradas. Nenhuma premiação será distribuída.\n-# Nero Bot • Sistema de Competições'),attachments:[]});}catch(e){console.warn('[Nero cancelar anúncio]',e.message);}const o=box();intro(o,g,'🚫 COMPETIÇÃO CANCELADA',pending?'Pontuações zeradas. A exclusão do ranking será tentada novamente automaticamente.':'Pontuações zeradas e ranking removido.');o.addActionRowComponents(row(b('home','Voltar','↩️')));await show(i,payload(o,true));return true;}finally{locks.delete(g.id);}}
  if(act==='participants'){if(c?.status!=='draft'||c.id!==a||locks.has(g.id))throw Error('Rascunho indisponível.');await i.deferUpdate();const ids=await validateRoles(g,i.values);if(c!==current(s)||c.status!=='draft'||locks.has(g.id))throw Error('Rascunho mudou.');c.participantRoleIds=ids;store.save();await show(i,announcement(g,c,true));return true;}
@@ -316,4 +354,4 @@ async function handle(i){
  }catch(e){console.warn('[Nero competições]',e.message);try{if(i.deferred&&!i.replied){if(privateOrigin(i))await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.editReply({content:'⚠️ '+e.message});}else if(i.replied)await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.reply({content:'⚠️ '+e.message,flags:E});}catch{}return true;}
 }
 function install(client){let running=false;const tick=async()=>{if(running)return;running=true;try{for(const g of client.guilds.cache.values())try{await sweep(g,state(g.id));}catch(e){console.warn('[Nero competições manutenção]',e.message);}for(const [key,q] of sessions)if(q.expires<Date.now())sessions.delete(key);}finally{running=false;}};client.once(D.Events.ClientReady,tick);setInterval(tick,15000).unref?.();}
-module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin,rankingName,eventMedia,competitionBannerSvg,banner,receiveImage,publicText,announcementEdit,styledTitle,publishEvent,checkPublishPermissions};
+module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin,rankingName,eventMedia,competitionBannerSvg,banner,receiveImage,publicText,announcementEdit,styledTitle,publishEvent,checkPublishPermissions,verifyAnnouncement,sendOfficialAnnouncement};
