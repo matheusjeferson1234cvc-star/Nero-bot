@@ -95,3 +95,23 @@ test('se o anúncio for recusado, competição permanece rascunho',async()=>{
  await assert.rejects(C.publishEvent(g,{},event,dest,{persist:()=>assert.fail('não deve gravar')}),/Discord recusou.*Missing Access/);
  assert.equal(event.status,'draft');
 });
+
+test('verifica aviso existente e evita duplicação, sem modificar pontuação',async()=>{
+ const event={...c,announcementMessage:'123',announcementChannel:'456'},previous={id:'123',channelId:'456',author:{id:'bot'},flags:{has:()=>false}};
+ const g={...guild,client:{user:{id:'bot'}}},dest={id:'456',send:async()=>assert.fail('aviso duplicado')};
+ const out=await C.verifyAnnouncement(g,event,dest,{lookup:async()=>({messages:{fetch:async()=>previous}}),persist:()=>assert.fail('gravação desnecessária')});
+ assert.equal(out.created,false);assert.equal(out.msg.id,'123');assert.deepEqual(event.points,c.points);
+});
+test('aviso V2 anterior é substituído por mensagem normal sem alterar o ranking',async()=>{
+ const event={...c,announcementMessage:'123',announcementChannel:'456',rankMessage:'789'},saved=[],g={...guild,members:{me:{}},client:{user:{id:'bot'}}};let deleted=false;
+ const previous={id:'123',channelId:'456',author:{id:'bot'},flags:{has:()=>true},delete:async()=>{deleted=true;}};
+ const dest={id:'456',permissionsFor:()=>({has:()=>true}),send:async p=>{assert.equal(p.flags,undefined);assert.equal(p.components,undefined);assert.ok(p.content);return {id:'124'};}};
+ const out=await C.verifyAnnouncement(g,event,dest,{lookup:async()=>({messages:{fetch:async()=>previous}}),persist:()=>saved.push(event.announcementMessage)});
+ assert.equal(out.created,true);assert.equal(deleted,true);assert.deepEqual(saved,['124']);assert.equal(event.rankMessage,'789');assert.deepEqual(event.points,c.points);
+});
+test('aviso excluído pode ser republicado sem reiniciar competição',async()=>{
+ const event={...c,announcementMessage:'123',announcementChannel:'456',rankMessage:'789'},g={...guild,members:{me:{}},client:{user:{id:'bot'}}};
+ const dest={id:'456',permissionsFor:()=>({has:()=>true}),send:async p=>({id:'125',content:p.content})};
+ const out=await C.verifyAnnouncement(g,event,dest,{lookup:async()=>({messages:{fetch:async()=>{throw Object.assign(Error('Unknown Message'),{code:10008});}}}),persist:()=>{}});
+ assert.equal(out.created,true);assert.equal(event.announcementMessage,'125');assert.equal(event.status,'active');assert.equal(event.rankMessage,'789');
+});
