@@ -235,7 +235,7 @@ async function publishEvent(g,s,c,dest,{persist=store.save}={}){
  try{const rank=await dest.send(ranking(g,c));c.rankMessage=rank.id;c.rankChannel=dest.id;persist();return {msg,rank};}
  catch(e){console.warn('[Nero ranking após anúncio]',e.message);return {msg,rank:null,rankingError:String(e.message||e).slice(0,250)};}
 }
-async function verifyAnnouncement(g,c,dest,{persist=store.save,lookup=ch}={}){
+async function verifyAnnouncement(g,c,dest,{persist=store.save,lookup=async(g,id)=>{const channel=await g.channels.fetch(id);if(!channel)throw Object.assign(Error('Canal excluído.'),{code:10003});if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de anúncio inválido.');return channel;}}={}){
  let previous=null;
  if(c.announcementMessage&&c.announcementChannel){
   try{
