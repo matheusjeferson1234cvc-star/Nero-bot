@@ -118,7 +118,7 @@ async function panel(g,s){
  c.addSeparatorComponents(sep()).addActionRowComponents(row(b('create','Criar competição','🏆',B.Success).setDisabled(Boolean(a&&['active','draft'].includes(a.status))),b('points','Adicionar pontos','🎯',B.Primary).setDisabled(!(a&&a.status==='active'))));
  c.addSeparatorComponents(sep()).addActionRowComponents(row(b('cancel:'+(a?.id||'none'),'Cancelar competição','✖️',B.Danger).setDisabled(!(a&&a.status==='active')),b('settings','Configurações','⚙️')));
  if(a?.status==='active'){
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('📢 **Canal de publicação:** '+(a.announcementChannel?'<#'+a.announcementChannel+'>':'Não registrado')+'\n**Anúncio:** '+(a.announcementMessage?'Registrado no banco (verifique abaixo)':'Não registrado')));
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(td('📢 **Canal de publicação:** '+(a.announcementChannel?'<#'+a.announcementChannel+'>':'Não registrado')+'\n**Anúncio:** '+(a.announcementMessage?'Registrado no banco (verifique abaixo)':'Não registrado')+'\n**Ranking:** '+(a.rankMessage?'Publicado em <#'+a.rankChannel+'>':'Aguardando /ranking')));
   const actions=[b('repairpost:'+a.id,'Verificar / republicar aviso','📢',B.Primary)];
   if(a.announcementChannel&&a.announcementMessage)actions.push(new D.ButtonBuilder().setStyle(B.Link).setLabel('Abrir aviso').setURL('https://discord.com/channels/'+g.id+'/'+a.announcementChannel+'/'+a.announcementMessage));
   c.addActionRowComponents(row(...actions));
@@ -131,7 +131,7 @@ const header=(emoji,name)=>emoji+'・'+safe(styledTitle(name));
 const eventName=c=>String(c.name||'Competição').replace(/^(?:🏆\s*)+/u,'');
 const rule='━━━━━━━━━━━━━━━━━━';
 function publicText(g,c){
- return [header('🏆',eventName(c)),'-# 📢 COMUNICADO OFICIAL • '+safe(g.name),rule,
+ return ['@everyone',header('🏆',eventName(c)),'-# 📢 COMUNICADO OFICIAL • '+safe(g.name),rule,
  header('📢','Sobre o evento'),safe(c.description),
  header('📋','Critérios'),safe(c.criteria),
  header('👥','Participantes'),'**Cargos elegíveis:** '+(roleMentions(c.participantRoleIds)||'Não definidos')+'\nParticipação sem inscrição.',
@@ -188,7 +188,7 @@ function ranking(g,c,page=0,privatePanel=false){
   const marker=pos?(['🥇','🥈','🥉'][pos-1]||pos+'º'):'•';
   const label=pos&&pos<=3?marker+' '+pos+'º lugar':marker;
   const roles=rankingRoles(g,c.participantRoles?.[x.id]);
-  o.addTextDisplayComponents(td('**'+label+' — '+safe(rankingName(g,c,x.id))+'**\n**'+fmt(x.points)+' pts**'+(roles?'\n-# '+roles:'')));
+  o.addTextDisplayComponents(td('**'+label+' — <@'+x.id+'>**\n**'+fmt(x.points)+' pts**\n-# '+safe(rankingName(g,c,x.id))+(roles?' • '+roles:'')));
  }
  if(!entries.length)o.addTextDisplayComponents(td('Nenhum participante elegível.'));
  if(pages>1)o.addSeparatorComponents(sep()).addActionRowComponents(row(b('page:'+c.id+':'+Math.max(0,page-1),'Anterior','⬅️').setDisabled(page===0),b('page:'+c.id+':'+Math.min(pages-1,page+1),'Próxima','➡️').setDisabled(page===pages-1)));
@@ -220,8 +220,10 @@ function checkPublishPermissions(g,channel,post){
  if(!perms?.has(P.ViewChannel)||!perms.has(P.SendMessages))throw Error('O Nero não tem permissão para ver ou enviar mensagens no canal de anúncios.');
  if(post.files?.length&&!perms.has(P.AttachFiles))throw Error('O Nero não tem a permissão Anexar arquivos no canal de anúncios.');
 }
-async function sendOfficialAnnouncement(g,c,dest){
+async function sendOfficialAnnouncement(g,c,dest,{notify=false}={}){
  const post=publicAnnouncement(g,c);checkPublishPermissions(g,dest,post);
+ const canMention=Boolean(dest.permissionsFor(g.members.me||g.client.user)?.has(P.MentionEveryone));
+ if(notify&&canMention)post.allowedMentions={parse:['everyone']};
  const msg=await dest.send(post).catch(e=>{console.warn('[Nero publicar anúncio]',e.message);throw Error('Discord recusou a publicação do evento: '+String(e.message||e).slice(0,350));});
  if(c.image?.file&&!msg.attachments?.some(a=>a.name===c.image.file)){
   await msg.delete().catch(e=>console.warn('[Nero anexo rollback]',e.message));
@@ -230,10 +232,9 @@ async function sendOfficialAnnouncement(g,c,dest){
  return msg;
 }
 async function publishEvent(g,s,c,dest,{persist=store.save}={}){
- const msg=await sendOfficialAnnouncement(g,c,dest);
+ const msg=await sendOfficialAnnouncement(g,c,dest,{notify:true});
  c.announcementMessage=msg.id;c.announcementChannel=dest.id;c.rankMessage=null;c.rankChannel=null;c.status='active';persist();
- try{const rank=await dest.send(ranking(g,c));c.rankMessage=rank.id;c.rankChannel=dest.id;persist();return {msg,rank};}
- catch(e){console.warn('[Nero ranking após anúncio]',e.message);return {msg,rank:null,rankingError:String(e.message||e).slice(0,250)};}
+ return {msg,notified:Boolean(msg.mentions?.everyone)};
 }
 async function verifyAnnouncement(g,c,dest,{persist=store.save,lookup=async(g,id)=>{const channel=await g.channels.fetch(id);if(!channel)throw Object.assign(Error('Canal excluído.'),{code:10003});if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de anúncio inválido.');return channel;}}={}){
  let previous=null;
@@ -344,10 +345,10 @@ async function handle(i){
    const start=Date.now();c.endAt=deadline(c.days,c.hour,start);c.startedAt=start;
    checkPublishPermissions(g,dest,announcement(g,c));
    await seedParticipants(g,c);
-   // O anúncio é persistido antes de publicar o ranking. Falhas no ranking não apagam o evento.
+   // Somente o anúncio é publicado aqui. O ranking é publicado pelo /ranking.
    const result=await publishEvent(g,s,c,dest);
    await show(i,await panel(g,s));
-   await i.followUp({content:'✅ Evento publicado em <#'+dest.id+'>.'+(result.rank?' Ranking publicado.':' ⚠️ Ranking não publicado: '+result.rankingError+'. Use /ranking para tentar novamente.'),flags:E,allowedMentions:{parse:[]}});
+   await i.followUp({content:'✅ Evento publicado em <#'+dest.id+'>. Use /ranking no canal desejado para publicar a classificação.'+(result.notified?'':'\n⚠️ O Discord não confirmou a menção geral. Confira a permissão Mencionar @everyone.'),flags:E,allowedMentions:{parse:[]}});
    return true;
   }finally{locks.delete(g.id);}
  }
