@@ -148,7 +148,7 @@ function announcementEdit(g,c,m){return {...(m.flags?.has(V)?announcement(g,c,fa
 function resultText(g,c){
  const places=sorted(c).filter(x=>x.points>0).slice(0,3),prizes=(c.prizes||'').split('\n');
  const results=places.map((x,n)=>['🥇 **1º lugar — Campeão**','🥈 **2º lugar — Vice-campeão**','🥉 **3º lugar — Terceiro colocado**'][n]+'\n<@'+x.id+'> — **'+fmt(x.points)+' pts**'+(prizes[n]?'\n🎁 '+safe(prizes[n]):''));
- return [header('🏆','Resultado oficial'),'-# '+safe(g.name),'**'+safe(eventName(c))+'**\nA competição foi encerrada. Parabéns a todos os participantes!',rule,header('🏅','Classificação final'),...(results.length?results:['Nenhum integrante pontuado.']),rule,'👥 **Integrantes pontuados:** '+sorted(c).filter(x=>x.points>0).length+'\n📅 **Duração:** '+c.days+(c.days===1?' dia':' dias'),'-# Empate nas premiações: menor ID do Discord.\n-# Nero Bot • Resultado '+c.id].join('\n\n');
+ return ['@everyone',header('🏆','Resultado oficial'),'-# '+safe(g.name),'**'+safe(eventName(c))+'**\nA competição foi encerrada. Parabéns a todos os participantes!',rule,header('🏅','Classificação final'),...(results.length?results:['Nenhum integrante pontuado.']),rule,'👥 **Integrantes pontuados:** '+sorted(c).filter(x=>x.points>0).length+'\n📅 **Duração:** '+c.days+(c.days===1?' dia':' dias'),'-# Empate nas premiações: menor ID do Discord.\n-# Nero Bot • Resultado '+c.id].join('\n\n');
 }
 function announcement(g,c,preview=false,legacy=false){
  if(!preview&&!legacy)return publicAnnouncement(g,c);
@@ -195,7 +195,7 @@ function ranking(g,c,page=0,privatePanel=false){
  o.addTextDisplayComponents(td('-# Nero Bot • Página '+(page+1)+'/'+pages+' • Atualização automática'));
  return payload(o,privatePanel);
 }
-function winners(g,c){return normalPayload(resultText(g,c));}
+function winners(g,c,channel){const post=normalPayload(resultText(g,c));if(channel?.permissionsFor(g.members?.me||g.client?.user)?.has(P.MentionEveryone))post.allowedMentions={parse:['everyone']};return post;}
 function channelMenu(key,label,val){const m=new D.ChannelSelectMenuBuilder().setCustomId('nc:'+key).setPlaceholder(label).setMinValues(0).setMaxValues(1).addChannelTypes(D.ChannelType.GuildText);if(val)m.setDefaultChannels(val);return m;}
 function settings(g,s){
  const x=s.settings,o=box();intro(o,g,'⚙️ CONFIGURAÇÕES','Selecione os canais e cargos autorizados.');
@@ -290,7 +290,7 @@ async function sweep(g,s){
  if(locks.has(g.id))return;locks.add(g.id);try{
  for(const event of Object.values(s.events))if(event.status==='cancelled'&&event.rankMessage)try{await deleteCancelledRank(g,event);}catch(e){console.warn('[Nero cancelar ranking]',e.message);}const c=current(s);if(!c)return;const now=Date.now();
  if(c.status==='active'&&now>=c.endAt){c.status='closed';c.closedAt=now;store.save();await refresh(g,c);}
- if(c.status==='closed'&&!c.winnerMessage){const channel=await ch(g,s.settings.winners||s.settings.announce);const old=(await channel.messages.fetch({limit:50})).find(m=>m.author.id===g.client.user.id&&(m.content?.includes('Nero Bot • Resultado '+c.id)||m.components.some(x=>JSON.stringify(x.toJSON()).includes('Resultado '+c.id))));if(old)c.winnerMessage=old.id;else{c.winnerMessage=(await channel.send(winners(g,c))).id;}store.save();}
+ if(c.status==='closed'&&!c.winnerMessage){const channel=await ch(g,s.settings.winners||s.settings.announce);const old=(await channel.messages.fetch({limit:50})).find(m=>m.author.id===g.client.user.id&&(m.content?.includes('Nero Bot • Resultado '+c.id)||m.components.some(x=>JSON.stringify(x.toJSON()).includes('Resultado '+c.id))));if(old)c.winnerMessage=old.id;else{c.winnerMessage=(await channel.send(winners(g,c,channel))).id;}store.save();}
  if(c.status==='active'&&!c.warned&&s.settings.warn!==false&&c.endAt-now<=86400000){await (await ch(g,s.settings.announce)).send(normalPayload(header('⏳','Encerramento próximo')+'\n\n**'+safe(eventName(c))+'** termina '+time(c.endAt)+'.\n-# Nero Bot • Sistema de Competições'));c.warned=true;store.save();}
  }finally{locks.delete(g.id);}
 }
