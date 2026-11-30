@@ -38,3 +38,11 @@ test('anúncio inclui bytes do arquivo na galeria e falha explicitamente se ause
  finally{fs.unlinkSync(file);}
  assert.throws(()=>C.announcement(guild,{...c,image:{file:name}}),/Envie o arquivo novamente/);
 });
+
+test('banner automático usa contornos de letras, independente das fontes da hospedagem',async()=>{
+ const svg=C.competitionBannerSvg('Nero Bot 🐦 • São Paulo',[170,25,35]);
+ assert.doesNotMatch(svg,/<text\b|font-family/);
+ assert.ok((svg.match(/<path fill="#ffffff"/g)||[]).length>=20);
+ const sharp=require('sharp'),png=await sharp(Buffer.from(svg)).png().toBuffer(),meta=await sharp(png).metadata();
+ assert.equal(meta.width,1000);assert.equal(meta.height,300);assert.equal(meta.format,'png');
+});
