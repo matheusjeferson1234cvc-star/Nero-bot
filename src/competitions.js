@@ -40,18 +40,18 @@ function labelField(label,component,description){return {type:D.ComponentType.La
 function textField(key,label,max,initial='',optional=false,paragraph=false){return labelField(label,{type:D.ComponentType.TextInput,custom_id:key,style:paragraph?D.TextInputStyle.Paragraph:D.TextInputStyle.Short,max_length:max,required:!optional,...(initial?{value:String(initial)}:{})});}
 function modal(id,title,fields){return {custom_id:'nc:'+id,title,components:fields.map(f=>textField(...f))};}
 function imagesModal(c){return {custom_id:'nc:saveimages:'+c.id,title:'Imagens e premiações',components:[
- labelField('Imagem do anúncio',{type:D.ComponentType.FileUpload,custom_id:'image',min_values:0,max_values:1,required:false},'Envie JPG, PNG ou WebP. Vazio mantém a imagem atual.'),
- labelField('Imagem dos vencedores',{type:D.ComponentType.FileUpload,custom_id:'winner',min_values:0,max_values:1,required:false},'Opcional. Vazio mantém a imagem atual.'),
+ labelField('Imagem da competição',{type:D.ComponentType.FileUpload,custom_id:'image',min_values:0,max_values:1,required:false},'Opcional. Aparece no final do anúncio. JPG, PNG ou WebP, até 8 MB.'),
  textField('prizes','Prêmios (1º, 2º, 3º; uma linha cada)',600,c.prizes||'',true,true),
- textField('remove','Remover imagem (inicial, final, ambas)',12,'',true)
+ ...(c.image?[textField('remove','Remover imagem atual? Digite SIM',3,'',true)]:[])
  ]};}
 const imageDir=()=>path.join(path.dirname(store.paths.file),'competition-images');
 const imageLimit=8*1024*1024;
 async function receiveImage(i,key){
- const a=i.fields.getUploadedFiles(key,false)?.first();if(!a)return null;
+ const uploaded=i.fields.getUploadedFiles(key,false);if(!uploaded?.size)return null;
+ if(uploaded.size!==1)throw Error('Selecione apenas uma imagem.');const a=uploaded.first();if(!a)throw Error('Anexo não recebido. Selecione a imagem novamente.');
  if(!Number.isInteger(a.size)||a.size<1||a.size>imageLimit)throw Error('Envie uma imagem de até 8 MB.');
  const u=new URL(a.url);if(u.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(u.hostname)||!/^\/(?:ephemeral-)?attachments\//.test(u.pathname))throw Error('Anexo inválido.');
- const res=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});if(!res.ok||!res.body)throw Error('Não foi possível receber a imagem.');
+ let res;try{res=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});}catch(e){console.warn('[Nero download imagem]',e.message);throw Error('Não foi possível baixar o anexo do Discord. Selecione a imagem novamente.');}if(!res.ok||!res.body)throw Error('Não foi possível receber a imagem. Selecione o arquivo novamente.');
  let size=0;const chunks=[];for await(const chunk of res.body){size+=chunk.length;if(size>imageLimit)throw Error('Imagem acima de 8 MB.');chunks.push(Buffer.from(chunk));}
  const input=Buffer.concat(chunks),im=sharp(input,{limitInputPixels:20000000});const meta=await im.metadata();
  if(!['jpeg','png','webp'].includes(meta.format))throw Error('Use JPG, PNG ou WebP.');
@@ -128,7 +128,7 @@ function announcement(g,c,preview=false){
  o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 📅 Período\n**Duração:** '+c.days+(c.days===1?' dia':' dias')+'\n**Encerramento:** '+time(c.endAt)+'\n**Participação:** sem inscrição\n**Cargos elegíveis:** '+(roleMentions(c.participantRoleIds)||'Não definidos')+'\n-# Empates têm a mesma posição no ranking; premiações usam o menor ID como desempate.'));
  o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 🎁 Premiações\n'+(c.prizes?safe(c.prizes):'A definir')));
  if(preview){
-  o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### ⚙️ Preparar publicação\n**Imagem inicial:** '+(c.image?'✅ Configurada':'Não enviada')+'\n**Imagem final:** '+(c.winnerImage?'✅ Configurada':'Não enviada')+'\n-# Selecione os cargos abaixo. As imagens e os prêmios são configurados no formulário.'));
+  o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### ⚙️ Preparar publicação\n**Imagem do anúncio:** '+(c.image?'✅ Configurada':'Não enviada')+'\n-# Selecione os cargos abaixo. As imagens e os prêmios são configurados no formulário.'));
   const roles=new D.RoleSelectMenuBuilder().setCustomId('nc:participants:'+c.id).setPlaceholder('Selecionar cargos participantes').setMinValues(1).setMaxValues(25);if(c.participantRoleIds?.length)roles.setDefaultRoles(...c.participantRoleIds);o.addActionRowComponents(row(roles));
   o.addActionRowComponents(row(b('edit','Editar dados','✏️'),b('images:'+c.id,'Imagens e prêmios','🖼️'),b('roleids:'+c.id,'IDs dos cargos','🔎')));
   o.addActionRowComponents(row(b('publish:'+c.id,'Publicar competição','✅',B.Success).setDisabled(!c.participantRoleIds?.length),b('discard:'+c.id,'Descartar','🗑️',B.Danger),b('home','Voltar','↩️')));
@@ -162,12 +162,12 @@ function ranking(g,c,page=0,privatePanel=false){
  return payload(o,privatePanel);
 }
 function winners(g,c){
- const o=box(),files=[];intro(o,g,'🏆 RESULTADO OFICIAL','**'+safe(c.name)+'**\nCompetição encerrada. Parabéns aos integrantes!');
+ const o=box();intro(o,g,'🏆 RESULTADO OFICIAL','**'+safe(c.name)+'**\nCompetição encerrada. Parabéns aos integrantes!');
  const places=sorted(c).filter(x=>x.points>0).slice(0,3),prizes=(c.prizes||'').split('\n');
  for(const [n,x] of places.entries())o.addSeparatorComponents(sep()).addTextDisplayComponents(td(['🥇 **Campeão**','🥈 **Vice-campeão**','🥉 **Terceiro colocado**'][n]+'\n<@'+x.id+'> — **'+x.points+' pts**'+(prizes[n]?'\n🎁 '+safe(prizes[n]):'')));
  if(!places.length)o.addTextDisplayComponents(td('Nenhum integrante pontuado.'));
  o.addSeparatorComponents(sep()).addTextDisplayComponents(td('👥 Integrantes pontuados: '+sorted(c).filter(x=>x.points>0).length+'\n📅 Duração: '+c.days+' dias\n🔒 Classificação final\n-# Em empate: menor ID do Discord (critério técnico provisório).'));
- eventMedia(o,c.winnerImage,files);return payload(o,false,files);
+ return payload(o);
 }
 function channelMenu(key,label,val){const m=new D.ChannelSelectMenuBuilder().setCustomId('nc:'+key).setPlaceholder(label).setMinValues(0).setMaxValues(1).addChannelTypes(D.ChannelType.GuildText);if(val)m.setDefaultChannels(val);return m;}
 function settings(g,s){
@@ -250,12 +250,11 @@ async function handle(i){
  if(act==='saveimages'){
   if(!c||c.id!==a||!['active','draft'].includes(c.status)||c.status==='active'&&Date.now()>=c.endAt||locks.has(g.id))throw Error('Competição indisponível.');
   locks.add(g.id);try{
-   await deferPanel(i);const remove=field(i,'remove').toLowerCase(),prizes=field(i,'prizes');
-   if(remove&&!['inicial','final','ambas'].includes(remove))throw Error('Para remover, digite inicial, final ou ambas.');
-   const image=await receiveImage(i,'image'),winner=await receiveImage(i,'winner');
+   await deferPanel(i);const remove=i.fields.fields.has('remove')?field(i,'remove').toLowerCase():'',prizes=field(i,'prizes');
+   if(remove&&!['sim','não','nao'].includes(remove))throw Error('Para remover a imagem atual, digite SIM.');
+   const image=await receiveImage(i,'image');
    if(current(s)!==c||c.status==='active'&&Date.now()>=c.endAt||!admin(i))throw Error('Competição ou permissão alterada.');
-   if(image)c.image=image;else if(['inicial','ambas'].includes(remove))c.image=null;
-   if(winner)c.winnerImage=winner;else if(['final','ambas'].includes(remove))c.winnerImage=null;
+   if(image)c.image=image;else if(remove==='sim')c.image=null;
    c.prizes=prizes;store.save();
    if(c.status==='active'){try{const m=await (await ch(g,c.announcementChannel)).messages.fetch(c.announcementMessage);await m.edit({...announcement(g,c),attachments:[]});}catch(e){console.warn('[Nero anúncio]',e.message);await i.followUp({content:'Dados salvos, mas não foi possível atualizar a publicação original.',flags:E});}await show(i,settings(g,s));}
    else await show(i,announcement(g,c,true));return true;
@@ -267,4 +266,4 @@ async function handle(i){
  }catch(e){console.warn('[Nero competições]',e.message);try{if(i.deferred&&!i.replied){if(privateOrigin(i))await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.editReply({content:'⚠️ '+e.message});}else if(i.replied)await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.reply({content:'⚠️ '+e.message,flags:E});}catch{}return true;}
 }
 function install(client){let running=false;const tick=async()=>{if(running)return;running=true;try{for(const g of client.guilds.cache.values())try{await sweep(g,state(g.id));}catch(e){console.warn('[Nero competições manutenção]',e.message);}for(const [key,q] of sessions)if(q.expires<Date.now())sessions.delete(key);}finally{running=false;}};client.once(D.Events.ClientReady,tick);setInterval(tick,15000).unref?.();}
-module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin,rankingName,eventMedia,competitionBannerSvg,banner};
+module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin,rankingName,eventMedia,competitionBannerSvg,banner,receiveImage};
