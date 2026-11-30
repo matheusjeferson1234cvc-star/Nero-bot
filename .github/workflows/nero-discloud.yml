@@ -36,7 +36,7 @@ jobs:
           node --check src/hierarchy.js
           node --check src/hierarchy-warnings.js
           node --check src/official-status.js
-          node --test test/official-status.test.js
+          node --test test/official-status.test.js test/official-status-monitor.test.js
           node --test test/hierarchy.test.js test/hierarchy-warnings.test.js
           node --check src/nero-modules.js
           node --check src/meeting-v2.js
@@ -56,4 +56,13 @@ jobs:
         with:
           name: Nero-Discloud-v4.5.5
           path: Nero-Discloud-v4.5.5.zip
+          retention-days: 30
+
+      - name: Montar monitor independente
+        run: cd monitor && zip -q ../Nero-Status-Monitor.zip index.js package.json discloud.config
+      - name: Publicar monitor independente
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nero-Status-Monitor
+          path: Nero-Status-Monitor.zip
           retention-days: 30
