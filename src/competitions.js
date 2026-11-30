@@ -206,10 +206,38 @@ function settings(g,s){
  o.addSeparatorComponents(sep()).addActionRowComponents(row(b('toggle:dm','PV '+(x.dm===false?'OFF':'ON'),'✉️'),b('toggle:warn','Aviso '+(x.warn===false?'OFF':'ON'),'⏳'),b('banner','Banner','🎨')));
  o.addActionRowComponents(row(b('history','Registros','📋'),b('edit','Editar competição','✏️'),b('images','Imagens e prêmios','🖼️')));o.addActionRowComponents(row(b('home','Voltar','↩️')));return payload(o,true);
 }
+function newPointSession(g,c,userId){const q={key:randomUUID().slice(0,12),competitionId:c.id,ids:[],expires:Date.now()+900000};sessions.set(g.id+':'+userId,q);return q;}
 function pointPanel(g,c,q){
- const o=box();intro(o,g,'🎯 DISTRIBUIÇÃO DE PONTOS','**Competição:** '+safe(c.name)+'\n**Selecionados:** '+q.ids.length+'\n'+q.ids.slice(0,10).map(x=>'<@'+x+'>').join(' ') +(q.ids.length>10?' e outros.':''));
- o.addSeparatorComponents(sep()).addActionRowComponents(row(new D.UserSelectMenuBuilder().setCustomId('nc:members:'+q.key).setPlaceholder('Adicionar até 25 integrantes por seleção').setMinValues(1).setMaxValues(25)));
- o.addActionRowComponents(row(b('amount:'+q.key,'Definir pontos','🎯',B.Primary).setDisabled(!q.ids.length),b('clear:'+q.key,'Limpar seleção','🗑️'),b('home','Voltar','↩️')));return payload(o,true);
+ const o=box();intro(o,g,'🎯 DISTRIBUIÇÃO DE PONTOS','**Competição:** '+safe(eventName(c))+'\n**Selecionados:** '+q.ids.length);
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 👥 Integrantes selecionados\n'+(q.ids.length?q.ids.slice(0,15).map(id=>'• <@'+id+'>').join('\n')+(q.ids.length>15?'\n-# E mais '+(q.ids.length-15)+' integrantes.':''):'Nenhum integrante selecionado.')));
+ o.addActionRowComponents(row(new D.UserSelectMenuBuilder().setCustomId('nc:members:'+q.key).setPlaceholder('Pesquisar e selecionar integrantes').setMinValues(1).setMaxValues(25)));
+ o.addSeparatorComponents(sep()).addActionRowComponents(row(b('amount:'+q.key,'Definir pontos','🎯',B.Primary).setDisabled(!q.ids.length),b('clear:'+q.key,'Limpar seleção','🗑️').setDisabled(!q.ids.length)));
+ o.addActionRowComponents(row(b('home','Voltar','↩️')));return payload(o,true);
+}
+const signed=n=>(n>0?'+':'')+fmt(n)+' pts';
+function pointReceipt(g,c,r){
+ const o=box();o.setAccentColor(0x22c55e);intro(o,g,'✅ PONTUAÇÃO REGISTRADA','**Competição:** '+safe(eventName(c)));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('**Alteração por integrante:** '+signed(r.delta)+'\n**Integrantes:** '+r.ids.length+'\n**Motivo:** '+safe(r.reason)));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 👥 Pontuação atual\n'+r.ids.slice(0,10).map(id=>'• <@'+id+'> — **'+fmt(r.totals[id])+' pts**').join('\n')+(r.ids.length>10?'\n-# E mais '+(r.ids.length-10)+' integrantes.':'')));
+ o.addTextDisplayComponents(td('-# Registro '+r.id+' • '+time(r.at)));
+ o.addSeparatorComponents(sep()).addActionRowComponents(row(b('points','Adicionar mais pontos','🎯',B.Primary),b('home','Voltar','↩️')));
+ return payload(o,true);
+}
+function pointLog(g,c,r){
+ const o=box(),files=[];o.setAccentColor(r.delta>0?0x22c55e:0xf59e0b);
+ intro(o,g,r.delta>0?'📋 PONTOS ADICIONADOS':'📋 CORREÇÃO DE PONTOS','**Competição:** '+safe(eventName(c)));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 🎯 Distribuição\n**Por integrante:** '+signed(r.delta)+'\n**Integrantes:** '+r.ids.length+'\n**Total da alteração:** '+signed(r.delta*r.ids.length)));
+ const list=r.ids.slice(0,15).map(id=>'• <@'+id+'> — **'+fmt(r.totals[id]-r.delta)+' → '+fmt(r.totals[id])+' pts**').join('\n');
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 👥 Integrantes envolvidos\n'+list+(r.ids.length>15?'\n-# Lista completa no arquivo anexo.':'')));
+ if(r.ids.length>15)files.push(new D.AttachmentBuilder(Buffer.from('id,anterior,alteracao,total\n'+r.ids.map(id=>[id,r.totals[id]-r.delta,r.delta,r.totals[id]].join(',')).join('\n')),{name:'registro-'+r.id+'.csv'}));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 📝 Motivo\n'+safe(r.reason)+'\n\n**Responsável:** <@'+r.actor+'>\n**Data:** '+time(r.at)+'\n-# Registro '+r.id+' • Nero Bot'));
+ return payload(o,false,files);
+}
+function pointDM(g,c,r,id){
+ const o=box();o.setAccentColor(r.delta>0?0x22c55e:0xf59e0b);intro(o,g,'🎯 SUA PONTUAÇÃO FOI ATUALIZADA','**Competição:** '+safe(eventName(c)));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('**Pontuação anterior:** '+fmt(r.totals[id]-r.delta)+' pts\n**Alteração:** '+signed(r.delta)+'\n**Pontuação atual:** '+fmt(r.totals[id])+' pts'));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('**Motivo:** '+safe(r.reason)+'\n**Responsável:** <@'+r.actor+'>\n**Data:** '+time(r.at)+'\n-# Registro '+r.id+' • Nero Bot'));
+ return payload(o);
 }
 function privateOrigin(i){return Boolean((i.isMessageComponent()||i.isModalSubmit()&&i.isFromMessage?.())&&i.message?.flags?.has(E));}
 async function deferPanel(i){if(privateOrigin(i))return i.deferUpdate();return i.deferReply({flags:E});}
@@ -255,11 +283,8 @@ async function verifyAnnouncement(g,c,dest,{persist=store.save,lookup=async(g,id
 async function refresh(g,c){if(!c.rankMessage)return;try{const channel=await ch(g,c.rankChannel),m=await channel.messages.fetch(c.rankMessage);if(m.author.id===g.client.user.id)await m.edit(ranking(g,c));}catch(e){console.warn('[Nero ranking]',e.message);}}
 async function deleteCancelledRank(g,c){if(!c.rankMessage)return;try{const channel=await g.channels.fetch(c.rankChannel);if(!channel){c.rankMessage=null;c.rankChannel=null;store.save();return;}if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de ranking inválido.');const m=await channel.messages.fetch(c.rankMessage);if(m.author.id!==g.client.user.id)throw Error('Mensagem do ranking não pertence ao bot.');await m.delete();}catch(e){if(Number(e.code)!==10008&&Number(e.code)!==10003)throw e;}c.rankMessage=null;c.rankChannel=null;store.save();}
 async function log(g,s,c,r){
- if(s.settings.logs)try{const channel=await ch(g,s.settings.logs);if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel))throw Error('O canal de registros deixou de ser privado.');const o=box();intro(o,g,'📋 REGISTRO DE PONTUAÇÃO','**Competição:** '+safe(c.name)+'\n**Responsável:** <@'+r.actor+'>\n**Valor por pessoa:** '+r.delta+' pts\n**Motivo:** '+safe(r.reason)+'\n**Integrantes:** '+r.ids.length+'\n**Registro:** '+r.id);
- const list=r.ids.map(id=>'<@'+id+'>').join(' ');o.addTextDisplayComponents(td(list.length>3000?r.ids.slice(0,80).map(id=>'<@'+id+'>').join(' ')+'\n-# Lista completa no arquivo anexo.':list));
- const files=list.length>3000?[new D.AttachmentBuilder(Buffer.from(r.ids.map(id=>id+','+r.delta).join('\n')),{name:'registros-'+r.id+'.csv'})]:[];
- await channel.send(payload(o,false,files));}catch(e){console.warn('[Nero logs]',e.message);}
- if(s.settings.dm!==false)for(const id of r.ids){try{const u=await g.client.users.fetch(id),o=box();intro(o,g,'🎯 PONTUAÇÃO ATUALIZADA','**Competição:** '+safe(c.name)+'\n**Alteração:** '+(r.delta>0?'+':'')+r.delta+' pts\n**Motivo:** '+safe(r.reason)+'\n**Total após o registro:** '+r.totals[id]+' pts\n**Responsável:** <@'+r.actor+'>');await u.send(payload(o));}catch(e){console.warn('[Nero PV]',e.message);}}
+ if(s.settings.logs)try{const channel=await ch(g,s.settings.logs);if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel))throw Error('O canal de registros deixou de ser privado.');await channel.send(pointLog(g,c,r));}catch(e){console.warn('[Nero logs]',e.message);}
+ if(s.settings.dm!==false)for(const id of r.ids){try{const u=await g.client.users.fetch(id);await u.send(pointDM(g,c,r,id));}catch(e){console.warn('[Nero PV]',e.message);}}
 }
 async function sweep(g,s){
  if(locks.has(g.id))return;locks.add(g.id);try{
@@ -290,18 +315,18 @@ async function handle(i){
   }finally{locks.delete(g.id);}
  }
  if(slash||act==='home'){await deferPanel(i);await show(i,await panel(g,s));return true;}
- if(act==='points'){c=active(s);const q={key:randomUUID().slice(0,12),competitionId:c.id,ids:[],expires:Date.now()+900000};sessions.set(g.id+':'+i.user.id,q);await show(i,pointPanel(g,c,q));return true;}
+ if(act==='points'){c=active(s);const q=newPointSession(g,c,i.user.id);await show(i,pointPanel(g,c,q));return true;}
  if(['members','clear','amount','savepoints'].includes(act)){
  const q=session(i,a);c=active(s);if(q.competitionId!==c.id)throw Error('A competição mudou.');
  if(act==='members'){await i.deferUpdate();if(c.participantRoleIds?.length){for(const id of i.values){const m=await g.members.fetch(id).catch(()=>null);if(!m||m.user.bot||!eligibleRoles(c,m).length)throw Error('Selecione somente membros dos cargos participantes.');}}if(active(s).id!==q.competitionId)throw Error('Competição mudou.');q.ids=[...new Set([...q.ids,...i.values])];await show(i,pointPanel(g,c,q));return true;}
- if(act==='clear'){q.ids=[];await show(i,pointPanel(g,c,q));return true;}
+ if(act==='clear'){const clean=newPointSession(g,c,i.user.id);await show(i,pointPanel(g,c,clean));return true;}
  if(act==='amount'){if(!q.ids.length)throw Error('Selecione integrantes.');return await i.showModal(modal('savepoints:'+q.key,'Aplicar pontos',[['delta','Pontos por pessoa (use - para corrigir)',8],['reason','Motivo da aplicação',400,'',false,true]])),true;}
  if(locks.has(g.id))throw Error('Outra operação está em andamento.');locks.add(g.id);try{
- await i.deferReply({flags:E});const raw=field(i,'delta'),delta=Number(raw),reason=field(i,'reason');if(!/^-?\d+$/.test(raw)||!Number.isSafeInteger(delta)||delta===0||Math.abs(delta)>1000000||!reason)throw Error('Informe uma quantidade inteira válida e um motivo.');
+ await deferPanel(i);const raw=field(i,'delta'),delta=Number(raw),reason=field(i,'reason');if(!/^-?\d+$/.test(raw)||!Number.isSafeInteger(delta)||delta===0||Math.abs(delta)>1000000||!reason)throw Error('Informe uma quantidade inteira válida e um motivo.');
  const members=[],rolesById={},namesById={};for(const id of q.ids){const m=await g.members.fetch(id).catch(()=>null);if(!m||m.user.bot)throw Error('Um dos integrantes selecionados não é um membro humano válido. Limpe a seleção e tente novamente.');if(c.participantRoleIds?.length){const ids=eligibleRoles(c,m);if(!ids.length)throw Error('Um integrante não possui cargo participante.');rolesById[id]=ids;}namesById[id]=memberName(m);members.push(id);}
  c=active(s);if(c.id!==q.competitionId||!allowed(i,s))throw Error('Competição ou permissão alterada.');if(members.some(id=>(c.points[id]||0)+delta<0||!Number.isSafeInteger((c.points[id]||0)+delta)))throw Error('A correção produziria uma pontuação inválida.');
  const totals={};c.participantRoles??={};c.participantNames??={};for(const id of members){if(namesById[id])c.participantNames[id]=namesById[id];if(rolesById[id])c.participantRoles[id]=rolesById[id];c.points[id]=(c.points[id]||0)+delta;totals[id]=c.points[id];}
- const r={id:randomUUID().slice(0,12),ids:members,delta,reason,actor:i.user.id,at:Date.now(),totals};c.records.push(r);store.save();sessions.delete(g.id+':'+i.user.id);await refresh(g,c);await i.editReply('✅ Pontuação registrada para '+members.length+' integrantes. Registro '+r.id+'.');void log(g,s,c,r).catch(e=>console.warn('[Nero notificações]',e.message));return true;
+ const r={id:randomUUID().slice(0,12),ids:members,delta,reason,actor:i.user.id,at:Date.now(),totals};c.records.push(r);store.save();sessions.delete(g.id+':'+i.user.id);void log(g,s,c,r).catch(e=>console.warn('[Nero notificações]',e.message));await show(i,pointReceipt(g,c,r));await refresh(g,c);return true;
  }finally{locks.delete(g.id);}}
  needAdmin(i);
 
@@ -356,4 +381,4 @@ async function handle(i){
  }catch(e){console.warn('[Nero competições]',e.message);try{if(i.deferred&&!i.replied){if(privateOrigin(i))await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.editReply({content:'⚠️ '+e.message});}else if(i.replied)await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.reply({content:'⚠️ '+e.message,flags:E});}catch{}return true;}
 }
 function install(client){let running=false;const tick=async()=>{if(running)return;running=true;try{for(const g of client.guilds.cache.values())try{await sweep(g,state(g.id));}catch(e){console.warn('[Nero competições manutenção]',e.message);}for(const [key,q] of sessions)if(q.expires<Date.now())sessions.delete(key);}finally{running=false;}};client.once(D.Events.ClientReady,tick);setInterval(tick,15000).unref?.();}
-module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin,rankingName,eventMedia,competitionBannerSvg,banner,receiveImage,publicText,announcementEdit,styledTitle,publishEvent,checkPublishPermissions,verifyAnnouncement,sendOfficialAnnouncement};
+module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin,rankingName,eventMedia,competitionBannerSvg,banner,receiveImage,publicText,announcementEdit,styledTitle,publishEvent,checkPublishPermissions,verifyAnnouncement,sendOfficialAnnouncement,newPointSession,pointReceipt,pointLog,pointDM,session};
