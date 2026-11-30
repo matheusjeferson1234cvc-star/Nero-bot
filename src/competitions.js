@@ -1,5 +1,6 @@
 'use strict';
 const D=require('discord.js'),store=require('./store'),sharp=require('sharp'),{randomUUID}=require('node:crypto');
+const fs=require('node:fs'),path=require('node:path');
 const P=D.PermissionFlagsBits,B=D.ButtonStyle,E=D.MessageFlags.Ephemeral,V=D.MessageFlags.IsComponentsV2;
 const commands=['painelcompeticao','ranking'].map((name,i)=>new D.SlashCommandBuilder().setName(name).setDescription(i?'Publicar a classificação da competição neste canal':'Gerenciar competições do servidor').setDefaultMemberPermissions(P.Administrator));
 const safe=v=>String(v??'').replaceAll('@','@\u200b').replace(/[\\*_~|#]/g,'\\$&');
@@ -29,8 +30,35 @@ function deadline(days,hhmm,now=Date.now()){
  if(end<=now)throw Error('O encerramento precisa estar no futuro.');return end;
 }
 function url(v){if(!v)return null;const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password)throw Error('Informe um link HTTPS válido.');return u.href;}
-function modal(id,title,fields){const m=new D.ModalBuilder().setCustomId('nc:'+id).setTitle(title);
- for(const [key,label,max,initial='',optional=false,paragraph=false] of fields){const t=new D.TextInputBuilder().setCustomId(key).setLabel(label).setMaxLength(max).setRequired(!optional).setStyle(paragraph?D.TextInputStyle.Paragraph:D.TextInputStyle.Short);if(initial)t.setValue(String(initial));m.addComponents(row(t));}return m;}
+function labelField(label,component,description){return {type:D.ComponentType.Label,label,component,...(description?{description}:{})};}
+function textField(key,label,max,initial='',optional=false,paragraph=false){return labelField(label,{type:D.ComponentType.TextInput,custom_id:key,style:paragraph?D.TextInputStyle.Paragraph:D.TextInputStyle.Short,max_length:max,required:!optional,...(initial?{value:String(initial)}:{})});}
+function modal(id,title,fields){return {custom_id:'nc:'+id,title,components:fields.map(f=>textField(...f))};}
+function imagesModal(c){return {custom_id:'nc:saveimages:'+c.id,title:'Imagens e premiações',components:[
+ labelField('Imagem do anúncio',{type:D.ComponentType.FileUpload,custom_id:'image',min_values:0,max_values:1,required:false},'Envie JPG, PNG ou WebP. Vazio mantém a imagem atual.'),
+ labelField('Imagem dos vencedores',{type:D.ComponentType.FileUpload,custom_id:'winner',min_values:0,max_values:1,required:false},'Opcional. Vazio mantém a imagem atual.'),
+ textField('prizes','Prêmios (1º, 2º, 3º; uma linha cada)',600,c.prizes||'',true,true),
+ textField('remove','Remover imagem (inicial, final, ambas)',12,'',true)
+ ]};}
+const imageDir=()=>path.join(path.dirname(store.paths.file),'competition-images');
+const imageLimit=8*1024*1024;
+async function receiveImage(i,key){
+ const a=i.fields.getUploadedFiles(key,false)?.first();if(!a)return null;
+ if(!Number.isInteger(a.size)||a.size<1||a.size>imageLimit)throw Error('Envie uma imagem de até 8 MB.');
+ const u=new URL(a.url);if(u.protocol!=='https:'||!['cdn.discordapp.com','media.discordapp.net'].includes(u.hostname)||!u.pathname.startsWith('/attachments/'))throw Error('Anexo inválido.');
+ const res=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});if(!res.ok||!res.body)throw Error('Não foi possível receber a imagem.');
+ let size=0;const chunks=[];for await(const chunk of res.body){size+=chunk.length;if(size>imageLimit)throw Error('Imagem acima de 8 MB.');chunks.push(Buffer.from(chunk));}
+ const input=Buffer.concat(chunks),im=sharp(input,{limitInputPixels:20000000});const meta=await im.metadata();
+ if(!['jpeg','png','webp'].includes(meta.format))throw Error('Use JPG, PNG ou WebP.');
+ const bytes=await im.rotate().resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true}).webp({quality:88}).toBuffer();
+ const name=randomUUID()+'.webp';await fs.promises.mkdir(imageDir(),{recursive:true});await fs.promises.writeFile(path.join(imageDir(),name),bytes,{mode:0o600,flag:'wx'});return {file:name};
+}
+function eventMedia(o,value,files){
+ if(typeof value==='string'){media(o,value);return;}
+ if(!value?.file||!(/^[0-9a-f-]{36}\.webp$/i.test(value.file)))return;
+ const p=path.join(imageDir(),value.file);if(!fs.existsSync(p))return;
+ files.push(new D.AttachmentBuilder(p,{name:value.file}));media(o,'attachment://'+value.file);
+}
+const fmt=n=>Number(n).toLocaleString('pt-BR');
 const field=(i,k)=>i.fields.getTextInputValue(k).trim();
 function media(c,u){if(u)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(u)));}
 function intro(c,g,title,body){const t=td('## '+title+'\n-# '+safe(g.name)+'\n'+body),icon=g.iconURL({extension:'png',size:128});if(icon)c.addSectionComponents(new D.SectionBuilder().addTextDisplayComponents(t).setThumbnailAccessory(new D.ThumbnailBuilder().setURL(icon)));else c.addTextDisplayComponents(t);}
@@ -47,7 +75,7 @@ async function banner(g){
 }
 async function panel(g,s){
  const c=box(),files=[],a=current(s);
- if(s.settings.banner)media(c,s.settings.banner);
+ if(s.settings.banner)eventMedia(c,s.settings.banner,files);
  else try{const data=await banner(g);files.push(new D.AttachmentBuilder(data,{name:'nero-competicoes.png'}));media(c,'attachment://nero-competicoes.png');}catch(e){console.warn('[Nero banner]',e.message);}
  intro(c,g,'🏆 CENTRAL DE COMPETIÇÕES',a&&a.status==='active'?'**Competição:** '+safe(a.name)+'\n**Encerramento:** '+time(a.endAt)+'\n**Participantes:** '+sorted(a).length+' • **Pontuados:** '+sorted(a).filter(x=>x.points>0).length:'Nenhuma competição em andamento.');
  c.addSeparatorComponents(sep()).addActionRowComponents(row(b('create','Criar competição','🏆',B.Success).setDisabled(Boolean(a&&['active','draft'].includes(a.status))),b('points','Adicionar pontos','🎯',B.Primary).setDisabled(!(a&&a.status==='active'))));
@@ -56,13 +84,21 @@ async function panel(g,s){
  return payload(c,true,files);
 }
 function announcement(g,c,preview=false){
- const o=box();intro(o,g,'🏆 '+safe(c.name),safe(c.description));
- o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 📋 O que será avaliado\n'+safe(c.criteria)))
- .addSeparatorComponents(sep()).addTextDisplayComponents(td('### 📅 Período\n**Duração:** '+c.days+' dias (datas de calendário)\n**Encerramento:** '+time(c.endAt)+'\n**Participação:** sem inscrição.\n**Cargos:** '+(roleMentions(c.participantRoleIds)||'Não definidos')+'\n-# Empates têm a mesma posição no ranking; premiações usam o menor ID como desempate.'));
- o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 🎁 Premiação\n'+(c.prizes?safe(c.prizes):'A definir')));
- media(o,c.image);o.addTextDisplayComponents(td('-# Nero Bot • Sistema de Competições'));
- if(preview){const roles=new D.RoleSelectMenuBuilder().setCustomId('nc:participants:'+c.id).setPlaceholder('Selecionar cargos participantes').setMinValues(1).setMaxValues(25);if(c.participantRoleIds?.length)roles.setDefaultRoles(...c.participantRoleIds);o.addActionRowComponents(row(roles));o.addActionRowComponents(row(b('images:'+c.id,'Etapa 2: cargos e prêmios','📝'),b('publish:'+c.id,'Publicar competição','✅',B.Success).setDisabled(!c.participantRoleIds?.length),b('discard:'+c.id,'Descartar','🗑️',B.Danger)));}
- return payload(o,preview);
+ const o=box(),files=[],name=String(c.name).replace(/^(?:🏆\s*)+/u,'');
+ intro(o,g,'🏆 '+safe(name),preview?'**Prévia da publicação**':'📢 Competição oficial');
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 📝 Sobre a competição\n'+safe(c.description)));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 📋 Critérios de avaliação\n'+safe(c.criteria)));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 📅 Período\n**Duração:** '+c.days+(c.days===1?' dia':' dias')+'\n**Encerramento:** '+time(c.endAt)+'\n**Participação:** sem inscrição\n**Cargos elegíveis:** '+(roleMentions(c.participantRoleIds)||'Não definidos')+'\n-# Empates têm a mesma posição no ranking; premiações usam o menor ID como desempate.'));
+ o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### 🎁 Premiações\n'+(c.prizes?safe(c.prizes):'A definir')));
+ if(preview){
+  o.addSeparatorComponents(sep()).addTextDisplayComponents(td('### ⚙️ Preparar publicação\n**Imagem inicial:** '+(c.image?'✅ Configurada':'Não enviada')+'\n**Imagem final:** '+(c.winnerImage?'✅ Configurada':'Não enviada')+'\n-# Selecione os cargos abaixo. As imagens e os prêmios são configurados no formulário.'));
+  const roles=new D.RoleSelectMenuBuilder().setCustomId('nc:participants:'+c.id).setPlaceholder('Selecionar cargos participantes').setMinValues(1).setMaxValues(25);if(c.participantRoleIds?.length)roles.setDefaultRoles(...c.participantRoleIds);o.addActionRowComponents(row(roles));
+  o.addActionRowComponents(row(b('edit','Editar dados','✏️'),b('images:'+c.id,'Imagens e prêmios','🖼️'),b('roleids:'+c.id,'IDs dos cargos','🔎')));
+  o.addActionRowComponents(row(b('publish:'+c.id,'Publicar competição','✅',B.Success).setDisabled(!c.participantRoleIds?.length),b('discard:'+c.id,'Descartar','🗑️',B.Danger),b('home','Voltar','↩️')));
+ }
+ o.addTextDisplayComponents(td('-# Nero Bot • Central de Competições'));
+ eventMedia(o,c.image,files);
+ return payload(o,preview,files);
 }
 function ranking(g,c,page=0,privatePanel=false){
  const all=sorted(c),pages=Math.max(1,Math.ceil(all.length/15));page=Math.max(0,Math.min(pages-1,page));const o=box();
@@ -74,12 +110,12 @@ function ranking(g,c,page=0,privatePanel=false){
  return payload(o,privatePanel);
 }
 function winners(g,c){
- const o=box();intro(o,g,'🏆 RESULTADO OFICIAL','**'+safe(c.name)+'**\nCompetição encerrada. Parabéns aos integrantes!');
+ const o=box(),files=[];intro(o,g,'🏆 RESULTADO OFICIAL','**'+safe(c.name)+'**\nCompetição encerrada. Parabéns aos integrantes!');
  const places=sorted(c).filter(x=>x.points>0).slice(0,3),prizes=(c.prizes||'').split('\n');
  for(const [n,x] of places.entries())o.addSeparatorComponents(sep()).addTextDisplayComponents(td(['🥇 **Campeão**','🥈 **Vice-campeão**','🥉 **Terceiro colocado**'][n]+'\n<@'+x.id+'> — **'+x.points+' pts**'+(prizes[n]?'\n🎁 '+safe(prizes[n]):'')));
  if(!places.length)o.addTextDisplayComponents(td('Nenhum integrante pontuado.'));
  o.addSeparatorComponents(sep()).addTextDisplayComponents(td('👥 Integrantes pontuados: '+sorted(c).filter(x=>x.points>0).length+'\n📅 Duração: '+c.days+' dias\n🔒 Classificação final\n-# Em empate: menor ID do Discord (critério técnico provisório).'));
- media(o,c.winnerImage);return payload(o);
+ eventMedia(o,c.winnerImage,files);return payload(o,false,files);
 }
 function channelMenu(key,label,val){const m=new D.ChannelSelectMenuBuilder().setCustomId('nc:'+key).setPlaceholder(label).setMinValues(0).setMaxValues(1).addChannelTypes(D.ChannelType.GuildText);if(val)m.setDefaultChannels(val);return m;}
 function settings(g,s){
@@ -96,7 +132,9 @@ function pointPanel(g,c,q){
  o.addSeparatorComponents(sep()).addActionRowComponents(row(new D.UserSelectMenuBuilder().setCustomId('nc:members:'+q.key).setPlaceholder('Adicionar até 25 integrantes por seleção').setMinValues(1).setMaxValues(25)));
  o.addActionRowComponents(row(b('amount:'+q.key,'Definir pontos','🎯',B.Primary).setDisabled(!q.ids.length),b('clear:'+q.key,'Limpar seleção','🗑️'),b('home','Voltar','↩️')));return payload(o,true);
 }
-async function show(i,p){if(i.deferred){const {flags,...rest}=p;return i.editReply({...rest,flags:V,attachments:[]});}if(i.isMessageComponent()&&i.message.flags.has(E)){const {flags,...rest}=p;return i.update({...rest,flags:V,attachments:[]});}return i.reply(p);}
+function privateOrigin(i){return Boolean((i.isMessageComponent()||i.isModalSubmit()&&i.isFromMessage?.())&&i.message?.flags?.has(E));}
+async function deferPanel(i){if(privateOrigin(i))return i.deferUpdate();return i.deferReply({flags:E});}
+async function show(i,p){const {flags,...rest}=p;if(i.deferred)return i.editReply({...rest,flags:V,attachments:[]});if(privateOrigin(i))return i.update({...rest,flags:V,attachments:[]});return i.reply(p);}
 async function ch(g,id){const c=id&&await g.channels.fetch(id).catch(()=>null);if(!c||c.guildId!==g.id||c.type!==D.ChannelType.GuildText)throw Error('Canal de texto não configurado ou inacessível.');return c;}
 async function refresh(g,c){if(!c.rankMessage)return;try{const channel=await ch(g,c.rankChannel),m=await channel.messages.fetch(c.rankMessage);if(m.author.id===g.client.user.id)await m.edit(ranking(g,c));}catch(e){console.warn('[Nero ranking]',e.message);}}
 async function deleteCancelledRank(g,c){if(!c.rankMessage)return;try{const channel=await g.channels.fetch(c.rankChannel);if(!channel){c.rankMessage=null;c.rankChannel=null;store.save();return;}if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de ranking inválido.');const m=await channel.messages.fetch(c.rankMessage);if(m.author.id!==g.client.user.id)throw Error('Mensagem do ranking não pertence ao bot.');await m.delete();}catch(e){if(Number(e.code)!==10008&&Number(e.code)!==10003)throw e;}c.rankMessage=null;c.rankChannel=null;store.save();}
@@ -123,7 +161,7 @@ async function handle(i){
  if(!allowed(i,s))throw Error('Você não tem permissão para administrar competições.');
  if(slash&&i.commandName==='ranking'){needAdmin(i);c=active(s);await i.deferReply({flags:E});if(locks.has(g.id))throw Error('Operação em andamento, tente novamente.');locks.add(g.id);try{c=active(s);if(c.rankMessage){try{const channel=await g.channels.fetch(c.rankChannel);if(!channel)throw Object.assign(Error('Canal excluído.'),{code:10003});if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de ranking inválido.');const m=await channel.messages.fetch(c.rankMessage);if(m.author.id!==i.client.user.id)throw Error('Ranking não pertence ao bot.');await m.edit(ranking(g,c));await i.editReply('Ranking atualizado: '+m.url);return true;}catch(e){if(Number(e.code)!==10008&&Number(e.code)!==10003)throw e;}}
  const msg=await (await ch(g,i.channelId)).send(ranking(g,c));c.rankMessage=msg.id;c.rankChannel=i.channelId;store.save();await i.editReply('Ranking publicado e vinculado a este canal.');return true;}finally{locks.delete(g.id);}}
- if(slash||act==='home'){if(i.isMessageComponent()&&i.message.flags.has(E))await i.deferUpdate();else await i.deferReply({flags:E});await show(i,await panel(g,s));return true;}
+ if(slash||act==='home'){await deferPanel(i);await show(i,await panel(g,s));return true;}
  if(act==='points'){c=active(s);const q={key:randomUUID().slice(0,12),competitionId:c.id,ids:[],expires:Date.now()+900000};sessions.set(g.id+':'+i.user.id,q);await show(i,pointPanel(g,c,q));return true;}
  if(['members','clear','amount','savepoints'].includes(act)){
  const q=session(i,a);c=active(s);if(q.competitionId!==c.id)throw Error('A competição mudou.');
@@ -145,21 +183,36 @@ async function handle(i){
  if(act==='channel'){if(!['announce','logs','winners'].includes(a))throw Error('Configuração inválida.');const v=i.values[0];if(v){const channel=await ch(g,v);if(a==='logs'&&channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel))throw Error('Escolha um canal privado de registros.');}s.settings[a]=v||null;store.save();await show(i,settings(g,s));return true;}
  if(act==='roles'){if(i.values.includes(g.id))throw Error('Não utilize @everyone.');s.settings.roleIds=i.values;store.save();await show(i,settings(g,s));return true;}
  if(act==='toggle'){if(!['dm','warn'].includes(a))throw Error('Opção inválida.');s.settings[a]=s.settings[a]===false;store.save();await show(i,settings(g,s));return true;}
- if(act==='banner'){await i.showModal(modal('savebanner','Banner da central',[['url','Link HTTPS (vazio = automático)',500,s.settings.banner||'',true]]));return true;}
- if(act==='savebanner'){s.settings.banner=url(field(i,'url'));store.save();await show(i,settings(g,s));return true;}
+ if(act==='banner'){await i.showModal({custom_id:'nc:savebanner',title:'Banner da central',components:[labelField('Enviar banner personalizado',{type:D.ComponentType.FileUpload,custom_id:'banner',min_values:0,max_values:1,required:false},'JPG, PNG ou WebP, até 8 MB. Vazio usa o banner automático.')]});return true;}
+ if(act==='savebanner'){if(locks.has(g.id))throw Error('Operação em andamento.');locks.add(g.id);try{await deferPanel(i);s.settings.banner=await receiveImage(i,'banner');store.save();await show(i,await panel(g,s));return true;}finally{locks.delete(g.id);}}
  if(act==='history'){const o=box();intro(o,g,'📋 REGISTROS',c?.records?.slice(-12).reverse().map(r=>time(r.at)+' • <@'+r.actor+'> • '+r.delta+' pts × '+r.ids.length+' • '+safe(r.reason).slice(0,80)).join('\n')||'Sem registros.');o.addActionRowComponents(row(b('settings','Voltar','↩️')));await show(i,payload(o,true));return true;}
  if(act==='create'||act==='edit'){if(act==='create'&&c&&(['active','draft'].includes(c.status)||c.status==='closed'&&!c.winnerMessage))throw Error('Já existe competição, rascunho ou resultado final pendente.');if(act==='edit'&&(!c||!['active','draft'].includes(c.status)))throw Error('Nenhuma competição editável.');
  const edit=act==='edit'?c:null;await i.showModal(modal('save:'+act+':'+(edit?.id||'new'),'Dados da competição',[['name','Nome',100,edit?.name],['description','Descrição',900,edit?.description,false,true],['criteria','Critérios avaliados',900,edit?.criteria,false,true],['days','Duração em dias (1 a 365)',3,edit?.days],['hour','Horário final de Brasília HH:MM',5,edit?.hour||'20:00']]));return true;}
  if(act==='save'){if(locks.has(g.id))throw Error('Operação em andamento.');const name=field(i,'name'),description=field(i,'description'),criteria=field(i,'criteria'),days=Number(field(i,'days')),hour=field(i,'hour');if(!name||!description||!criteria)throw Error('Preencha nome, descrição e critérios.');
  if(a==='create'){if(c&&(['active','draft'].includes(c.status)||c.status==='closed'&&!c.winnerMessage))throw Error('Já existe competição, rascunho ou resultado final pendente.');const now=Date.now();c={id:randomUUID().slice(0,12),status:'draft',createdAt:now,days,hour,name,description,criteria,endAt:deadline(days,hour,now),participantRoleIds:[],participantRoles:{},points:{},records:[]};s.events[c.id]=c;s.activeId=c.id;}else{if(a!=='edit'||c?.id!==z||!['active','draft'].includes(c.status)||c.status==='active'&&Date.now()>=c.endAt)throw Error('Competição não editável.');Object.assign(c,{name,description,criteria,days,hour,endAt:deadline(days,hour,c.startedAt||Date.now())});}
- store.save();if(c.status==='active'){await i.deferReply({flags:E});await refresh(g,c);if(c.announcementMessage)try{const m=await (await ch(g,c.announcementChannel)).messages.fetch(c.announcementMessage);await m.edit(announcement(g,c));}catch(e){console.warn('[Nero anúncio]',e.message);}await show(i,settings(g,s));}else await show(i,announcement(g,c,true));return true;}
+ store.save();if(c.status==='active'){await deferPanel(i);await refresh(g,c);if(c.announcementMessage)try{const m=await (await ch(g,c.announcementChannel)).messages.fetch(c.announcementMessage);await m.edit({...announcement(g,c),attachments:[]});}catch(e){console.warn('[Nero anúncio]',e.message);}await show(i,settings(g,s));}else await show(i,announcement(g,c,true));return true;}
  if(act==='draft'){if(c?.status!=='draft')throw Error('Rascunho indisponível.');await show(i,announcement(g,c,true));return true;}
- if(act==='images'){if(!c||a&&c.id!==a||!['active','draft'].includes(c.status)||c.status==='active'&&Date.now()>=c.endAt)throw Error('Competição indisponível.');const fields=[['image','Link HTTPS da imagem inicial',500,c.image||'',true],['winner','Link HTTPS da imagem final',500,c.winnerImage||'',true],['prizes','Prêmios 1º, 2º e 3º (uma linha cada)',600,c.prizes||'',true,true]];if(c.status==='draft')fields.unshift(['participantIds','IDs dos cargos (separados por espaço)',600,(c.participantRoleIds||[]).join(' '),true,true]);await i.showModal(modal('saveimages:'+c.id,c.status==='draft'?'Etapa 2: cargos e prêmios':'Imagens e premiações',fields));return true;}
- if(act==='saveimages'){if(!c||c.id!==a||!['active','draft'].includes(c.status)||c.status==='active'&&Date.now()>=c.endAt||locks.has(g.id))throw Error('Competição indisponível.');const changes={image:url(field(i,'image')),winnerImage:url(field(i,'winner')),prizes:field(i,'prizes')};if(c.status==='draft'){const raw=field(i,'participantIds');if(raw){await i.deferReply({flags:E});changes.participantRoleIds=await validateRoles(g,raw.split(/[\s,;]+/).filter(Boolean));if(c!==current(s)||c.status!=='draft'||locks.has(g.id))throw Error('Rascunho mudou.');}}Object.assign(c,changes);store.save();if(c.status==='active'){await i.deferReply({flags:E});try{const m=await (await ch(g,c.announcementChannel)).messages.fetch(c.announcementMessage);await m.edit(announcement(g,c));}catch(e){console.warn('[Nero anúncio]',e.message);}await show(i,settings(g,s));}else await show(i,announcement(g,c,true));return true;}
- if(act==='discard'){if(locks.has(g.id)||c?.status!=='draft'||c.id!==a)throw Error('Rascunho indisponível.');delete s.events[c.id];s.activeId=null;store.save();await i.deferReply({flags:E});await show(i,await panel(g,s));return true;}
- if(act==='publish'){if(c?.status!=='draft'||c.id!==a||locks.has(g.id))throw Error('Rascunho indisponível.');locks.add(g.id);try{await i.deferReply({flags:E});const dest=await ch(g,s.settings.announce);await ch(g,s.settings.winners||s.settings.announce);await seedParticipants(g,c);const start=Date.now();c.endAt=deadline(c.days,c.hour,start);c.startedAt=start;const msg=await dest.send(announcement(g,c));let rank;try{rank=await dest.send(ranking(g,c));}catch(e){await msg.delete().catch(err=>console.warn('[Nero rollback anúncio]',err.message));throw e;}c.announcementMessage=msg.id;c.announcementChannel=dest.id;c.rankMessage=rank.id;c.rankChannel=dest.id;c.status='active';store.save();await show(i,await panel(g,s));return true;}finally{locks.delete(g.id);}}
+ if(act==='roleids'){if(c?.status!=='draft'||c.id!==a)throw Error('Rascunho indisponível.');await i.showModal(modal('saveids:'+c.id,'Cargos por ID',[['ids','IDs dos cargos separados por espaço',600,(c.participantRoleIds||[]).join(' '),false,true]]));return true;}
+ if(act==='saveids'){if(c?.status!=='draft'||c.id!==a||locks.has(g.id))throw Error('Rascunho indisponível.');locks.add(g.id);try{await deferPanel(i);const ids=await validateRoles(g,field(i,'ids').split(/[\s,;]+/).filter(Boolean));if(current(s)!==c||c.status!=='draft')throw Error('Rascunho mudou.');c.participantRoleIds=ids;store.save();await show(i,announcement(g,c,true));return true;}finally{locks.delete(g.id);}}
+ if(act==='images'){if(!c||a&&c.id!==a||!['active','draft'].includes(c.status)||c.status==='active'&&Date.now()>=c.endAt)throw Error('Competição indisponível.');await i.showModal(imagesModal(c));return true;}
+ if(act==='saveimages'){
+  if(!c||c.id!==a||!['active','draft'].includes(c.status)||c.status==='active'&&Date.now()>=c.endAt||locks.has(g.id))throw Error('Competição indisponível.');
+  locks.add(g.id);try{
+   await deferPanel(i);const remove=field(i,'remove').toLowerCase(),prizes=field(i,'prizes');
+   if(remove&&!['inicial','final','ambas'].includes(remove))throw Error('Para remover, digite inicial, final ou ambas.');
+   const image=await receiveImage(i,'image'),winner=await receiveImage(i,'winner');
+   if(current(s)!==c||c.status==='active'&&Date.now()>=c.endAt||!admin(i))throw Error('Competição ou permissão alterada.');
+   if(image)c.image=image;else if(['inicial','ambas'].includes(remove))c.image=null;
+   if(winner)c.winnerImage=winner;else if(['final','ambas'].includes(remove))c.winnerImage=null;
+   c.prizes=prizes;store.save();
+   if(c.status==='active'){try{const m=await (await ch(g,c.announcementChannel)).messages.fetch(c.announcementMessage);await m.edit({...announcement(g,c),attachments:[]});}catch(e){console.warn('[Nero anúncio]',e.message);await i.followUp({content:'Dados salvos, mas não foi possível atualizar a publicação original.',flags:E});}await show(i,settings(g,s));}
+   else await show(i,announcement(g,c,true));return true;
+  }finally{locks.delete(g.id);}
+ }
+ if(act==='discard'){if(locks.has(g.id)||c?.status!=='draft'||c.id!==a)throw Error('Rascunho indisponível.');delete s.events[c.id];s.activeId=null;store.save();await deferPanel(i);await show(i,await panel(g,s));return true;}
+ if(act==='publish'){if(c?.status!=='draft'||c.id!==a||locks.has(g.id))throw Error('Rascunho indisponível.');locks.add(g.id);try{await deferPanel(i);const dest=await ch(g,s.settings.announce);await ch(g,s.settings.winners||s.settings.announce);await seedParticipants(g,c);const start=Date.now();c.endAt=deadline(c.days,c.hour,start);c.startedAt=start;const msg=await dest.send(announcement(g,c));let rank;try{rank=await dest.send(ranking(g,c));}catch(e){await msg.delete().catch(err=>console.warn('[Nero rollback anúncio]',err.message));throw e;}c.announcementMessage=msg.id;c.announcementChannel=dest.id;c.rankMessage=rank.id;c.rankChannel=dest.id;c.status='active';store.save();await show(i,await panel(g,s));return true;}finally{locks.delete(g.id);}}
  throw Error('Ação indisponível.');
- }catch(e){console.warn('[Nero competições]',e.message);try{if(i.deferred&&!i.replied){if(i.isMessageComponent()&&i.message.flags.has(E))await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.editReply({content:'⚠️ '+e.message});}else if(i.replied)await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.reply({content:'⚠️ '+e.message,flags:E});}catch{}return true;}
+ }catch(e){console.warn('[Nero competições]',e.message);try{if(i.deferred&&!i.replied){if(privateOrigin(i))await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.editReply({content:'⚠️ '+e.message});}else if(i.replied)await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.reply({content:'⚠️ '+e.message,flags:E});}catch{}return true;}
 }
 function install(client){let running=false;const tick=async()=>{if(running)return;running=true;try{for(const g of client.guilds.cache.values())try{await sweep(g,state(g.id));}catch(e){console.warn('[Nero competições manutenção]',e.message);}for(const [key,q] of sessions)if(q.expires<Date.now())sessions.delete(key);}finally{running=false;}};client.once(D.Events.ClientReady,tick);setInterval(tick,15000).unref?.();}
-module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank};
+module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin};
