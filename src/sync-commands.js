@@ -1,10 +1,12 @@
 'use strict';
 const { commands } = require('./commands');
+const {forGuild}=require('./official-status-logic');
 
 // Substitui apenas os slash commands *deste aplicativo* em cada servidor.
 // A operação é repetível: evita comandos velhos e funciona quando o bot entra num novo servidor.
 async function syncGuildCommands(guild, definitions = commands, logger = console) {
   try {
+    definitions=forGuild(guild.id,definitions);
     const registered = await guild.commands.set(definitions);
     logger.log(`✅ [${guild.name} / ${guild.id}] ${registered.size ?? registered.length ?? definitions.length} comandos sincronizados.`);
     return true;

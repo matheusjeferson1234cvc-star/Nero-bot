@@ -35,6 +35,8 @@ jobs:
           npm run check
           node --check src/hierarchy.js
           node --check src/hierarchy-warnings.js
+          node --check src/official-status.js
+          node --test test/official-status.test.js
           node --test test/hierarchy.test.js test/hierarchy-warnings.test.js
           node --check src/nero-modules.js
           node --check src/meeting-v2.js

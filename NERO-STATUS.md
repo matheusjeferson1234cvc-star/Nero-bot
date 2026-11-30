@@ -1,0 +1,9 @@
+# Nero Status — exclusivo do Discord oficial
+
+Configure `NERO_OFFICIAL_GUILD_ID` na Discloud com o ID numérico do servidor oficial. O registro e a execução de `/painelstatus` e `/manutencao` ficam restritos a esse servidor e a administradores. Nenhum comando adicional é registrado nos clientes.
+
+Após implantar e reiniciar, execute `/painelstatus` no canal desejado. A mesma mensagem é atualizada a cada 60 segundos. Se for apagada, execute o comando novamente no mesmo canal. `/manutencao estado:Ativar` e `/manutencao estado:Desativar` alteram o aviso persistente.
+
+O painel mede conexão e latência do Discord, quantidade de servidores, resposta HTTP de `CENTRAL_API_URL` e banco apenas quando `/api/health` retorna um indicador explícito de banco/Supabase. Caso contrário, mostra Não verificado. `NERO_SUPPORT_URL` é opcional. Nenhum segredo é publicado.
+
+Limitação: o monitor atual roda no processo do bot. Se o processo cair, não consegue editar a mensagem; a data de última verificação denuncia o estado desatualizado. Para detectar e publicar OFFLINE com o processo desligado, é necessário um monitor externo independente, não implantado nesta mudança.

@@ -20,6 +20,7 @@ const neroModules=require('./nero-modules');
 const meetingV2=require('./meeting-v2');
 const welcome=require('./welcome');
 const hierarchy=require('./hierarchy');
+const officialStatus=require('./official-status');
 const inbox=require('./invite-inbox');
 const token=process.env.DISCORD_TOKEN;
 if(!token){console.error('❌ Defina DISCORD_TOKEN nas variáveis privadas ou no arquivo .env.');process.exit(1);}
@@ -660,6 +661,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton()&&/^(dm|dj):/.test(i.customId))return handleDM(i);
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return neroModules.handleRating(i);
   if(!i.inGuild())return;
+  if(await officialStatus.handle(i))return;
   if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
   if(await hierarchy.handle(i))return;
   if(await welcome.handle(i))return;
@@ -697,6 +699,7 @@ client.on(Events.Error,e=>console.error('Erro do Discord:',e));
 process.on('unhandledRejection',e=>console.error('Rejeição inesperada:',e));
 process.on('uncaughtException',e=>console.error('Erro crítico:',e));
 hierarchy.install(client);
+officialStatus.install(client);
 welcome.install(client);
 neroModules.install(client);
 siteSync.install(client);
