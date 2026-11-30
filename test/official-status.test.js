@@ -14,7 +14,8 @@ test('comandos oficiais somente no servidor configurado, sem duplicatas',()=>{
 });
 test('estado não confunde falta de verificação com online',()=>{
  assert.equal(L.state({discord:'online',site:'online',database:'online'}),'online');
- assert.equal(L.state({discord:'online',site:'online',database:'unknown'}),'unknown');
+ assert.equal(L.state({discord:'online',site:'online',database:'unknown'}),'online');
+ assert.equal(L.state({discord:'online',site:'unknown'}),'unknown');
  assert.equal(L.state({discord:'online',site:'offline',database:'unknown'}),'degraded');
  assert.equal(L.state({discord:'offline',site:'online',database:'online'}),'offline');
  assert.equal(L.state({maintenance:true,discord:'online',site:'offline',database:'unknown'}),'maintenance');
@@ -24,10 +25,10 @@ test('estado não confunde falta de verificação com online',()=>{
 });
 test('painel V2 mostra a última verificação e estado de manutenção',()=>{
  const {render}=require('../src/official-status');
- const data={discord:'online',site:'online',database:'unknown',ping:16,servers:4,checkedAt:1700000000000};
- const p=render(data,false,{siteUrl:'https://example.com',avatar:'https://cdn.discordapp.com/embed/avatars/0.png'});
+ const data={discord:'online',site:'unknown',database:'unknown',ping:16,servers:4,checkedAt:1700000000000};
+ const p=render(data,false,{siteUrl:'https://example.com',logoEmoji:'<:nero_status_logo:123456789012345678>'});
  const json=JSON.stringify(p.components[0].toJSON());
- assert.equal(p.flags,32768);assert.match(json,/Disponibilidade parcial/);assert.match(json,/Não verificado/);
+ assert.equal(p.flags,32768);assert.match(json,/Disponibilidade parcial/);assert.match(json,/NÃO VERIFICADO/);
  assert.match(json,/Última verificação/);assert.match(json,/1700000000/);assert.match(json,/16 ms/);
  assert.match(JSON.stringify(render(data,true).components[0].toJSON()),/Em manutenção/);
 });
@@ -46,4 +47,15 @@ test('indicador animado é um GIF válido e aparece no título V2',async()=>{
  assert.match(JSON.stringify(render(data,false,{animatedEmoji:tag}).components[0].toJSON()),/<a:nero_status_online:123456789012345678> Sistema ONLINE/);
  const denied={id:'test-denied',emojis:{cache:new Map(),fetch:async()=>{throw Error('sem permissão');}}};
  assert.equal(await statusEmoji(denied,'offline'),'🔴');
+});
+
+test('layout compacto: logo em linha, três divisórias e site, sem miniatura grande ou banco',()=>{
+ const {render}=require('../src/official-status');
+ const p=render({discord:'online',site:'online',database:'unknown',ping:19,servers:3,checkedAt:1700000000000},false,{siteUrl:'https://example.com',logoEmoji:'<:nero_status_logo:123456789012345678>'});
+ const c=p.components[0].toJSON(),json=JSON.stringify(c);
+ assert.equal(c.accent_color,0x22c55e);
+ assert.equal(c.components.filter(x=>x.type===14).length,3);
+ assert.ok(!c.components.some(x=>x.type===9));
+ assert.match(json,/Nero Bot OFICIAL/);assert.match(json,/Sistema ONLINE/);assert.match(json,/Site oficial/);
+ assert.doesNotMatch(json,/Banco de dados|Servidores atendidos/);
 });

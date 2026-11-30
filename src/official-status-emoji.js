@@ -31,7 +31,7 @@ function pulseGif(mode){
 const cooldown=new Map(),inflight=new Map();
 async function statusEmoji(g,mode){
  const k=key(mode),name='nero_status_'+k,cacheKey=g.id+':'+name;
- const find=()=>g.emojis.cache.find(e=>e.name===name&&e.animated&&e.available!==false&&!e.roles?.cache?.size);
+ const find=()=>[...g.emojis.cache.values()].find(e=>e.name===name&&e.animated&&e.available!==false&&!e.roles?.cache?.size);
  const format=e=>'<a:'+e.name+':'+e.id+'>';
  let e=find();if(e)return format(e);
  if(inflight.has(cacheKey))return inflight.get(cacheKey);
@@ -50,4 +50,21 @@ async function statusEmoji(g,mode){
  inflight.set(cacheKey,work);
  try{return await work;}finally{inflight.delete(cacheKey);}
 }
-module.exports={pulseGif,statusEmoji};
+async function brandEmoji(g){
+ const name='nero_status_logo',cacheKey=g.id+':'+name;
+ const find=()=>[...g.emojis.cache.values()].find(e=>e.name===name&&e.available!==false&&!e.roles?.cache?.size);
+ const format=e=>'<'+(e.animated?'a':'')+':'+e.name+':'+e.id+'>';
+ let e=find();if(e)return format(e);
+ if(inflight.has(cacheKey))return inflight.get(cacheKey);
+ if(Date.now()<(cooldown.get(cacheKey)||0))return '🐦‍⬛';
+ const work=(async()=>{
+  try{
+   await g.emojis.fetch();e=find();
+   if(!e)e=await g.emojis.create({attachment:g.client.user.displayAvatarURL({extension:'png',size:128,forceStatic:true}),name,reason:'Nero Status: ícone oficial'});
+   return format(e);
+  }catch{cooldown.set(cacheKey,Date.now()+30*60000);return '🐦‍⬛';}
+ })();
+ inflight.set(cacheKey,work);
+ try{return await work;}finally{inflight.delete(cacheKey);}
+}
+module.exports={pulseGif,statusEmoji,brandEmoji};

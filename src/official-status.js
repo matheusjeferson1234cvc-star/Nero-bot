@@ -1,15 +1,16 @@
 'use strict';
 const D=require('discord.js'),store=require('./store'),L=require('./official-status-logic');
-const {statusEmoji}=require('./official-status-emoji');
+const {statusEmoji,brandEmoji}=require('./official-status-emoji');
 const F=D.MessageFlags,P=D.PermissionFlagsBits;
 const mentions={parse:[],users:[],roles:[],repliedUser:false};
 const txt=s=>new D.TextDisplayBuilder().setContent(s);
-const line=()=>new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small);
-const labels={online:'🟢 Online',offline:'🔴 Indisponível',unknown:'⚪ Não verificado'};
+const line=()=>new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Large);
+const labels={online:'ONLINE',offline:'OFFLINE',unknown:'NÃO VERIFICADO'};
+const stateLabels={online:'ONLINE',offline:'OFFLINE',degraded:'INSTABILIDADE',unknown:'NÃO VERIFICADO',maintenance:'MANUTENÇÃO'};
 const states={
- online:{color:0x22c55e,title:'🟢 Sistema ONLINE',description:'Todos os serviços verificados estão operacionais.'},
- degraded:{color:0xeab308,title:'🟡 Instabilidade',description:'Um ou mais serviços apresentam indisponibilidade.'},
- unknown:{color:0xeab308,title:'🟡 Disponibilidade parcial',description:'O Nero está conectado, mas nem todos os serviços puderam ser verificados.'},
+ online:{color:0x22c55e,title:'🟢 Sistema ONLINE',description:'O Nero Bot oficial está conectado ao Discord e pronto para atender seu servidor.'},
+ degraded:{color:0xeab308,title:'🟡 Instabilidade',description:'O Discord ou o site oficial apresenta indisponibilidade.'},
+ unknown:{color:0xeab308,title:'🟡 Disponibilidade parcial',description:'Não foi possível confirmar a disponibilidade de todos os serviços exibidos.'},
  offline:{color:0xef4444,title:'🔴 Sistema OFFLINE',description:'A conexão do Nero com o Discord está indisponível.'},
  maintenance:{color:0x3b82f6,title:'🔵 Em manutenção',description:'A administração ativou o aviso de manutenção.'}
 };
@@ -43,22 +44,15 @@ async function snapshot(client){
  const web=await inspectWeb();
  return {...web,discord,ping:Number.isFinite(ping)&&ping>=0?Math.round(ping):null,servers:client.guilds.cache.size,checkedAt:Date.now()};
 }
-function render(data,maintenance=false,{siteUrl=null,supportUrl=null,avatar=null,animatedEmoji=null}={}){
- const mode=L.state({...data,maintenance}),s=states[mode];
+function render(data,maintenance=false,{siteUrl=null,animatedEmoji=null,logoEmoji='🐦‍⬛'}={}){
+ const mode=L.state({maintenance,discord:data.discord,site:data.site}),s=states[mode];
  const c=new D.ContainerBuilder().setAccentColor(s.color);
- const heading=txt('## 🐦‍⬛ NERO BOT OFICIAL\nAcompanhe a disponibilidade dos serviços do Nero.');
- if(avatar)c.addSectionComponents(new D.SectionBuilder().addTextDisplayComponents(heading).setThumbnailAccessory(new D.ThumbnailBuilder().setURL(avatar)));
- else c.addTextDisplayComponents(heading);
- c.addSeparatorComponents(line()).addTextDisplayComponents(txt('## '+(animatedEmoji?s.title.replace(/^\S+/,animatedEmoji):s.title)+'\n'+s.description));
- c.addSeparatorComponents(line()).addTextDisplayComponents(txt('### 📡 INFORMAÇÕES DO SERVIÇO\n**Discord:** '+labels[data.discord]+'\n**Site oficial:** '+labels[data.site]+'\n**Banco de dados:** '+labels[data.database]+'\n**Latência do Discord:** '+(data.ping===null?'Não disponível':data.ping+' ms')+'\n**Servidores atendidos:** '+data.servers+'\n**Verificação:** a cada 60 segundos'));
+ c.addTextDisplayComponents(txt('## '+logoEmoji+' | Nero Bot OFICIAL\n> Acompanhe em tempo real a disponibilidade do Nero.'));
+ c.addSeparatorComponents(line()).addTextDisplayComponents(txt('## '+(animatedEmoji?s.title.replace(/^\S+/,animatedEmoji):s.title)+'\n> '+s.description));
+ c.addSeparatorComponents(line()).addTextDisplayComponents(txt('### 📡 INFORMAÇÕES DO SERVIÇO\n**Estado:** `'+stateLabels[mode]+'`\n**Latência do Discord:** `'+(data.ping===null?'Não disponível':data.ping+' ms')+'`\n**Site oficial:** `'+labels[data.site]+'`\n**Verificação:** automática a cada 60 segundos'));
+ if(validUrl(siteUrl))c.addActionRowComponents(new D.ActionRowBuilder().addComponents(new D.ButtonBuilder().setStyle(D.ButtonStyle.Link).setURL(siteUrl).setLabel('Site oficial').setEmoji('🌐')));
  const stamp=Math.floor(data.checkedAt/1000);
- c.addSeparatorComponents(line()).addTextDisplayComponents(txt('**Última verificação:** <t:'+stamp+':F> • <t:'+stamp+':R>\n-# Se a última verificação estiver atrasada, o estado exibido pode não refletir a disponibilidade atual.'));
- const buttons=[];
- for(const [url,label,emoji] of [[siteUrl,'Site oficial','🌐'],[supportUrl,'Suporte','💬']]){
-  if(validUrl(url))buttons.push(new D.ButtonBuilder().setStyle(D.ButtonStyle.Link).setURL(url).setLabel(label).setEmoji(emoji));
- }
- if(buttons.length)c.addActionRowComponents(new D.ActionRowBuilder().addComponents(...buttons));
- c.addSeparatorComponents(line()).addTextDisplayComponents(txt('-# NERO BOT • Monitoramento automático\n-# Desenvolvido por Cetus'));
+ c.addSeparatorComponents(line()).addTextDisplayComponents(txt('-# NERO BOT • Monitoramento automático\n-# Última verificação: <t:'+stamp+':R>\n-# Se o status não atualizar, consulte a equipe de suporte.'));
  return {components:[c],flags:F.IsComponentsV2,allowedMentions:mentions};
 }
 async function fetchChannel(g,id){
@@ -81,8 +75,9 @@ async function refresh(g,{channelId=null,create=false}={}){
   if(cfg.channelId&&cfg.channelId!==id)throw Error('O painel já está configurado em outro canal. Use o canal original.');
   const ch=await fetchChannel(g,id);
   const data=await snapshot(g.client);
-  const animatedEmoji=await statusEmoji(g,L.state({...data,maintenance:cfg.maintenance}));
-  const payload=render(data,cfg.maintenance,{animatedEmoji,siteUrl:process.env.CENTRAL_API_URL,supportUrl:process.env.NERO_SUPPORT_URL,avatar:g.client.user.displayAvatarURL({size:128})});
+  const animatedEmoji=await statusEmoji(g,L.state({discord:data.discord,site:data.site,maintenance:cfg.maintenance}));
+  const logoEmoji=await brandEmoji(g);
+  const payload=render(data,cfg.maintenance,{animatedEmoji,logoEmoji,siteUrl:process.env.CENTRAL_API_URL});
   let old=null;
   if(cfg.messageId){
    try{old=await ch.messages.fetch({message:cfg.messageId,force:true});}
