@@ -2,7 +2,7 @@
 const D=require('discord.js'),store=require('./store'),sharp=require('sharp'),{randomUUID}=require('node:crypto');
 const fs=require('node:fs'),path=require('node:path');
 const P=D.PermissionFlagsBits,B=D.ButtonStyle,E=D.MessageFlags.Ephemeral,V=D.MessageFlags.IsComponentsV2;
-const commands=['painelcompeticao','ranking'].map((name,i)=>new D.SlashCommandBuilder().setName(name).setDescription(i?'Publicar a classificação da competição neste canal':'Gerenciar competições do servidor').setDefaultMemberPermissions(P.Administrator));
+const commands=[['painelcompeticao','Gerenciar competições do servidor'],['ranking','Publicar a classificação da competição neste canal'],['republicaraviso','Verificar ou recuperar o aviso oficial da competição ativa']].map(([name,description])=>new D.SlashCommandBuilder().setName(name).setDescription(description).setDefaultMemberPermissions(P.Administrator));
 const safe=v=>String(v??'').replaceAll('@','@\u200b').replace(/[\\*_~|#]/g,'\\$&');
 const td=s=>new D.TextDisplayBuilder().setContent(s);
 const sep=()=>new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small);
@@ -270,12 +270,24 @@ async function sweep(g,s){
 }
 function session(i,key){const q=sessions.get(i.guildId+':'+i.user.id);if(!q||q.key!==key||q.expires<Date.now())throw Error('Seleção expirada. Abra novamente Adicionar pontos.');return q;}
 async function handle(i){
- const slash=i.isChatInputCommand()&&['painelcompeticao','ranking'].includes(i.commandName),custom=i.customId||'';if(!slash&&!custom.startsWith('nc:'))return false;
+ const slash=i.isChatInputCommand()&&commands.some(cmd=>cmd.name===i.commandName),custom=i.customId||'';if(!slash&&!custom.startsWith('nc:'))return false;
  try{const s=state(i.guildId),g=i.guild,[,act,a,z]=custom.split(':');let c=current(s);
  if(act==='page'){const event=s.events[a];if(!event||!['active','closed'].includes(event.status)||event.rankMessage!==i.message.id||locks.has(g.id))throw Error('Ranking indisponível ou em atualização.');locks.add(g.id);try{await i.update(ranking(g,event,Number(z)||0));return true;}finally{locks.delete(g.id);}}
  if(!allowed(i,s))throw Error('Você não tem permissão para administrar competições.');
  if(slash&&i.commandName==='ranking'){needAdmin(i);c=active(s);await i.deferReply({flags:E});if(locks.has(g.id))throw Error('Operação em andamento, tente novamente.');locks.add(g.id);try{c=active(s);await hydrateRankingNames(g,c);if(c.rankMessage){try{const channel=await g.channels.fetch(c.rankChannel);if(!channel)throw Object.assign(Error('Canal excluído.'),{code:10003});if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de ranking inválido.');const m=await channel.messages.fetch(c.rankMessage);if(m.author.id!==i.client.user.id)throw Error('Ranking não pertence ao bot.');await m.edit(ranking(g,c));await i.editReply('Ranking atualizado: '+m.url);return true;}catch(e){if(Number(e.code)!==10008&&Number(e.code)!==10003)throw e;}}
  const msg=await (await ch(g,i.channelId)).send(ranking(g,c));c.rankMessage=msg.id;c.rankChannel=i.channelId;store.save();await i.editReply('Ranking publicado e vinculado a este canal.');return true;}finally{locks.delete(g.id);}}
+ if(act==='repairpost'||slash&&i.commandName==='republicaraviso'){
+  needAdmin(i);c=active(s);if((!slash&&c.id!==a)||locks.has(g.id))throw Error('Competição mudou ou operação em andamento.');
+  locks.add(g.id);try{
+   await deferPanel(i);
+   const dest=await ch(g,s.settings.announce||c.announcementChannel).catch(()=>{throw Error('Configure o canal de anúncios em Configurações.');});
+   const out=await verifyAnnouncement(g,c,dest);
+   const notice={content:(out.created?'✅ Aviso republicado como mensagem normal.':'✅ O aviso já está publicado como mensagem normal.')+'\n'+(out.msg.url||'https://discord.com/channels/'+g.id+'/'+dest.id+'/'+out.msg.id)+(out.cleanupError?'\n⚠️ Não foi possível apagar o aviso anterior.':''),
+    allowedMentions:{parse:[]}};
+   if(slash)await i.editReply(notice);else{await show(i,await panel(g,s));await i.followUp({...notice,flags:E});}
+   return true;
+  }finally{locks.delete(g.id);}
+ }
  if(slash||act==='home'){await deferPanel(i);await show(i,await panel(g,s));return true;}
  if(act==='points'){c=active(s);const q={key:randomUUID().slice(0,12),competitionId:c.id,ids:[],expires:Date.now()+900000};sessions.set(g.id+':'+i.user.id,q);await show(i,pointPanel(g,c,q));return true;}
  if(['members','clear','amount','savepoints'].includes(act)){
@@ -291,18 +303,7 @@ async function handle(i){
  const r={id:randomUUID().slice(0,12),ids:members,delta,reason,actor:i.user.id,at:Date.now(),totals};c.records.push(r);store.save();sessions.delete(g.id+':'+i.user.id);await refresh(g,c);await i.editReply('✅ Pontuação registrada para '+members.length+' integrantes. Registro '+r.id+'.');void log(g,s,c,r).catch(e=>console.warn('[Nero notificações]',e.message));return true;
  }finally{locks.delete(g.id);}}
  needAdmin(i);
- if(act==='repairpost'){
-  c=active(s);if(c.id!==a||locks.has(g.id))throw Error('Competição mudou ou operação em andamento.');
-  locks.add(g.id);try{
-   await deferPanel(i);
-   const dest=await ch(g,s.settings.announce||c.announcementChannel).catch(()=>{throw Error('Configure o canal de anúncios em Configurações.');});
-   const out=await verifyAnnouncement(g,c,dest);
-   await show(i,await panel(g,s));
-   await i.followUp({content:(out.created?'✅ Aviso republicado como mensagem normal.':'✅ O aviso já está publicado como mensagem normal.')+'\n'+(out.msg.url||'https://discord.com/channels/'+g.id+'/'+dest.id+'/'+out.msg.id)+(out.cleanupError?'\n⚠️ Não foi possível apagar o aviso anterior.':''),
-    flags:E,allowedMentions:{parse:[]}});
-   return true;
-  }finally{locks.delete(g.id);}
- }
+
  if(act==='cancel'){c=active(s);if(c.id!==a)throw Error('Competição mudou.');const o=box();intro(o,g,'🚫 CANCELAR COMPETIÇÃO','**'+safe(c.name)+'**\nTodas as pontuações serão zeradas e o ranking será excluído. Nenhuma premiação será distribuída. Esta ação não pode ser desfeita.');o.addActionRowComponents(row(b('confirmcancel:'+c.id,'Confirmar cancelamento','✖️',B.Danger),b('home','Voltar','↩️')));await show(i,payload(o,true));return true;}
  if(act==='confirmcancel'){c=active(s);if(c.id!==a||locks.has(g.id))throw Error('Competição mudou ou operação em andamento.');locks.add(g.id);try{await i.deferUpdate();c.status='cancelled';c.cancelledAt=Date.now();c.cancelledBy=i.user.id;c.points={};c.participantRoles={};c.participantNames={};c.records=[];s.activeId=null;for(const [key,q] of sessions)if(key.startsWith(g.id+':')&&q.competitionId===c.id)sessions.delete(key);store.save();let pending=false;try{await deleteCancelledRank(g,c);}catch(e){pending=true;console.warn('[Nero cancelar ranking]',e.message);}if(c.announcementMessage)try{const m=await (await ch(g,c.announcementChannel)).messages.fetch(c.announcementMessage);if(m.flags.has(V)){const o=box();intro(o,g,'🚫 COMPETIÇÃO CANCELADA','**'+safe(c.name)+'**\nPontuações zeradas. Nenhuma premiação será distribuída.');await m.edit({...payload(o),attachments:[]});}else await m.edit({...normalPayload(header('🚫','Competição cancelada')+'\n\n**'+safe(eventName(c))+'**\nPontuações zeradas. Nenhuma premiação será distribuída.\n-# Nero Bot • Sistema de Competições'),attachments:[]});}catch(e){console.warn('[Nero cancelar anúncio]',e.message);}const o=box();intro(o,g,'🚫 COMPETIÇÃO CANCELADA',pending?'Pontuações zeradas. A exclusão do ranking será tentada novamente automaticamente.':'Pontuações zeradas e ranking removido.');o.addActionRowComponents(row(b('home','Voltar','↩️')));await show(i,payload(o,true));return true;}finally{locks.delete(g.id);}}
  if(act==='participants'){if(c?.status!=='draft'||c.id!==a||locks.has(g.id))throw Error('Rascunho indisponível.');await i.deferUpdate();const ids=await validateRoles(g,i.values);if(c!==current(s)||c.status!=='draft'||locks.has(g.id))throw Error('Rascunho mudou.');c.participantRoleIds=ids;store.save();await show(i,announcement(g,c,true));return true;}
