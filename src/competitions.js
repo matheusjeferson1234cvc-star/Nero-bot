@@ -154,4 +154,4 @@ async function handle(i){
  }catch(e){console.warn('[Nero competições]',e.message);try{if(i.deferred&&!i.replied){if(i.isMessageComponent()&&i.message.flags.has(E))await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.editReply({content:'⚠️ '+e.message});}else if(i.replied)await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.reply({content:'⚠️ '+e.message,flags:E});}catch{}return true;}
 }
 function install(client){let running=false;const tick=async()=>{if(running)return;running=true;try{for(const g of client.guilds.cache.values())try{await sweep(g,state(g.id));}catch(e){console.warn('[Nero competições manutenção]',e.message);}for(const [key,q] of sessions)if(q.expires<Date.now())sessions.delete(key);}finally{running=false;}};client.once(D.Events.ClientReady,tick);setInterval(tick,15000).unref?.();}
-module.exports={commands,handle,install,sorted,deadline};
+module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel};
