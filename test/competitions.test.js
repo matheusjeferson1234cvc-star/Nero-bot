@@ -77,3 +77,21 @@ test('publicações normais estilizadas, preview V2 e edição compatível com a
  assert.match(C.winners(guild,event).content,/Resultado teste/);
  assert.throws(()=>C.announcement(guild,{...event,description:'a'.repeat(900),criteria:'b'.repeat(900),prizes:'c'.repeat(600)}),/2.000 caracteres/);
 });
+
+test('anúncio permanece publicado quando o ranking falha',async()=>{
+ const event={...c,status:'draft'},saved=[],sent=[];let deleted=false;
+ const g={...guild,members:{me:{}},client:{user:{}}};
+ const dest={id:'123',permissionsFor:()=>({has:()=>true}),send:async post=>{sent.push(post);if(sent.length===2)throw Error('ranking falhou');return {id:'456',delete:async()=>{deleted=true;}};}};
+ const out=await C.publishEvent(g,{},event,dest,{persist:()=>saved.push(event.status)});
+ assert.equal(out.rank,null);assert.equal(event.status,'active');assert.equal(event.announcementMessage,'456');assert.equal(event.rankMessage,null);assert.deepEqual(saved,['active']);assert.equal(deleted,false);assert.equal(sent.length,2);
+});
+test('publicação informa permissões ausentes sem enviar anúncio',()=>{
+ const D=require('discord.js'),g={members:{me:{}},client:{user:{}}},dest={permissionsFor:()=>({has:p=>p!==D.PermissionFlagsBits.AttachFiles})};
+ assert.throws(()=>C.checkPublishPermissions(g,dest,{files:[{}]}),/Anexar arquivos/);
+ assert.doesNotThrow(()=>C.checkPublishPermissions(g,dest,{files:[]}));
+});
+test('se o anúncio for recusado, competição permanece rascunho',async()=>{
+ const event={...c,status:'draft'},g={...guild,members:{me:{}},client:{user:{}}},dest={id:'123',permissionsFor:()=>({has:()=>true}),send:async()=>{throw Error('Missing Access');}};
+ await assert.rejects(C.publishEvent(g,{},event,dest,{persist:()=>assert.fail('não deve gravar')}),/Discord recusou.*Missing Access/);
+ assert.equal(event.status,'draft');
+});
