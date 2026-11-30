@@ -59,3 +59,28 @@ test('layout compacto: logo em linha, três divisórias e site, sem miniatura gr
  assert.match(json,/Nero Bot OFICIAL/);assert.match(json,/Sistema ONLINE/);assert.match(json,/Site oficial/);
  assert.doesNotMatch(json,/Banco de dados|Servidores atendidos/);
 });
+
+test('latência medida novamente a cada ciclo, com fallback explícito e sem valor fictício',async()=>{
+ const {measureDiscordLatency}=require('../src/official-status-latency');
+ const client={isReady:()=>true,ws:{ping:19}};
+ let calls=0,clock=1000;
+ const request=async(url,options)=>{
+  assert.equal(url,'https://discord.com/api/v10/gateway');assert.equal(options.cache,'no-store');
+  clock+=++calls===1?35:82;
+  return {ok:true,body:{cancel:async()=>{}}};
+ };
+ assert.deepEqual(await measureDiscordLatency(client,{request,now:()=>clock}),{ping:35,pingSource:'API'});
+ assert.deepEqual(await measureDiscordLatency(client,{request,now:()=>clock}),{ping:82,pingSource:'API'});
+ assert.equal(calls,2);
+ const fail=async()=>{throw Error('network');};
+ assert.deepEqual(await measureDiscordLatency(client,{request:fail}),{ping:19,pingSource:'Gateway'});
+ assert.deepEqual(await measureDiscordLatency({isReady:()=>true,ws:{ping:-1}},{request:fail}),{ping:null,pingSource:null});
+ assert.deepEqual(await measureDiscordLatency({isReady:()=>false,ws:{ping:19}},{request:fail}),{ping:null,pingSource:null});
+});
+test('painel mantém layout e identifica a origem da latência',()=>{
+ const {render}=require('../src/official-status');
+ const data={discord:'online',site:'online',ping:35,pingSource:'API',checkedAt:1700000000000};
+ const json=JSON.stringify(render(data).components[0].toJSON());
+ assert.match(json,/35 ms/);assert.match(json,/\(API\)/);
+ assert.match(JSON.stringify(render({...data,ping:null,pingSource:null}).components[0].toJSON()),/Não disponível/);
+});

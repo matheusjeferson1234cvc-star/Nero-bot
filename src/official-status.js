@@ -1,6 +1,7 @@
 'use strict';
 const D=require('discord.js'),store=require('./store'),L=require('./official-status-logic');
 const {statusEmoji,brandEmoji}=require('./official-status-emoji');
+const {measureDiscordLatency}=require('./official-status-latency');
 const F=D.MessageFlags,P=D.PermissionFlagsBits;
 const mentions={parse:[],users:[],roles:[],repliedUser:false};
 const txt=s=>new D.TextDisplayBuilder().setContent(s);
@@ -39,17 +40,16 @@ async function inspectWeb(){
  return {site,database};
 }
 async function snapshot(client){
+ const [web,latency]=await Promise.all([inspectWeb(),measureDiscordLatency(client)]);
  const discord=client.isReady()?'online':'offline';
- const ping=client.ws.ping;
- const web=await inspectWeb();
- return {...web,discord,ping:Number.isFinite(ping)&&ping>=0?Math.round(ping):null,servers:client.guilds.cache.size,checkedAt:Date.now()};
+ return {...web,...latency,discord,servers:client.guilds.cache.size,checkedAt:Date.now()};
 }
 function render(data,maintenance=false,{siteUrl=null,animatedEmoji=null,logoEmoji='🐦‍⬛'}={}){
  const mode=L.state({maintenance,discord:data.discord,site:data.site}),s=states[mode];
  const c=new D.ContainerBuilder().setAccentColor(s.color);
  c.addTextDisplayComponents(txt('## '+logoEmoji+' | Nero Bot OFICIAL\n> Acompanhe em tempo real a disponibilidade do Nero.'));
  c.addSeparatorComponents(line()).addTextDisplayComponents(txt('## '+(animatedEmoji?s.title.replace(/^\S+/,animatedEmoji):s.title)+'\n> '+s.description));
- c.addSeparatorComponents(line()).addTextDisplayComponents(txt('### 📡 INFORMAÇÕES DO SERVIÇO\n**Estado:** `'+stateLabels[mode]+'`\n**Latência do Discord:** `'+(data.ping===null?'Não disponível':data.ping+' ms')+'`\n**Site oficial:** `'+labels[data.site]+'`\n**Verificação:** automática a cada 60 segundos'));
+ c.addSeparatorComponents(line()).addTextDisplayComponents(txt('### 📡 INFORMAÇÕES DO SERVIÇO\n**Estado:** `'+stateLabels[mode]+'`\n**Latência do Discord:** `'+(typeof data.ping==='number'&&Number.isFinite(data.ping)&&data.ping>=0?data.ping+' ms':'Não disponível')+'`'+(data.pingSource?' ('+data.pingSource+')':'')+'\n**Site oficial:** `'+labels[data.site]+'`\n**Verificação:** automática a cada 60 segundos'));
  if(validUrl(siteUrl))c.addActionRowComponents(new D.ActionRowBuilder().addComponents(new D.ButtonBuilder().setStyle(D.ButtonStyle.Link).setURL(siteUrl).setLabel('Site oficial').setEmoji('🌐')));
  const stamp=Math.floor(data.checkedAt/1000);
  c.addSeparatorComponents(line()).addTextDisplayComponents(txt('-# NERO BOT • Monitoramento automático\n-# Última verificação: <t:'+stamp+':R>\n-# Se o status não atualizar, consulte a equipe de suporte.'));
