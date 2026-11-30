@@ -77,3 +77,27 @@ test('publicações normais estilizadas, preview V2 e edição compatível com a
  assert.match(C.winners(guild,event).content,/Resultado teste/);
  assert.throws(()=>C.announcement(guild,{...event,description:'a'.repeat(900),criteria:'b'.repeat(900),prizes:'c'.repeat(600)}),/2.000 caracteres/);
 });
+
+test('aviso publicado permanece ativo mesmo se envio do ranking falhar',async()=>{
+ const event={...c,status:'draft'};let sends=0,saves=0,deletes=0;
+ const dest={id:'10',name:'eventos',send:async p=>{sends++;if(sends===2)throw Object.assign(Error('erro do ranking'),{code:50035});assert.equal(p.components,undefined);assert.match(p.content,/COMUNICADO OFICIAL/);return {id:'20',url:'https://discord.com/channels/1/10/20',delete:async()=>{deletes++;}};}};
+ const result=await C.publishEvent(guild,event,dest,()=>saves++);
+ assert.equal(event.status,'active');assert.equal(event.announcementMessage,'20');assert.equal(event.announcementChannel,'10');assert.equal(result.rank,null);assert.equal(saves,1);assert.equal(deletes,0);
+});
+test('publicação bem-sucedida registra aviso e ranking separadamente',async()=>{
+ const event={...c,status:'draft'};let sends=0,saves=0;
+ const dest={id:'10',name:'eventos',send:async()=>({id:String(++sends)})};
+ const result=await C.publishEvent(guild,event,dest,()=>saves++);
+ assert.equal(result.msg.id,'1');assert.equal(result.rank.id,'2');assert.equal(event.rankMessage,'2');assert.equal(saves,2);
+});
+test('falha de envio do anúncio mantém rascunho e mostra código do Discord',async()=>{
+ const event={...c,status:'draft'};
+ const dest={name:'eventos',send:async()=>{throw Object.assign(Error('Missing permissions'),{code:50013});}};
+ await assert.rejects(()=>C.publishEvent(guild,event,dest,()=>assert.fail('não deve salvar')),/50013/);
+ assert.equal(event.status,'draft');
+});
+test('verifica permissões de publicação e anexos',()=>{
+ const D=require('discord.js'),g={members:{me:{}},client:{user:{}}},channel={name:'eventos',permissionsFor:()=>({has:bit=>bit!==D.PermissionFlagsBits.AttachFiles})};
+ assert.doesNotThrow(()=>C.verifyPublishPermissions(g,channel,[]));
+ assert.throws(()=>C.verifyPublishPermissions(g,channel,[{}]),/Anexar arquivos/);
+});
