@@ -121,3 +121,25 @@ test('aviso excluído pode ser republicado sem reiniciar competição',async()=>
  const out=await C.verifyAnnouncement(g,event,dest,{lookup:async()=>({messages:{fetch:async()=>{throw Object.assign(Error('Unknown Message'),{code:10008});}}}),persist:()=>{}});
  assert.equal(out.created,true);assert.equal(event.announcementMessage,'125');assert.equal(event.status,'active');assert.equal(event.rankMessage,'789');
 });
+
+test('nova distribuição limpa seleção e invalida sessão anterior',()=>{
+ const g={id:'guild-test'},i={guildId:g.id,user:{id:'tester'}};
+ const first=C.newPointSession(g,c,i.user.id);first.ids.push('123456789012345678');
+ const next=C.newPointSession(g,c,i.user.id);
+ assert.notEqual(next.key,first.key);assert.deepEqual(next.ids,[]);assert.equal(C.session(i,next.key),next);
+ assert.throws(()=>C.session(i,first.key),/Seleção expirada/);
+ assert.match(serialize(C.pointPanel(guild,c,next)),/nc:members:/);
+});
+test('recibo permite adicionar novamente e voltar; logs mostram antes e depois',()=>{
+ const id='123456789012345678',record={id:'abc',ids:[id],delta:10,totals:{[id]:30},reason:'Participação',actor:id,at:Date.now()};
+ const receipt=serialize(C.pointReceipt(guild,c,record));
+ assert.match(receipt,/nc:points/);assert.match(receipt,/nc:home/);assert.match(receipt,/30 pts/);
+ const log=serialize(C.pointLog(guild,c,record));assert.match(log,/20 → 30 pts/);assert.match(log,/Integrantes envolvidos/);assert.match(log,/Participação/);
+ const dm=serialize(C.pointDM(guild,c,record,id));assert.match(dm,/Pontuação anterior/);assert.match(dm,/Pontuação atual/);assert.match(dm,/30 pts/);
+});
+test('resultado oficial notifica everyone quando autorizado',()=>{
+ const yes=C.winners(guild,c,{permissionsFor:()=>({has:()=>true})});
+ assert.match(yes.content,/^@everyone\n/);assert.deepEqual(yes.allowedMentions,{parse:['everyone']});
+ const no=C.winners(guild,c,{permissionsFor:()=>({has:()=>false})});
+ assert.deepEqual(no.allowedMentions,{parse:[]});assert.equal(yes.components,undefined);
+});
