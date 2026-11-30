@@ -142,7 +142,7 @@ function announcementEdit(g,c,m){return {...(m.flags?.has(V)?announcement(g,c,fa
 function resultText(g,c){
  const places=sorted(c).filter(x=>x.points>0).slice(0,3),prizes=(c.prizes||'').split('\n');
  const results=places.map((x,n)=>['🥇 **1º lugar — Campeão**','🥈 **2º lugar — Vice-campeão**','🥉 **3º lugar — Terceiro colocado**'][n]+'\n<@'+x.id+'> — **'+fmt(x.points)+' pts**'+(prizes[n]?'\n🎁 '+safe(prizes[n]):''));
- return [header('🏆','Resultado oficial'),'-# '+safe(g.name),'**'+safe(eventName(c))+'**\nA competição foi encerrada. Parabéns a todos os participantes!',rule,header('🏅','Classificação final'),...results.length?results:['Nenhum integrante pontuado.'],rule,'👥 **Integrantes pontuados:** '+sorted(c).filter(x=>x.points>0).length+'\n📅 **Duração:** '+c.days+(c.days===1?' dia':' dias'),'-# Empate nas premiações: menor ID do Discord.\n-# Nero Bot • Resultado '+c.id].join('\n\n');
+ return [header('🏆','Resultado oficial'),'-# '+safe(g.name),'**'+safe(eventName(c))+'**\nA competição foi encerrada. Parabéns a todos os participantes!',rule,header('🏅','Classificação final'),...(results.length?results:['Nenhum integrante pontuado.']),rule,'👥 **Integrantes pontuados:** '+sorted(c).filter(x=>x.points>0).length+'\n📅 **Duração:** '+c.days+(c.days===1?' dia':' dias'),'-# Empate nas premiações: menor ID do Discord.\n-# Nero Bot • Resultado '+c.id].join('\n\n');
 }
 function announcement(g,c,preview=false,legacy=false){
  if(!preview&&!legacy)return publicAnnouncement(g,c);
@@ -190,14 +190,6 @@ function ranking(g,c,page=0,privatePanel=false){
  return payload(o,privatePanel);
 }
 function winners(g,c){return normalPayload(resultText(g,c));}
-function legacyWinners(g,c){
- const o=box();intro(o,g,'🏆 RESULTADO OFICIAL','**'+safe(c.name)+'**\nCompetição encerrada. Parabéns aos integrantes!');
- const places=sorted(c).filter(x=>x.points>0).slice(0,3),prizes=(c.prizes||'').split('\n');
- for(const [n,x] of places.entries())o.addSeparatorComponents(sep()).addTextDisplayComponents(td(['🥇 **Campeão**','🥈 **Vice-campeão**','🥉 **Terceiro colocado**'][n]+'\n<@'+x.id+'> — **'+x.points+' pts**'+(prizes[n]?'\n🎁 '+safe(prizes[n]):'')));
- if(!places.length)o.addTextDisplayComponents(td('Nenhum integrante pontuado.'));
- o.addSeparatorComponents(sep()).addTextDisplayComponents(td('👥 Integrantes pontuados: '+sorted(c).filter(x=>x.points>0).length+'\n📅 Duração: '+c.days+' dias\n🔒 Classificação final\n-# Em empate: menor ID do Discord (critério técnico provisório).'));
- return payload(o);
-}
 function channelMenu(key,label,val){const m=new D.ChannelSelectMenuBuilder().setCustomId('nc:'+key).setPlaceholder(label).setMinValues(0).setMaxValues(1).addChannelTypes(D.ChannelType.GuildText);if(val)m.setDefaultChannels(val);return m;}
 function settings(g,s){
  const x=s.settings,o=box();intro(o,g,'⚙️ CONFIGURAÇÕES','Selecione os canais e cargos autorizados.');
