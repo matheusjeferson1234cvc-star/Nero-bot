@@ -9,3 +9,24 @@ test('prazo por dia de calendário no horário de Brasília',()=>{assert.equal(C
 test('ranking ordena pontos, omite zero e resolve empate de forma estável',()=>{assert.deepEqual(C.sorted({points:{'1':10,'2':50,'3':0,'4':50}}),[{id:'2',points:50},{id:'4',points:50},{id:'1',points:10}]);});
 test('ranking e anúncio V2 sem inscrição',()=>{const r=serialize(C.ranking(guild,c));assert.match(r,/100 pts/);assert.match(r,/🥇/);const p=serialize(C.announcement(guild,c));assert.match(p,/sem inscrição/);assert.match(p,/Organização/);assert.doesNotMatch(p,/nc:publish/);assert.match(serialize(C.announcement(guild,c,true)),/nc:publish/);assert.match(serialize(C.winners(guild,c)),/Campeão/);});
 test('configurações e seleção acumulável em V2',()=>{assert.match(serialize(C.settings(guild,{settings:{}})),/nc:channel:announce/);assert.match(serialize(C.pointPanel(guild,c,{ids:[],key:'teste'})),/nc:members:teste/);});
+
+test('formulários usam labels e anexos nativos opcionais',()=>{
+ const D=require('discord.js'),m=C.imagesModal(c);
+ assert.equal(m.components.length,4);
+ assert.equal(m.components[0].type,D.ComponentType.Label);
+ for(const x of m.components.slice(0,2)){
+  assert.equal(x.component.type,D.ComponentType.FileUpload);
+  assert.equal(x.component.required,false);
+  assert.equal(x.component.max_values,1);
+ }
+ const basic=C.modal('save:create:new','Dados da competição',[['name','Nome',100]]);
+ assert.equal(basic.components[0].component.type,D.ComponentType.TextInput);
+ assert.equal(basic.components[0].component.required,true);
+});
+test('ranking separa pódio e posições restantes e comprovante mostra saldo anterior e novo',()=>{
+ const event={...c,points:{'1':100,'2':80,'3':70,'4':60}};
+ const r=serialize(C.ranking(guild,event));
+ assert.match(r,/PÓDIO/);assert.match(r,/DEMAIS COLOCADOS/);assert.match(r,/4º/);
+ const receipt=serialize(C.pointsReceipt(guild,event,{delta:25,totals:{'1':100},actor:'2',reason:'Participação',id:'registro',at:Date.now()},'1'));
+ assert.match(receipt,/75 pts/);assert.match(receipt,/\+25 pts/);assert.match(receipt,/100 pts/);
+});
