@@ -68,15 +68,46 @@ const fmt=n=>Number(n).toLocaleString('pt-BR');
 const field=(i,k)=>i.fields.getTextInputValue(k).trim();
 function media(c,u){if(u)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(u)));}
 function intro(c,g,title,body){const t=td('## '+title+'\n-# '+safe(g.name)+'\n'+body),icon=g.iconURL({extension:'png',size:128});if(icon)c.addSectionComponents(new D.SectionBuilder().addTextDisplayComponents(t).setThumbnailAccessory(new D.ThumbnailBuilder().setURL(icon)));else c.addTextDisplayComponents(t);}
-const xml=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+let bannerFonts;
+function loadBannerFonts(){
+ if(bannerFonts)return bannerFonts;
+ const opentype=require('opentype.js'),root=path.dirname(require.resolve('@fontsource/noto-sans/400.css'));
+ const read=(weight,subset)=>{const buf=fs.readFileSync(path.join(root,'files','noto-sans-'+subset+'-'+weight+'-normal.woff'));return opentype.parse(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength));};
+ bannerFonts={400:['latin','latin-ext','cyrillic','greek'].map(s=>read(400,s)),700:['latin','latin-ext','cyrillic','greek'].map(s=>read(700,s))};return bannerFonts;
+}
+function bannerOutline(value,x,y,size,weight,fill,maxWidth){
+ const fonts=loadBannerFonts()[weight],chars=Array.from(String(value??'').normalize('NFC').replace(/[\u0000-\u001f\u007f\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').replace(/\s+/g,' ').trim());
+ const glyphs=chars.map(ch=>{const font=fonts.find(f=>f.charToGlyphIndex(ch)!==0);return font?{font,g:font.charToGlyph(ch)}:null;}).filter(Boolean);
+ const advance=(v,s)=>v.g.advanceWidth/v.font.unitsPerEm*s,width=s=>glyphs.reduce((sum,v)=>sum+advance(v,s),0);
+ if(width(size)>maxWidth)size=Math.floor(size*maxWidth/width(size));
+ const paths=[];for(const v of glyphs){const d=v.g.getPath(x,y,size).toPathData(2);if(d)paths.push('<path fill="'+fill+'" d="'+d+'"/>');x+=advance(v,size);}return paths.join('');
+}
+function competitionBannerSvg(name,rgb=[126,82,202]){
+ const hex='#'+rgb.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
+ const label=Array.from(String(name||'Servidor')).slice(0,55).join('');
+ const lettering=bannerOutline('NERO BOT  /  SISTEMA DE EVENTOS',244,72,23,700,'#eac26d',555)+bannerOutline('CENTRAL DE',240,137,48,700,'#ffffff',555)+bannerOutline('COMPETIÇÕES',240,196,48,700,'#ffffff',555)+bannerOutline(label,244,252,25,400,'#e5e7eb',555);
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="300" viewBox="0 0 1000 300"><defs><linearGradient id="g"><stop stop-color="#14121f"/><stop offset="1" stop-color="'+hex+'"/></linearGradient><radialGradient id="glow"><stop stop-color="'+hex+'" stop-opacity=".8"/><stop offset="1" stop-color="'+hex+'" stop-opacity="0"/></radialGradient></defs><rect width="1000" height="300" rx="24" fill="#11101a"/><rect width="1000" height="300" rx="24" fill="url(#g)" opacity=".7"/><ellipse cx="140" cy="140" rx="240" ry="145" fill="url(#glow)"/><rect x="12" y="12" width="976" height="276" rx="19" fill="none" stroke="#eac26d" stroke-opacity=".35" stroke-width="2"/><path d="M26 35H210 M26 265H210 M816 35H974 M816 265H974" stroke="#eac26d" stroke-width="3" opacity=".55"/><circle cx="125" cy="150" r="91" fill="#15121e" stroke="#eac26d" stroke-width="3"/><path d="M853 87h64v44c0 38-64 38-64 0z M853 99h-22v18c0 22 22 25 22 25 M917 99h22v18c0 22-22 25-22 25 M885 159v35m-26 12h52" fill="none" stroke="#eac26d" stroke-width="8" stroke-linecap="round"/><path d="M244 213H789" stroke="#eac26d" stroke-width="2" opacity=".55"/>'+lettering+'</svg>';
+}
 async function banner(g){
- const icon=g.iconURL({extension:'png',size:256}),key=g.id+':'+g.icon+':'+g.name;
+ const icon=g.iconURL({extension:'png',size:256}),key='outline-v2:'+g.id+':'+g.icon+':'+g.name;
  if(bannerCache.has(key))return bannerCache.get(key);
  let rgb=[126,82,202],avatar=null;
- if(icon)try{const res=await fetch(icon,{signal:AbortSignal.timeout(4000)});if(res.ok){const bytes=Buffer.from(await res.arrayBuffer());const stats=await sharp(bytes).stats();rgb=[stats.dominant.r,stats.dominant.g,stats.dominant.b];const circle=Buffer.from('<svg width="156" height="156"><circle cx="78" cy="78" r="78" fill="white"/></svg>');avatar=await sharp(bytes).resize(156,156,{fit:'cover'}).ensureAlpha().composite([{input:circle,blend:'dest-in'}]).png().toBuffer();}}catch(e){console.warn('[Nero banner]',e.message);}
- const hex='#'+rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
- const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="300"><defs><linearGradient id="g"><stop stop-color="#10101b"/><stop offset="1" stop-color="'+hex+'"/></linearGradient></defs><rect width="1000" height="300" rx="24" fill="url(#g)"/><rect x="0" width="1000" height="300" rx="24" fill="#000" opacity=".28"/><circle cx="125" cy="150" r="84" fill="#171725" stroke="#eac26d" stroke-width="3"/><path d="M854 73h64v45c0 38-64 38-64 0z M854 85h-22v18c0 22 22 25 22 25 M918 85h22v18c0 22-22 25-22 25 M886 146v36m-26 12h52" fill="none" stroke="#eac26d" stroke-width="8" stroke-linecap="round"/><g fill="white" font-family="sans-serif"><text x="234" y="81" font-size="23" fill="#eac26d" font-weight="bold">NERO BOT</text><text x="234" y="143" font-size="42" font-weight="bold">CENTRAL DE</text><text x="234" y="190" font-size="42" font-weight="bold">COMPETIÇÕES</text><text x="234" y="239" font-size="23">'+xml([...g.name].slice(0,40).join(''))+'</text></g></svg>');
- const out=await sharp(svg).composite(avatar?[{input:avatar,top:72,left:47}]:[]).png().toBuffer();
+ if(icon)try{
+  const res=await fetch(icon,{signal:AbortSignal.timeout(4000)});if(res.ok){
+   const bytes=Buffer.from(await res.arrayBuffer());if(bytes.length>2_000_000)throw Error('Avatar muito grande.');
+   const stats=await sharp(bytes).stats(),dominant=stats.dominant;
+   rgb=[dominant.r,dominant.g,dominant.b];
+   // Evita que avatares predominantemente pretos deixem a arte toda escura.
+   const {data,info}=await sharp(bytes).resize(32,32,{fit:'cover'}).removeAlpha().raw().toBuffer({resolveWithObject:true});
+   let colors=[0,0,0],weight=0;
+   for(let i=0;i<data.length;i+=info.channels){const p=[data[i],data[i+1],data[i+2]],hi=Math.max(...p),lo=Math.min(...p),w=hi-lo;if(hi>65&&w>35){for(let k=0;k<3;k++)colors[k]+=p[k]*w;weight+=w;}}
+   if(weight)rgb=colors.map(n=>Math.round(n/weight));else if(Math.max(...rgb)<75)rgb=[90,77,130];
+   const circle=Buffer.from('<svg width="166" height="166"><circle cx="83" cy="83" r="83" fill="white"/></svg>');
+   avatar=await sharp(bytes).resize(166,166,{fit:'cover'}).ensureAlpha().composite([{input:circle,blend:'dest-in'}]).png().toBuffer();
+  }
+ }catch(e){console.warn('[Nero banner]',e.message);}
+ const svg=Buffer.from(competitionBannerSvg(g.name,rgb));
+ const out=await sharp(svg).composite(avatar?[{input:avatar,top:67,left:42}]:[]).png().toBuffer();
  if(bannerCache.size>=40)bannerCache.delete(bannerCache.keys().next().value);bannerCache.set(key,out);return out;
 }
 async function panel(g,s){
@@ -236,4 +267,4 @@ async function handle(i){
  }catch(e){console.warn('[Nero competições]',e.message);try{if(i.deferred&&!i.replied){if(privateOrigin(i))await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.editReply({content:'⚠️ '+e.message});}else if(i.replied)await i.followUp({content:'⚠️ '+e.message,flags:E});else await i.reply({content:'⚠️ '+e.message,flags:E});}catch{}return true;}
 }
 function install(client){let running=false;const tick=async()=>{if(running)return;running=true;try{for(const g of client.guilds.cache.values())try{await sweep(g,state(g.id));}catch(e){console.warn('[Nero competições manutenção]',e.message);}for(const [key,q] of sessions)if(q.expires<Date.now())sessions.delete(key);}finally{running=false;}};client.once(D.Events.ClientReady,tick);setInterval(tick,15000).unref?.();}
-module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin,rankingName,eventMedia};
+module.exports={commands,handle,install,sorted,deadline,ranking,announcement,winners,settings,pointPanel,seedParticipants,eligibleRoles,deleteCancelledRank,modal,imagesModal,privateOrigin,rankingName,eventMedia,competitionBannerSvg,banner};
