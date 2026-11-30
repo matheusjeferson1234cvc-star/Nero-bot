@@ -7,7 +7,7 @@ const serialize=p=>{assert.ok(p.flags&32768);return JSON.stringify(p.components.
 test('comandos administrativos de competição',()=>{assert.deepEqual(C.commands.map(x=>x.toJSON().name),['painelcompeticao','ranking']);assert.ok(C.commands.every(x=>x.toJSON().default_member_permissions==='8'));});
 test('prazo por dia de calendário no horário de Brasília',()=>{assert.equal(C.deadline(7,'20:00',Date.parse('2026-12-01T15:00:00Z')),Date.parse('2026-12-07T23:00:00Z'));assert.throws(()=>C.deadline(1,'10:00',Date.parse('2026-12-01T15:00:00Z')));assert.throws(()=>C.deadline(0,'20:00'));});
 test('ranking ordena pontos, inclui zero e resolve empate de forma estável',()=>{assert.deepEqual(C.sorted({points:{'1':10,'2':50,'3':0,'4':50}}),[{id:'2',points:50},{id:'4',points:50},{id:'1',points:10},{id:'3',points:0}]);});
-test('ranking e anúncio V2 sem inscrição',()=>{const r=serialize(C.ranking(guild,c));assert.match(r,/100 pts/);assert.match(r,/🥇/);const p=serialize(C.announcement(guild,c));assert.match(p,/sem inscrição/);assert.match(p,/Organização/);assert.doesNotMatch(p,/nc:publish/);assert.match(serialize(C.announcement(guild,c,true)),/nc:publish/);assert.match(serialize(C.winners(guild,c)),/Campeão/);});
+test('ranking e anúncio V2 sem inscrição',()=>{const r=serialize(C.ranking(guild,c));assert.match(r,/100 pts/);assert.match(r,/🥇/);const post=C.announcement(guild,c);assert.equal(post.flags,undefined);assert.equal(post.components,undefined);assert.match(post.content,/sem inscrição/);assert.match(post.content,/Organização/);assert.doesNotMatch(post.content,/nc:publish/);assert.match(serialize(C.announcement(guild,c,true)),/nc:publish/);assert.match(C.winners(guild,c).content,/Campeão/);});
 test('configurações e seleção acumulável em V2',()=>{assert.match(serialize(C.settings(guild,{settings:{}})),/nc:channel:announce/);assert.match(serialize(C.pointPanel(guild,c,{ids:[],key:'teste'})),/nc:members:teste/);});
 
 test('formulário de imagens usa upload nativo, separado dos cargos',()=>{
@@ -36,7 +36,7 @@ test('anúncio inclui bytes do arquivo na galeria e falha explicitamente se ause
  const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
  const dir=path.join(path.dirname(require('../src/store').paths.file),'competition-images'),name=randomUUID()+'.webp',file=path.join(dir,name);
  fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,Buffer.from('fixture'));
- try{const p=C.announcement(guild,{...c,image:{file:name}});assert.equal(p.files.length,1);assert.equal(p.files[0].name,name);assert.deepEqual(p.files[0].attachment,Buffer.from('fixture'));assert.match(serialize(p),/attachment:\/\//);}
+ try{const p=C.announcement(guild,{...c,image:{file:name}});assert.equal(p.files.length,1);assert.equal(p.files[0].name,name);assert.deepEqual(p.files[0].attachment,Buffer.from('fixture'));assert.equal(p.components,undefined);assert.match(serialize(C.announcement(guild,{...c,image:{file:name}},true)),/attachment:\/\//);}
  finally{fs.unlinkSync(file);}
  assert.throws(()=>C.announcement(guild,{...c,image:{file:name}}),/Envie o arquivo novamente/);
 });
@@ -59,10 +59,21 @@ test('upload único recebe PNG, guarda arquivo e anexa somente ao final do anún
   image=await C.receiveImage({fields:{getUploadedFiles:(key,required)=>{assert.equal(key,'image');assert.equal(required,false);return new D.Collection([['2',att]]);}}},'image');
   const p=C.announcement(guild,{...c,image});
   assert.equal(p.files.length,1);
-  const comp=p.components[0].toJSON().components;
+  assert.equal(p.components,undefined);const comp=C.announcement(guild,{...c,image},true).components[0].toJSON().components;
   assert.equal(comp.at(-1).type,D.ComponentType.MediaGallery);
   assert.equal((await sharp(p.files[0].attachment).metadata()).format,'webp');
   assert.equal(C.winners(guild,{...c,winnerImage:image}).files.length,0);
   assert.equal(await C.receiveImage({fields:{getUploadedFiles:()=>new D.Collection()}},'image'),null);
  }finally{global.fetch=prev;if(image)fs.unlinkSync(path.join(path.dirname(require('../src/store').paths.file),'competition-images',image.file));}
+});
+
+test('publicações normais estilizadas, preview V2 e edição compatível com anúncio antigo',()=>{
+ const event={...c,participantRoleIds:['123456789012345678']};
+ const post=C.announcement(guild,event);
+ assert.match(post.content,/🏆・𝐒𝐄𝐌𝐀𝐍𝐀/);assert.match(post.content,/🎁・𝐏𝐑𝐄𝐌𝐈𝐀ÇÕ𝐄𝐒/);assert.match(post.content,/<@&123456789012345678>/);
+ assert.deepEqual(post.allowedMentions,{parse:[]});assert.equal(post.flags,undefined);
+ const normal=C.announcementEdit(guild,event,{flags:{has:()=>false}});assert.equal(normal.components,undefined);assert.deepEqual(normal.attachments,[]);
+ const legacy=C.announcementEdit(guild,event,{flags:{has:()=>true}});assert.ok(legacy.flags&32768);
+ assert.match(C.winners(guild,event).content,/Resultado teste/);
+ assert.throws(()=>C.announcement(guild,{...event,description:'a'.repeat(900),criteria:'b'.repeat(900),prizes:'c'.repeat(600)}),/2.000 caracteres/);
 });
