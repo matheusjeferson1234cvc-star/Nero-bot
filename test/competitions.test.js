@@ -12,13 +12,57 @@ test('configurações e seleção acumulável em V2',()=>{assert.match(serialize
 
 test('formulário de imagens usa upload nativo, separado dos cargos',()=>{
  const D=require('discord.js'),m=C.imagesModal(c);
- assert.equal(m.components.length,4);
- for(const x of m.components.slice(0,2)){assert.equal(x.type,D.ComponentType.Label);assert.equal(x.component.type,D.ComponentType.FileUpload);assert.equal(x.component.required,false);}
- assert.doesNotMatch(JSON.stringify(m),/Link HTTPS|participantIds/);
+ assert.equal(m.components.length,2);
+ const uploads=m.components.filter(x=>x.component.type===D.ComponentType.FileUpload);assert.equal(uploads.length,1);
+ assert.equal(uploads[0].type,D.ComponentType.Label);assert.equal(uploads[0].component.custom_id,'image');assert.equal(uploads[0].component.required,false);
+ assert.doesNotMatch(JSON.stringify(m),/Link HTTPS|participantIds|winner|vencedores/);
+ assert.equal(C.imagesModal({...c,image:'https://example.com/image.png'}).components.length,3);
  const preview=serialize(C.announcement(guild,{...c,name:'🏆 Semana especial',days:1,participantRoleIds:['123456789012345678']},true));
  assert.match(preview,/1 dia/);assert.doesNotMatch(preview,/1 dias|🏆 🏆/);assert.match(preview,/nc:participants:teste/);assert.match(preview,/nc:roleids:teste/);
 });
 test('formulário vinculado ao painel privado mantém mensagem original',()=>{
  const i={isMessageComponent:()=>false,isModalSubmit:()=>true,isFromMessage:()=>true,message:{flags:{has:()=>true}}};
  assert.equal(C.privateOrigin(i),true);assert.equal(C.privateOrigin({...i,isFromMessage:()=>false}),false);
+});
+
+test('ranking mostra nomes persistidos, cargos separados e zero sem posição',()=>{
+ const event={...c,name:'🏆 Semana especial',points:{'1':0,'2':100,'3':0,'4':100},participantNames:{'1':'Ana','2':'Bruno','3':'Caio','4':'Davi'},participantRoles:{'1':['10']}};
+ const g={...guild,roles:{cache:new Map([['10',{name:'Membros'}]])}};
+ const rendered=serialize(C.ranking(g,event));
+ assert.match(rendered,/CLASSIFICAÇÃO GERAL/);assert.match(rendered,/AINDA SEM PONTOS/);assert.match(rendered,/• — Ana/);assert.match(rendered,/1º lugar — Bruno/);assert.match(rendered,/1º lugar — Davi/);assert.match(rendered,/Membros/);
+ assert.doesNotMatch(rendered,/<@1>|1º lugar — Ana|usuário-desconhecido/);
+});
+test('anúncio inclui bytes do arquivo na galeria e falha explicitamente se ausente',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
+ const dir=path.join(path.dirname(require('../src/store').paths.file),'competition-images'),name=randomUUID()+'.webp',file=path.join(dir,name);
+ fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,Buffer.from('fixture'));
+ try{const p=C.announcement(guild,{...c,image:{file:name}});assert.equal(p.files.length,1);assert.equal(p.files[0].name,name);assert.deepEqual(p.files[0].attachment,Buffer.from('fixture'));assert.match(serialize(p),/attachment:\/\//);}
+ finally{fs.unlinkSync(file);}
+ assert.throws(()=>C.announcement(guild,{...c,image:{file:name}}),/Envie o arquivo novamente/);
+});
+
+test('banner automático usa contornos de letras, independente das fontes da hospedagem',async()=>{
+ const svg=C.competitionBannerSvg('Nero Bot 🐦 • São Paulo',[170,25,35]);
+ assert.doesNotMatch(svg,/<text\b|font-family/);
+ assert.ok((svg.match(/<path fill="#ffffff"/g)||[]).length>=20);
+ const sharp=require('sharp'),png=await sharp(Buffer.from(svg)).png().toBuffer(),meta=await sharp(png).metadata();
+ assert.equal(meta.width,1000);assert.equal(meta.height,300);assert.equal(meta.format,'png');
+});
+
+test('upload único recebe PNG, guarda arquivo e anexa somente ao final do anúncio',async()=>{
+ const D=require('discord.js'),sharp=require('sharp'),fs=require('node:fs'),path=require('node:path');
+ const bytes=await sharp({create:{width:64,height:32,channels:3,background:'#eac26d'}}).png().toBuffer();
+ const att={size:bytes.length,url:'https://cdn.discordapp.com/ephemeral-attachments/1/2/test.png'};
+ const prev=global.fetch;let image;
+ try{
+  global.fetch=async()=>new Response(bytes,{status:200});
+  image=await C.receiveImage({fields:{getUploadedFiles:(key,required)=>{assert.equal(key,'image');assert.equal(required,false);return new D.Collection([['2',att]]);}}},'image');
+  const p=C.announcement(guild,{...c,image});
+  assert.equal(p.files.length,1);
+  const comp=p.components[0].toJSON().components;
+  assert.equal(comp.at(-1).type,D.ComponentType.MediaGallery);
+  assert.equal((await sharp(p.files[0].attachment).metadata()).format,'webp');
+  assert.equal(C.winners(guild,{...c,winnerImage:image}).files.length,0);
+  assert.equal(await C.receiveImage({fields:{getUploadedFiles:()=>new D.Collection()}},'image'),null);
+ }finally{global.fetch=prev;if(image)fs.unlinkSync(path.join(path.dirname(require('../src/store').paths.file),'competition-images',image.file));}
 });
