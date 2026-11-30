@@ -22,3 +22,19 @@ test('formulário vinculado ao painel privado mantém mensagem original',()=>{
  const i={isMessageComponent:()=>false,isModalSubmit:()=>true,isFromMessage:()=>true,message:{flags:{has:()=>true}}};
  assert.equal(C.privateOrigin(i),true);assert.equal(C.privateOrigin({...i,isFromMessage:()=>false}),false);
 });
+
+test('ranking mostra nomes persistidos, cargos separados e zero sem posição',()=>{
+ const event={...c,name:'🏆 Semana especial',points:{'1':0,'2':100,'3':0,'4':100},participantNames:{'1':'Ana','2':'Bruno','3':'Caio','4':'Davi'},participantRoles:{'1':['10']}};
+ const g={...guild,roles:{cache:new Map([['10',{name:'Membros'}]])}};
+ const rendered=serialize(C.ranking(g,event));
+ assert.match(rendered,/CLASSIFICAÇÃO GERAL/);assert.match(rendered,/AINDA SEM PONTOS/);assert.match(rendered,/• — Ana/);assert.match(rendered,/1º lugar — Bruno/);assert.match(rendered,/1º lugar — Davi/);assert.match(rendered,/Membros/);
+ assert.doesNotMatch(rendered,/<@1>|1º lugar — Ana|usuário-desconhecido/);
+});
+test('anúncio inclui bytes do arquivo na galeria e falha explicitamente se ausente',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
+ const dir=path.join(path.dirname(require('../src/store').paths.file),'competition-images'),name=randomUUID()+'.webp',file=path.join(dir,name);
+ fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(file,Buffer.from('fixture'));
+ try{const p=C.announcement(guild,{...c,image:{file:name}});assert.equal(p.files.length,1);assert.equal(p.files[0].name,name);assert.deepEqual(p.files[0].attachment,Buffer.from('fixture'));assert.match(serialize(p),/attachment:\/\//);}
+ finally{fs.unlinkSync(file);}
+ assert.throws(()=>C.announcement(guild,{...c,image:{file:name}}),/Envie o arquivo novamente/);
+});
