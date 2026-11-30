@@ -31,3 +31,19 @@ test('painel V2 mostra a última verificação e estado de manutenção',()=>{
  assert.match(json,/Última verificação/);assert.match(json,/1700000000/);assert.match(json,/16 ms/);
  assert.match(JSON.stringify(render(data,true).components[0].toJSON()),/Em manutenção/);
 });
+
+test('indicador animado é um GIF válido e aparece no título V2',async()=>{
+ const sharp=require('sharp'),{pulseGif,statusEmoji}=require('../src/official-status-emoji');
+ const {render}=require('../src/official-status');
+ const gif=pulseGif('online'),meta=await sharp(gif,{animated:true}).metadata();
+ assert.equal(meta.format,'gif');assert.equal(meta.pages,8);assert.equal(meta.width,32);
+ await sharp(gif,{animated:true}).raw().toBuffer();
+ let created=0;
+ const cache=new Map(),g={id:'test-emoji',emojis:{cache,fetch:async()=>cache,create:async o=>{created++;const e={name:o.name,id:'123456789012345678',animated:true,available:true};cache.set(e.id,e);return e;}}};
+ const tag=await statusEmoji(g,'online');assert.equal(tag,'<a:nero_status_online:123456789012345678>');
+ assert.equal(await statusEmoji(g,'online'),tag);assert.equal(created,1);
+ const data={discord:'online',site:'online',database:'online',ping:16,servers:4,checkedAt:1700000000000};
+ assert.match(JSON.stringify(render(data,false,{animatedEmoji:tag}).components[0].toJSON()),/<a:nero_status_online:123456789012345678> Sistema ONLINE/);
+ const denied={id:'test-denied',emojis:{cache:new Map(),fetch:async()=>{throw Error('sem permissão');}}};
+ assert.equal(await statusEmoji(denied,'offline'),'🔴');
+});

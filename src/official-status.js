@@ -1,5 +1,6 @@
 'use strict';
 const D=require('discord.js'),store=require('./store'),L=require('./official-status-logic');
+const {statusEmoji}=require('./official-status-emoji');
 const F=D.MessageFlags,P=D.PermissionFlagsBits;
 const mentions={parse:[],users:[],roles:[],repliedUser:false};
 const txt=s=>new D.TextDisplayBuilder().setContent(s);
@@ -42,13 +43,13 @@ async function snapshot(client){
  const web=await inspectWeb();
  return {...web,discord,ping:Number.isFinite(ping)&&ping>=0?Math.round(ping):null,servers:client.guilds.cache.size,checkedAt:Date.now()};
 }
-function render(data,maintenance=false,{siteUrl=null,supportUrl=null,avatar=null}={}){
+function render(data,maintenance=false,{siteUrl=null,supportUrl=null,avatar=null,animatedEmoji=null}={}){
  const mode=L.state({...data,maintenance}),s=states[mode];
  const c=new D.ContainerBuilder().setAccentColor(s.color);
  const heading=txt('## 🐦‍⬛ NERO BOT OFICIAL\nAcompanhe a disponibilidade dos serviços do Nero.');
  if(avatar)c.addSectionComponents(new D.SectionBuilder().addTextDisplayComponents(heading).setThumbnailAccessory(new D.ThumbnailBuilder().setURL(avatar)));
  else c.addTextDisplayComponents(heading);
- c.addSeparatorComponents(line()).addTextDisplayComponents(txt('## '+s.title+'\n'+s.description));
+ c.addSeparatorComponents(line()).addTextDisplayComponents(txt('## '+(animatedEmoji?s.title.replace(/^\S+/,animatedEmoji):s.title)+'\n'+s.description));
  c.addSeparatorComponents(line()).addTextDisplayComponents(txt('### 📡 INFORMAÇÕES DO SERVIÇO\n**Discord:** '+labels[data.discord]+'\n**Site oficial:** '+labels[data.site]+'\n**Banco de dados:** '+labels[data.database]+'\n**Latência do Discord:** '+(data.ping===null?'Não disponível':data.ping+' ms')+'\n**Servidores atendidos:** '+data.servers+'\n**Verificação:** a cada 60 segundos'));
  const stamp=Math.floor(data.checkedAt/1000);
  c.addSeparatorComponents(line()).addTextDisplayComponents(txt('**Última verificação:** <t:'+stamp+':F> • <t:'+stamp+':R>\n-# Se a última verificação estiver atrasada, o estado exibido pode não refletir a disponibilidade atual.'));
@@ -80,7 +81,8 @@ async function refresh(g,{channelId=null,create=false}={}){
   if(cfg.channelId&&cfg.channelId!==id)throw Error('O painel já está configurado em outro canal. Use o canal original.');
   const ch=await fetchChannel(g,id);
   const data=await snapshot(g.client);
-  const payload=render(data,cfg.maintenance,{siteUrl:process.env.CENTRAL_API_URL,supportUrl:process.env.NERO_SUPPORT_URL,avatar:g.client.user.displayAvatarURL({size:128})});
+  const animatedEmoji=await statusEmoji(g,L.state({...data,maintenance:cfg.maintenance}));
+  const payload=render(data,cfg.maintenance,{animatedEmoji,siteUrl:process.env.CENTRAL_API_URL,supportUrl:process.env.NERO_SUPPORT_URL,avatar:g.client.user.displayAvatarURL({size:128})});
   let old=null;
   if(cfg.messageId){
    try{old=await ch.messages.fetch({message:cfg.messageId,force:true});}

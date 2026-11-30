@@ -7,3 +7,5 @@ Após implantar e reiniciar, execute `/painelstatus` no canal desejado. A mesma 
 O painel mede conexão e latência do Discord, quantidade de servidores, resposta HTTP de `CENTRAL_API_URL` e banco apenas quando `/api/health` retorna um indicador explícito de banco/Supabase. Caso contrário, mostra Não verificado. `NERO_SUPPORT_URL` é opcional. Nenhum segredo é publicado.
 
 Limitação: o monitor atual roda no processo do bot. Se o processo cair, não consegue editar a mensagem; a data de última verificação denuncia o estado desatualizado. Para detectar e publicar OFFLINE com o processo desligado, é necessário um monitor externo independente, não implantado nesta mudança.
+
+O título usa um emoji animado pulsante por estado, criado automaticamente no servidor oficial se houver permissão para criar expressões e vaga de emoji animado. Os nomes `nero_status_online`, `nero_status_offline`, `nero_status_degraded` e `nero_status_maintenance` são reutilizados; não é necessária outra variável. Sem permissão ou vaga, o painel mantém o indicador estático e tenta novamente posteriormente.
