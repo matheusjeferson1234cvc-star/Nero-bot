@@ -45,36 +45,39 @@ function supportPanel(guild,raw={}){
 function roleMenu(key,placeholder){return new D.RoleSelectMenuBuilder().setCustomId('n41:'+key).setPlaceholder(placeholder).setMinValues(0).setMaxValues(10);}
 function channelMenu(key,placeholder,type){return new D.ChannelSelectMenuBuilder().setCustomId('n41:'+key).setPlaceholder(placeholder).setMinValues(0).setMaxValues(1).addChannelTypes(type);}
 function settings(raw,tab='main',selected=null){
- const cfg=config(raw),c=new D.ContainerBuilder().setAccentColor(color(cfg)).addTextDisplayComponents(td('## ⚙️ Configurações de atendimento'));
+ const cfg=config(raw),titles={main:'Visão geral',visual:'Identidade visual',channels:'Canais e equipe',options:'Tipos de atendimento',option:'Editar opção',general:'Comportamento dos tickets'},c=new D.ContainerBuilder().setAccentColor(color(cfg)).addTextDisplayComponents(td('## ⚙️ CENTRAL DE ATENDIMENTO\n-# NERO BOT • '+titles[tab])).addSeparatorComponents(sep());
  const roles=cfg.roleIds.map(x=>'<@&'+x+'>').join(', ')||'Não configurados';
  if(tab==='main'){
-  c.addTextDisplayComponents(td('**Atendentes:** '+roles+'\n**Categoria:** '+(cfg.categoryId?'<#'+cfg.categoryId+'>':'Sem categoria')+'\n**Opções:** '+cfg.options.length+'\n**Excluir após fechar:** '+cfg.deleteDelay+'s'));
-  c.addActionRowComponents(row(b('visual:support','Visual'),b('channels:support','Canais e cargos'),b('options:support','Opções'),b('general:support','Geral')));
-  c.addActionRowComponents(row(b('settingsrefresh:support','Atualizar painel',B.Primary)));
+  c.addTextDisplayComponents(td('### 👥 Equipe e canais\n**Atendentes:** '+roles+'\n**Categoria:** '+(cfg.categoryId?'<#'+cfg.categoryId+'>':'Sem categoria')+'\n**Opções:** '+cfg.options.length+'\n**Excluir após fechar:** '+cfg.deleteDelay+'s'));
+  c.addActionRowComponents(row(b('visual:support','Visual').setEmoji('🎨'),b('channels:support','Canais e cargos').setEmoji('📂')));
+  c.addActionRowComponents(row(b('options:support','Opções').setEmoji('🎫'),b('general:support','Geral').setEmoji('⚙️')));
+  c.addSeparatorComponents(sep()).addActionRowComponents(row(b('settingsrefresh:support','Atualizar painel',B.Primary).setEmoji('🔄')));
  }else if(tab==='visual'){
-  c.addTextDisplayComponents(td('**Título:** '+safe(cfg.title)+'\n**Cor:** '+cfg.color+'\n**Banner:** '+(cfg.bannerUrl?'Personalizado':'Padrão Nero')+'\n**Emblema:** '+(cfg.iconUrl?'Personalizado':'Servidor')));
-  c.addActionRowComponents(row(b('editText:support','Título e textos'),b('editImages:support','Banner, emblema e cor'),b('editOpening:support','Mensagem inicial')));
+  c.addTextDisplayComponents(td('### 🎨 Aparência do painel\n**Título:** '+safe(cfg.title)+'\n**Cor:** '+cfg.color+'\n**Banner:** '+(cfg.bannerUrl?'Personalizado':'Padrão Nero')+'\n**Emblema:** '+(cfg.iconUrl?'Personalizado':'Servidor')));
+  c.addActionRowComponents(row(b('editText:support','Título e textos').setEmoji('📝'),b('editImages:support','Imagens e cor').setEmoji('🖼️')));
+  c.addActionRowComponents(row(b('editOpening:support','Mensagem inicial').setEmoji('💬')));
  }else if(tab==='channels'){
   c.addTextDisplayComponents(td('**Atendentes:** '+roles+'\n**Categoria de abertura:** '+(cfg.categoryId?'<#'+cfg.categoryId+'>':'Sem categoria')+'\n**Logs opcionais:** '+(cfg.logChannelId?'<#'+cfg.logChannelId+'>':'Desativados')+'\n-# Logs registram somente ações, não conversas.'));
   c.addActionRowComponents(row(roleMenu('settingsrole:support','Cargos de atendimento')));
   c.addActionRowComponents(row(channelMenu('settingschannel:support','Categoria dos tickets',D.ChannelType.GuildCategory)));
   c.addActionRowComponents(row(channelMenu('settingslog:support','Canal privado de logs',D.ChannelType.GuildText)));
  }else if(tab==='options'){
-  c.addTextDisplayComponents(td(cfg.options.map(o=>(o.emoji||'•')+' **'+safe(o.label)+'**').join('\n')));
+  c.addTextDisplayComponents(td('### 🎫 Opções cadastradas ('+cfg.options.length+'/25)\n'+cfg.options.map(o=>(o.emoji||'•')+' **'+safe(o.label)+'**').join('\n')));
   c.addActionRowComponents(row(new D.StringSelectMenuBuilder().setCustomId('n41:selectOption:support').setPlaceholder('Escolha uma opção para editar').addOptions(cfg.options.map(o=>({label:o.label,value:o.value,emoji:o.emoji||undefined})))));
-  if(cfg.options.length<25)c.addActionRowComponents(row(b('addOption:support','Criar opção',B.Success)));
+  if(cfg.options.length<25)c.addActionRowComponents(row(b('addOption:support','Criar opção',B.Success).setEmoji('➕')));
  }else if(tab==='option'){
   const o=opt(cfg,selected);if(!o)throw Error('Opção removida.');
   c.addTextDisplayComponents(td((o.emoji||'🎫')+' **'+safe(o.label)+'**\n'+safe(o.description)+'\nCargos: '+(o.roleIds?.length?o.roleIds.map(x=>'<@&'+x+'>').join(', '):'Padrão')+'\nCategoria: '+(o.categoryId?'<#'+o.categoryId+'>':'Padrão')));
-  c.addActionRowComponents(row(b('editOption:support:'+o.value,'Editar nome e emoji'),b('removeOption:support:'+o.value,'Remover opção',B.Danger)));
+  c.addActionRowComponents(row(b('editOption:support:'+o.value,'Editar nome e emoji').setEmoji('✏️'),b('removeOption:support:'+o.value,'Remover opção',B.Danger).setEmoji('🗑️')));
   c.addActionRowComponents(row(roleMenu('optionRoles:support:'+o.value,'Cargos específicos ou padrão')));
   c.addActionRowComponents(row(channelMenu('optionChannel:support:'+o.value,'Categoria específica ou padrão',D.ChannelType.GuildCategory)));
  }else if(tab==='general'){
-  c.addTextDisplayComponents(td('**Limite por membro:** '+cfg.limit+'\n**Excluir após:** '+cfg.deleteDelay+'s\n**Inatividade:** '+(cfg.inactivity?cfg.inactivity+' horas':'Desativada')+'\n**Mencionar equipe:** '+(cfg.mentionStaff?'Sim':'Não')+'\n**Assumir ticket:** '+(cfg.allowClaim?'Sim':'Não')+'\n**Solicitante pode fechar:** '+(cfg.allowOwnerClose?'Sim':'Não')+'\n**Transferência:** '+(cfg.allowTransfer?'Sim':'Não')+'\n**Avaliação por DM:** '+(cfg.requestRating?'Sim':'Não')));
-  c.addActionRowComponents(row(b('editGeneral:support','Limites e tempos'),b('toggleMention:support','Menções'),b('toggleClaim:support','Assumir')));
-  c.addActionRowComponents(row(b('toggleOwner:support','Fechar pelo membro'),b('toggleTransfer:support','Transferência'),b('toggleRating:support','Avaliação')));
+  c.addTextDisplayComponents(td('### ⏱️ Limites e tempos\n**Limite por membro:** '+cfg.limit+'\n**Excluir após:** '+cfg.deleteDelay+'s\n**Inatividade:** '+(cfg.inactivity?cfg.inactivity+' horas':'Desativada')+'\n\n### 🎛️ Comportamento\n**Mencionar equipe:** '+(cfg.mentionStaff?'Sim':'Não')+'\n**Assumir ticket:** '+(cfg.allowClaim?'Sim':'Não')+'\n**Solicitante pode fechar:** '+(cfg.allowOwnerClose?'Sim':'Não')+'\n**Transferência:** '+(cfg.allowTransfer?'Sim':'Não')+'\n**Avaliação por DM:** '+(cfg.requestRating?'Sim':'Não')));
+  c.addActionRowComponents(row(b('editGeneral:support','Limites e tempos').setEmoji('⏱️'),b('toggleMention:support','Menções',cfg.mentionStaff?B.Success:B.Secondary),b('toggleClaim:support','Assumir',cfg.allowClaim?B.Success:B.Secondary)));
+  c.addActionRowComponents(row(b('toggleOwner:support','Fechar pelo membro',cfg.allowOwnerClose?B.Success:B.Secondary),b('toggleTransfer:support','Transferência',cfg.allowTransfer?B.Success:B.Secondary),b('toggleRating:support','Avaliação',cfg.requestRating?B.Success:B.Secondary)));
  }
- if(tab!=='main')c.addActionRowComponents(row(b(tab==='option'?'options:support':'settings:support','Voltar'),b('settingsrefresh:support','Atualizar painel',B.Primary)));
+ if(tab!=='main')c.addSeparatorComponents(sep()).addActionRowComponents(row(b(tab==='option'?'options:support':'settings:support','Voltar').setEmoji('↩️'),b('settingsrefresh:support','Atualizar painel',B.Primary).setEmoji('🔄')));
+ c.addTextDisplayComponents(td('-# Nero Bot • Configurações de atendimento'));
  return payload(c,[],true);
 }
 function modal(key,title,fields){
