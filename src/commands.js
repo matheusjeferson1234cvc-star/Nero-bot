@@ -14,6 +14,6 @@ const justCommand=new SlashCommandBuilder().setName('paineljustificativas').setD
 const monitorCommand=new SlashCommandBuilder().setName('fiscalizarponto')
  .setDescription('Consultar e fiscalizar cartões de ponto (somente responsáveis)');
 const commands=[command,justCommand,monitorCommand,...neroModules.commands.filter(c=>c.name==='painelatendimento'),meetingV2.command,meetingV2.presenceCommand,welcome.command,...hierarchy.commands,...competitions.commands].map(c=>c.setDefaultMemberPermissions(PermissionFlagsBits.Administrator).toJSON());
-const expected=['painelbateponto','paineljustificativas','fiscalizarponto','painelatendimento','painelreuniao','presenca','boasvindas','painelhierarquia','efetivos','painelcompeticao','ranking'];
+const expected=['painelbateponto','paineljustificativas','fiscalizarponto','painelatendimento','painelreuniao','presenca','boasvindas','painelhierarquia','efetivos','painelcompeticao','ranking','republicaraviso'];
 if(commands.length!==expected.length||expected.some(n=>!commands.some(c=>c.name===n))||commands.some(c=>c.default_member_permissions!=='8'))throw Error('Registro de comandos Nero inválido');
 module.exports={commands};
