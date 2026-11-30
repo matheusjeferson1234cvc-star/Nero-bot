@@ -29,8 +29,8 @@ test('ranking mostra nomes persistidos, cargos separados e zero sem posição',(
  const event={...c,name:'🏆 Semana especial',points:{'1':0,'2':100,'3':0,'4':100},participantNames:{'1':'Ana','2':'Bruno','3':'Caio','4':'Davi'},participantRoles:{'1':['10']}};
  const g={...guild,roles:{cache:new Map([['10',{name:'Membros'}]])}};
  const rendered=serialize(C.ranking(g,event));
- assert.match(rendered,/CLASSIFICAÇÃO GERAL/);assert.match(rendered,/AINDA SEM PONTOS/);assert.match(rendered,/• — Ana/);assert.match(rendered,/1º lugar — Bruno/);assert.match(rendered,/1º lugar — Davi/);assert.match(rendered,/Membros/);
- assert.doesNotMatch(rendered,/<@1>|1º lugar — Ana|usuário-desconhecido/);
+ assert.match(rendered,/CLASSIFICAÇÃO GERAL/);assert.match(rendered,/AINDA SEM PONTOS/);assert.match(rendered,/• — <@1>/);assert.match(rendered,/1º lugar — <@2>/);assert.match(rendered,/1º lugar — <@4>/);assert.match(rendered,/Ana/);assert.match(rendered,/Bruno/);assert.match(rendered,/Davi/);assert.match(rendered,/Membros/);
+ assert.doesNotMatch(rendered,/1º lugar — <@1>|usuário-desconhecido/);assert.deepEqual(C.ranking(g,event).allowedMentions,{parse:[]});
 });
 test('anúncio inclui bytes do arquivo na galeria e falha explicitamente se ausente',()=>{
  const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
@@ -78,12 +78,18 @@ test('publicações normais estilizadas, preview V2 e edição compatível com a
  assert.throws(()=>C.announcement(guild,{...event,description:'a'.repeat(900),criteria:'b'.repeat(900),prizes:'c'.repeat(600)}),/2.000 caracteres/);
 });
 
-test('anúncio permanece publicado quando o ranking falha',async()=>{
- const event={...c,status:'draft'},saved=[],sent=[];let deleted=false;
+test('anúncio publica somente uma mensagem, menciona everyone e deixa ranking para comando',async()=>{
+ const event={...c,status:'draft'},saved=[],sent=[];
  const g={...guild,members:{me:{}},client:{user:{}}};
- const dest={id:'123',permissionsFor:()=>({has:()=>true}),send:async post=>{sent.push(post);if(sent.length===2)throw Error('ranking falhou');return {id:'456',delete:async()=>{deleted=true;}};}};
+ const dest={id:'123',permissionsFor:()=>({has:()=>true}),send:async post=>{sent.push(post);return {id:'456',mentions:{everyone:true}};}};
  const out=await C.publishEvent(g,{},event,dest,{persist:()=>saved.push(event.status)});
- assert.equal(out.rank,null);assert.equal(event.status,'active');assert.equal(event.announcementMessage,'456');assert.equal(event.rankMessage,null);assert.deepEqual(saved,['active']);assert.equal(deleted,false);assert.equal(sent.length,2);
+ assert.equal(out.notified,true);assert.equal(event.status,'active');assert.equal(event.announcementMessage,'456');assert.equal(event.rankMessage,null);assert.equal(event.rankChannel,null);assert.deepEqual(saved,['active']);assert.equal(sent.length,1);
+ assert.match(sent[0].content,/^@everyone\n/);assert.deepEqual(sent[0].allowedMentions,{parse:['everyone']});assert.equal(sent[0].components,undefined);
+});
+test('sem permissão de everyone, aviso é publicado sem notificação geral',async()=>{
+ const D=require('discord.js'),event={...c,status:'draft'},g={...guild,members:{me:{}},client:{user:{}}};
+ const dest={id:'123',permissionsFor:()=>({has:p=>p!==D.PermissionFlagsBits.MentionEveryone}),send:async post=>{assert.deepEqual(post.allowedMentions,{parse:[]});return {id:'456',mentions:{everyone:false}};}};
+ const out=await C.publishEvent(g,{},event,dest,{persist:()=>{}});assert.equal(out.notified,false);assert.equal(event.status,'active');
 });
 test('publicação informa permissões ausentes sem enviar anúncio',()=>{
  const D=require('discord.js'),g={members:{me:{}},client:{user:{}}},dest={permissionsFor:()=>({has:p=>p!==D.PermissionFlagsBits.AttachFiles})};
@@ -105,7 +111,7 @@ test('verifica aviso existente e evita duplicação, sem modificar pontuação',
 test('aviso V2 anterior é substituído por mensagem normal sem alterar o ranking',async()=>{
  const event={...c,announcementMessage:'123',announcementChannel:'456',rankMessage:'789'},saved=[],g={...guild,members:{me:{}},client:{user:{id:'bot'}}};let deleted=false;
  const previous={id:'123',channelId:'456',author:{id:'bot'},flags:{has:()=>true},delete:async()=>{deleted=true;}};
- const dest={id:'456',permissionsFor:()=>({has:()=>true}),send:async p=>{assert.equal(p.flags,undefined);assert.equal(p.components,undefined);assert.ok(p.content);return {id:'124'};}};
+ const dest={id:'456',permissionsFor:()=>({has:()=>true}),send:async p=>{assert.equal(p.flags,undefined);assert.equal(p.components,undefined);assert.ok(p.content);assert.deepEqual(p.allowedMentions,{parse:[]});return {id:'124'};}};
  const out=await C.verifyAnnouncement(g,event,dest,{lookup:async()=>({messages:{fetch:async()=>previous}}),persist:()=>saved.push(event.announcementMessage)});
  assert.equal(out.created,true);assert.equal(deleted,true);assert.deepEqual(saved,['124']);assert.equal(event.rankMessage,'789');assert.deepEqual(event.points,c.points);
 });
@@ -114,4 +120,26 @@ test('aviso excluído pode ser republicado sem reiniciar competição',async()=>
  const dest={id:'456',permissionsFor:()=>({has:()=>true}),send:async p=>({id:'125',content:p.content})};
  const out=await C.verifyAnnouncement(g,event,dest,{lookup:async()=>({messages:{fetch:async()=>{throw Object.assign(Error('Unknown Message'),{code:10008});}}}),persist:()=>{}});
  assert.equal(out.created,true);assert.equal(event.announcementMessage,'125');assert.equal(event.status,'active');assert.equal(event.rankMessage,'789');
+});
+
+test('nova distribuição limpa seleção e invalida sessão anterior',()=>{
+ const g={id:'guild-test'},i={guildId:g.id,user:{id:'tester'}};
+ const first=C.newPointSession(g,c,i.user.id);first.ids.push('123456789012345678');
+ const next=C.newPointSession(g,c,i.user.id);
+ assert.notEqual(next.key,first.key);assert.deepEqual(next.ids,[]);assert.equal(C.session(i,next.key),next);
+ assert.throws(()=>C.session(i,first.key),/Seleção expirada/);
+ assert.match(serialize(C.pointPanel(guild,c,next)),/nc:members:/);
+});
+test('recibo permite adicionar novamente e voltar; logs mostram antes e depois',()=>{
+ const id='123456789012345678',record={id:'abc',ids:[id],delta:10,totals:{[id]:30},reason:'Participação',actor:id,at:Date.now()};
+ const receipt=serialize(C.pointReceipt(guild,c,record));
+ assert.match(receipt,/nc:points/);assert.match(receipt,/nc:home/);assert.match(receipt,/30 pts/);
+ const log=serialize(C.pointLog(guild,c,record));assert.match(log,/20 → 30 pts/);assert.match(log,/Integrantes envolvidos/);assert.match(log,/Participação/);
+ const dm=serialize(C.pointDM(guild,c,record,id));assert.match(dm,/Pontuação anterior/);assert.match(dm,/Pontuação atual/);assert.match(dm,/30 pts/);
+});
+test('resultado oficial notifica everyone quando autorizado',()=>{
+ const yes=C.winners(guild,c,{permissionsFor:()=>({has:()=>true})});
+ assert.match(yes.content,/^@everyone\n/);assert.deepEqual(yes.allowedMentions,{parse:['everyone']});
+ const no=C.winners(guild,c,{permissionsFor:()=>({has:()=>false})});
+ assert.deepEqual(no.allowedMentions,{parse:[]});assert.equal(yes.components,undefined);
 });
