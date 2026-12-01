@@ -18,6 +18,7 @@ const panelSync=require('./panel-sync');
 const logSetup=require('./log-setup');
 const neroModules=require('./nero-modules');
 const competitions=require('./competitions');
+const exams=require('./exams');
 const meetingV2=require('./meeting-v2');
 const welcome=require('./welcome');
 const hierarchy=require('./hierarchy');
@@ -26,7 +27,7 @@ const inbox=require('./invite-inbox');
 const token=process.env.DISCORD_TOKEN;
 if(!token){console.error('❌ Defina DISCORD_TOKEN nas variáveis privadas ou no arquivo .env.');process.exit(1);}
 // Para listas de membros realmente filtradas, habilite SERVER MEMBERS INTENT no Developer Portal.
-const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages]});
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(process.env.NERO_EXAMS_MESSAGE_CONTENT==='true'?[GatewayIntentBits.MessageContent]:[])]});
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
@@ -664,6 +665,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(!i.inGuild())return;
   if(await officialStatus.handle(i))return;
   if(await competitions.handle(i))return;
+  if(await exams.handle(i))return;
   if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
   if(await hierarchy.handle(i))return;
   if(await welcome.handle(i))return;
@@ -705,6 +707,7 @@ officialStatus.install(client);
 welcome.install(client);
 neroModules.install(client);
 competitions.install(client);
+exams.install(client);
 siteSync.install(client);
 attendRuntime.install(client);
 presenceReports.install(client);
