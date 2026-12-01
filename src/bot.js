@@ -27,7 +27,12 @@ const inbox=require('./invite-inbox');
 const token=process.env.DISCORD_TOKEN;
 if(!token){console.error('❌ Defina DISCORD_TOKEN nas variáveis privadas ou no arquivo .env.');process.exit(1);}
 // Para listas de membros realmente filtradas, habilite SERVER MEMBERS INTENT no Developer Portal.
-const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(/^(true|1|yes|on)$/i.test(String(process.env.NERO_EXAMS_MESSAGE_CONTENT||'').trim())?[GatewayIntentBits.MessageContent]:[])]});
+async function boot(){
+const {detectMessageContent}=require('./exam-intents');
+const result=await detectMessageContent(token);
+if(result.enabled)console.log('[Provas] Leitura de mensagens autorizada pelo Discord e solicitada no Gateway.');
+else console.warn('[Provas] Leitura de mensagens indisponível: '+result.reason+'. Confira Message Content Intent no Developer Portal e reinicie.');
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
@@ -712,4 +717,6 @@ siteSync.install(client);
 attendRuntime.install(client);
 presenceReports.install(client);
 setInterval(()=>autoCloseAll().catch(err=>console.error('Ponto automático:',err.message)),15000).unref?.();
-client.login(token).catch(e=>{console.error('Falha no login:',e.message);process.exitCode=1;});
+await client.login(token);
+}
+boot().catch(e=>{console.error('Falha no login:',e.message);process.exitCode=1;});
