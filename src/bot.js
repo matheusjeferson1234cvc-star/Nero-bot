@@ -27,7 +27,7 @@ const inbox=require('./invite-inbox');
 const token=process.env.DISCORD_TOKEN;
 if(!token){console.error('❌ Defina DISCORD_TOKEN nas variáveis privadas ou no arquivo .env.');process.exit(1);}
 // Para listas de membros realmente filtradas, habilite SERVER MEMBERS INTENT no Developer Portal.
-const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(process.env.NERO_EXAMS_MESSAGE_CONTENT==='true'?[GatewayIntentBits.MessageContent]:[])]});
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(/^(true|1|yes|on)$/i.test(String(process.env.NERO_EXAMS_MESSAGE_CONTENT||'').trim())?[GatewayIntentBits.MessageContent]:[])]});
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
