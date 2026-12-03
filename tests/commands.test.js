@@ -12,6 +12,7 @@ class Option {
 }
 class Builder {
  constructor(name){this.data={name};}
+ get name(){return this.data.name;}
  setName(x){this.data.name=x;return this;}
  setDescription(x){this.data.description=x;return this;}
  setDefaultMemberPermissions(x){this.data.default_member_permissions=x===null?null:String(x);return this;}
