@@ -394,7 +394,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(!(await isAdmin(i)))return fail(i,'Configuração restrita à administração.');
   if(verb==='mandatory')return present(i,ui.mandatoryConfig(s));
   if(verb==='mandatory-edit')return i.showModal(modal('mod:mandatory:all','Horas obrigatórias globais',[
-   {id:'hours',label:'Horas obrigatórias (1 a 12)',value:String(s.mandatoryMinutes/60),max:2}]));
+   {id:'hours',label:'Horas obrigatórias (1 a 24)',value:String(s.mandatoryMinutes/60),max:2}]));
   if(verb==='logs')return present(i,ui.logsConfig(s));
   if(verb==='logs-create'){
    const key='setup-logs:'+guild.id;
@@ -579,7 +579,7 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   if(!(await isAdmin(i)))return fail(i,'Somente administradores podem configurar.');
   if(verb==='mandatory'){
    const hours=Number(i.fields.getTextInputValue('hours').trim());
-   if(!Number.isInteger(hours)||hours<1||hours>12)return fail(i,'Escolha entre 1 e 12 horas inteiras.');
+   if(!Number.isInteger(hours)||hours<1||hours>24)return fail(i,'Escolha entre 1 e 24 horas inteiras.');
    s.mandatoryMinutes=hours*60;store.save();siteSync.requestUpdate(client);
    return present(i,ui.mandatoryConfig(s));
   }
@@ -671,7 +671,11 @@ client.on(Events.InteractionCreate,async i=>{
   if(await officialStatus.handle(i))return;
   if(await competitions.handle(i))return;
   if(await exams.handle(i))return;
-  if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
+  if(i.isChatInputCommand()){
+  const registered=commands.find(c=>c.name===i.commandName);
+  const required=registered?.default_member_permissions;
+  if(!registered||(required!==null&&required!==undefined&&!i.memberPermissions?.has(BigInt(required))))return i.reply({content:'Comando indisponível ou sem permissão para executá-lo.',flags:eph});
+ }
   if(await hierarchy.handle(i))return;
   if(await welcome.handle(i))return;
   if(await meetingV2.handle(i))return;
