@@ -14,7 +14,7 @@ class Builder {
  constructor(name){this.data={name};}
  setName(x){this.data.name=x;return this;}
  setDescription(x){this.data.description=x;return this;}
- setDefaultMemberPermissions(x){this.data.default_member_permissions=x;return this;}
+ setDefaultMemberPermissions(x){this.data.default_member_permissions=x===null?null:String(x);return this;}
  addChannelOption(cb){const option=new Option();cb(option);(this.data.options??=[]).push(option.data);return this;}
  toJSON(){return this.data;}
 }
