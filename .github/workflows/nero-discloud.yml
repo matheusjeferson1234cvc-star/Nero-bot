@@ -50,7 +50,7 @@ jobs:
           node --test test/nero-modules.test.js test/welcome.test.js test/meeting-v2.test.js
           python3 -m pip install pillow
           python3 scripts/make-nero-v43-banners.py
-          node --test tests/core.test.js tests/attendance.test.js tests/presence-reports.test.js tests/ui.test.js tests/log-setup.test.js tests/invite-inbox.test.js tests/web-config.test.js tests/panel-sync.test.js tests/receipt-dm.test.js tests/receipt.test.js tests/warnings.test.js tests/date-br.test.js
+          node --test tests/core.test.js tests/attendance.test.js tests/presence-reports.test.js tests/ui.test.js tests/log-setup.test.js tests/invite-inbox.test.js tests/web-config.test.js tests/panel-sync.test.js tests/receipt-dm.test.js tests/receipt.test.js tests/warnings.test.js tests/date-br.test.js tests/commands.test.js
       - name: Montar ZIP da Discloud
         run: |
           zip -q -r Nero-Discloud-v4.5.5.zip index.js discloud.config package.json src assets NERO-V41-MODULOS.md
