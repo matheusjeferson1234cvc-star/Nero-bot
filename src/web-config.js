@@ -14,7 +14,11 @@ function apply(g,raw,revision){
  if(!keepWelcome)delete g.welcomeEditedRevision;
  const incomingWelcome=source.welcome;
  const mergedWelcome=keepWelcome||!incomingWelcome?current.welcome:{...incomingWelcome,join:{...incomingWelcome.join,roleId:incomingWelcome.join?.roleId===undefined?current.welcome.join.roleId:incomingWelcome.join.roleId}};
- const cfg=schema.normalize({...source,welcome:mergedWelcome,mandatoryMinutes:source.mandatoryMinutes===undefined?current.mandatoryMinutes:source.mandatoryMinutes,presenceLogChannelId:source.presenceLogChannelId===undefined?current.presenceLogChannelId:source.presenceLogChannelId,
+ const siteHours=source.requiredHours===undefined?current.mandatoryMinutes:Number.isInteger(source.requiredHours)?source.requiredHours*60:NaN;
+ const presenceChannel=source.presenceChannelId===undefined?current.presenceLogChannelId:source.presenceChannelId;
+ const cfg=schema.normalize({...source,welcome:mergedWelcome,
+  mandatoryMinutes:source.mandatoryMinutes===undefined?siteHours:source.mandatoryMinutes,
+  presenceLogChannelId:source.presenceLogChannelId===undefined?presenceChannel:source.presenceLogChannelId,
   presenceReportsEnabled:source.presenceReportsEnabled===undefined?current.presenceReportsEnabled:source.presenceReportsEnabled});
  const changed=JSON.stringify(cfg)!==JSON.stringify(current);
  if(changed){
