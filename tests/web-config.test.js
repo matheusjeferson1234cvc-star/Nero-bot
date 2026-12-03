@@ -26,3 +26,25 @@ test('site antigo sem meta não apaga meta obrigatória alterada pelo Discord',(
  assert.equal(x.settings.mandatoryMinutes,180);
  assert.equal(res.changed,false);
 });
+
+test('converte a meta e o canal de presença enviados pelo formato atual do site',()=>{
+ const g=core.defaultGuild();
+ const incoming=schema.normalize(g.settings);
+ delete incoming.mandatoryMinutes;
+ delete incoming.presenceLogChannelId;
+ incoming.requiredHours=24;
+ incoming.presenceChannelId='555555555555555555';
+ const result=web.apply(g,incoming,2);
+ assert.equal(result.changed,true);
+ assert.equal(g.settings.mandatoryMinutes,1440);
+ assert.equal(g.settings.presenceLogChannelId,'555555555555555555');
+});
+
+test('rejeita meta do site fora do limite sem alterar as configurações',()=>{
+ const g=core.defaultGuild(),before=JSON.stringify(g.settings);
+ const incoming=schema.normalize(g.settings);
+ delete incoming.mandatoryMinutes;
+ incoming.requiredHours=25;
+ assert.throws(()=>web.apply(g,incoming,3),/Minutos obrigatórios/);
+ assert.equal(JSON.stringify(g.settings),before);
+});
