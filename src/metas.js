@@ -31,13 +31,6 @@ const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
 async function panel(config={}){
  const container=new ContainerBuilder().setAccentColor(0xe32d4d);
  let files=[];
- if(config.bannerUrl){
-  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.bannerUrl)));
- }else{
-  const png=await sharp(path.join(__dirname,'..','assets','metas-banner.svg')).png().toBuffer();
-  files=[new AttachmentBuilder(png,{name:'metas-banner.png'})];
-  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://metas-banner.png')));
- }
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(
   '# 🎯 SISTEMA DE METAS DIÁRIAS\n' +
   'Registre sua meta do dia com nome, ID RP, descrição e uma imagem obrigatória como comprovante.\n\n' +
@@ -46,6 +39,14 @@ async function panel(config={}){
   '**📊 Resultado:** ao encerrar o dia, o Nero publica quem cumpriu e quem não cumpriu a meta.'
  ));
  container.addSeparatorComponents(new SeparatorBuilder());
+ const panelMediaUrl=config.gifUrl||config.bannerUrl;
+ if(panelMediaUrl){
+  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(panelMediaUrl).setDescription('Nero Bot • Metas diárias')));
+ }else{
+  const png=await sharp(path.join(__dirname,'..','assets','metas-banner.svg')).png().toBuffer();
+  files=[new AttachmentBuilder(png,{name:'metas-banner.png'})];
+  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://metas-banner.png').setDescription('Nero Bot • Metas diárias')));
+ }
  container.addActionRowComponents(row(
   btn('metas:register','Registrar meta',ButtonStyle.Success,'📝'),
   btn('metas:settings','Configurações',ButtonStyle.Secondary,'⚙️')
@@ -87,6 +88,7 @@ function settingsPayload(config){
   '**📊 Resultado diário:** '+channelText(config.resultChannelId)+'\n' +
   '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
   '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')+'\n' +
+  '**🎞️ GIF do painel:** '+(config.gifUrl?'Personalizado':'Não configurado')+'\n' +
   '**💾 Salvamento:** '+(config.saveStatus||'As alterações serão salvas automaticamente.')
  ));
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 1. Cargos'));
@@ -118,7 +120,7 @@ async function saveSettings(guildId,config){
 async function refreshPanel(guild,config){
  const ref=config.panel;
  if(!ref?.channelId||!ref?.messageId)return;
- const fingerprint=JSON.stringify({bannerUrl:config.bannerUrl||'',panel:ref});
+ const fingerprint=JSON.stringify({bannerUrl:config.bannerUrl||'',gifUrl:config.gifUrl||'',panel:ref});
  if(panelCache.get(guild.id)===fingerprint)return;
  const channel=await guild.channels.fetch(ref.channelId);
  if(!channel?.isTextBased())throw Error('Canal do painel de Metas inválido.');
