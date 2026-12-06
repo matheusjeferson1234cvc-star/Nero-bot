@@ -168,7 +168,7 @@ test('configuração de justificativas tem canais, aparência e não contém adv
  assert.ok(ids.includes('cfg:just-visual'));assert.ok(ids.includes('just:home'));
  assert.ok(!ids.some(id=>/warning|advert/i.test(id)));
  const rendered=flattened(box);
- assert.match(rendered,/Painel Hierarquia/);
+ assert.match(rendered,/Canal de análise/);
  assert.doesNotMatch(rendered,/Advertências automáticas/);
 });
 test('log de decisão distingue justificativa aprovada e recusada',()=>{
