@@ -129,7 +129,7 @@ async function handle(i,client){
   await i.deferReply({ephemeral:true});
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'approved',reviewerId:i.user.id});
     if(i.message.embeds[0])await i.message.edit({embeds:[EmbedBuilder.from(i.message.embeds[0]).setTitle('✅ META APROVADA').setColor(0x22c55e)],components:[]});
-  await i.editReply('✅ Meta aprovada e membro notificado.');return true;
+  await i.editReply(result.dmSent?'✅ Meta aprovada e membro notificado no privado.':'✅ Meta aprovada. Não foi possível confirmar o envio da mensagem privada.');return true;
  }
  if(i.isModalSubmit()&&i.customId.startsWith('metas:reject:')){
   const parts=i.customId.split(':'),submissionId=parts[2],reviewChannelId=parts[3],reviewMessageId=parts[4],cfg=(await request(i.guildId)).config||{},m=await i.guild.members.fetch(i.user.id);
@@ -138,7 +138,7 @@ async function handle(i,client){
   const reason=i.fields.getTextInputValue('reason').trim();
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'rejected',reviewerId:i.user.id,reason});
     if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}
-  await i.editReply({content:'Reprovação registrada. A notificação ao membro foi solicitada.'});return true;
+  await i.editReply({content:result.dmSent?'Reprovação registrada e membro notificado no privado.':'Reprovação registrada; não foi possível confirmar o envio da mensagem privada.'});return true;
  }
  return false;
 }
