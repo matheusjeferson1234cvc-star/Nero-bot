@@ -64,7 +64,6 @@ async function pullSiteSettings(guild,g){
    const ref=g.settings.panel.published;
    const outcome=await panelSync.synchronizePanel({guild,ref,payload:()=>ui.panel(g.settings.panel,g.settings.pointMode),botUserId:guild.client.user.id,
     fetchChannel:async(guild,id)=>{const channel=await guild.channels.fetch(id);if(!channel||!channel.isTextBased())throw Error('Canal de painel inválido');return channel},save:()=>store.save()});
-   console.log('[Configuração web] Painel de ponto:',outcome.state);
   }catch(e){console.warn('[Configuração web] Não foi possível atualizar painel:',e.message)}
  }
  if(changed&&g.settings.justifications.panel?.channelId){
@@ -72,7 +71,6 @@ async function pullSiteSettings(guild,g){
    const ref=g.settings.justifications.panel;
    const outcome=await panelSync.synchronizePanel({guild,ref,payload:()=>ui.justificationPanel(false,g.settings.justifications.panelVisual),botUserId:guild.client.user.id,
     fetchChannel:async(guild,id)=>{const channel=await guild.channels.fetch(id);if(!channel||!channel.isTextBased())throw Error('Canal de justificativas inválido');return channel},save:()=>store.save()});
-   console.log('[Configuração web] Painel de justificativas:',outcome.state);
   }catch(e){console.warn('[Configuração web] Não foi possível atualizar painel de justificativas:',e.message)}
  }
  return reply;
@@ -114,10 +112,8 @@ async function syncOne(guild){
  if(g.settings.justifications.autoWarnings){
   const approval=await pullSiteSettings(guild,g);
   const result=await warningRuntime.applySiteApprovals(guild,g,approval.warningApprovals||[]);
-  if(result.applied)console.log(`[Central de Horas] ${guild.name}: ${result.applied} advertência(s) autorizada(s) pelo site`);
  }
 
- console.log(`[Central de Horas] ${guild.name}: ${relevant.length} membros e ${cards.length} registros sincronizados`);
 }
 async function syncAll(client){
  if(running||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
