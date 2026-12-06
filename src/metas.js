@@ -127,10 +127,10 @@ async function handle(i,client){
  if(i.isModalSubmit()&&i.customId.startsWith('metas:reject:')){
   const parts=i.customId.split(':'),submissionId=parts[2],reviewChannelId=parts[3],reviewMessageId=parts[4],cfg=(await request(i.guildId)).config||{},m=await i.guild.members.fetch(i.user.id);
   if(!m.permissions.has(PermissionFlagsBits.Administrator)&&!(cfg.reviewerRoles||[]).some(r=>m.roles.cache.has(r)))return i.reply({content:'Sem permissão.',ephemeral:true});
+  await i.deferReply({ephemeral:true});
   const reason=i.fields.getTextInputValue('reason').trim();
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'rejected',reviewerId:i.user.id,reason});
     if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}
-  await i.deferReply({ephemeral:true});
   await i.editReply({content:'Reprovação registrada. A notificação ao membro foi solicitada.'});return true;
  }
  return false;
