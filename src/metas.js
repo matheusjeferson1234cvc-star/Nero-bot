@@ -85,7 +85,7 @@ async function handle(i,client){
   const channels=get('channels').split(/[\s,;]+/).filter(Boolean);
   const config={participantRoles:ids('participantRoles'),reviewerRoles:ids('reviewerRoles'),autoLogChannelId:channels[0]||'',resultChannelId:channels[1]||'',reviewChannelId:channels[2]||'',bannerUrl:get('bannerUrl')};
   if(!config.participantRoles.length||!config.participantRoles.every(id)||!config.reviewerRoles.every(id))throw Error('Informe IDs de cargos Discord válidos.');
-  if(!id(config.autoLogChannelId)||!id(config.resultChannelId)||!id(config.reviewChannelId))throw Error('Informe IDs válidos para autolog, resultado e análise.');
+  if(!id(config.autoLogChannelId)||!id(config.resultChannelId)||!id(config.reviewChannelId)||new Set([config.autoLogChannelId,config.resultChannelId,config.reviewChannelId]).size!==3)throw Error('Informe três canais diferentes e válidos: autolog, resultado e análise.');
   if(config.bannerUrl){const u=new URL(config.bannerUrl);if(u.protocol!=='https:'||!/^https:\/\//.test(config.bannerUrl))throw Error('O banner precisa usar HTTPS.');}
   const saved=await request(i.guildId,'POST',{action:'settings',config,actorId:i.user.id});
   await refreshPanel(i.guild,saved.config||config).catch(e=>console.warn('[Metas] Não foi possível atualizar o painel:',e.message));
