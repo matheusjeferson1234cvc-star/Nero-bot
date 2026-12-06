@@ -342,7 +342,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(verb==='reload')return showCandidates(i,ses);
  }
  if(prefix==='just'&&verb==='config'){
-  if(!(await isAdmin(i)))return fail(i,'Somente a administração pode configurar as justificativas e advertências.');
+  if(!(await isAdmin(i)))return fail(i,'Somente a administração pode configurar as justificativas.');
   return present(i,ui.justificationConfig(s));
  }
  if(prefix==='just'&&verb==='home')return present(i,ui.justificationPanel(true,s.justifications.panelVisual));
@@ -432,7 +432,10 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
    s.pointMode=verb==='mode-individual'?'individual':'team';store.save();siteSync.requestUpdate(client);await refreshPanel(guild);return present(i,ui.modeConfig(s));
   }
   if(verb==='just')return present(i,ui.justificationConfig(s));
-  if(verb==='just-roles')return present(i,ui.justificationRolesConfig(s));
+  if(verb==='just-visual')return i.showModal(modal('mod:just-visual:all','Aparência das justificativas',[
+   {id:'title',label:'Título do painel',value:s.justifications.panelVisual.title,max:80},
+   {id:'description',label:'Descrição',value:s.justifications.panelVisual.description,max:700,style:TextInputStyle.Paragraph},
+   {id:'gif',label:'Link GIF HTTPS ou "padrao"',value:s.justifications.panelVisual.customGif||'',max:300,required:false}]));
   if(verb==='notify')return present(i,ui.notificationsConfig(s));
   if(verb==='notify-dm'){
    s.notifications.pointDm=!s.notifications.pointDm;
@@ -441,18 +444,10 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(verb==='notify-image'){ // Compatibilidade com botões antigos no Discord.
    s.notifications.receiptImage=false;store.save();return present(i,ui.notificationsConfig(s));
   }
-  if(['just-review','just-log','just-warning'].includes(verb))return present(i,ui.v2('CANAIS DE JUSTIFICATIVAS',
-   verb==='just-review'?'Onde os pedidos chegam para aprovação ou recusa.':verb==='just-log'?'Onde publicar cada aprovação ou recusa. Se não configurar, usa o canal de análise.':'Onde publicar as advertências automáticas.',
-   [ui.channelSelect('save:'+verb+':all'),ui.row(ui.button('cfg:just','Voltar',ButtonStyle.Secondary))]));
-  if(/^just-role-[123]$/.test(verb))return present(i,ui.v2('CARGO DE ADVERTÊNCIA',`Escolha o cargo para o nível ${verb.slice(-1)}.`,[
-   ui.roleSelect('save:'+verb+':all'),ui.row(ui.button('cfg:just-roles','Voltar às advertências',ButtonStyle.Secondary))]));
-  if(verb==='just-toggle'){
-   if(!s.justifications.autoWarnings){
-    if(!s.justifications.reviewChannelId||!s.justifications.warningChannelId||s.justifications.warningRoles.some(x=>!x)||new Set(s.justifications.warningRoles).size!==3)return fail(i,'Configure os canais e três cargos DIFERENTES antes de ativar.');
-    if(!g.siteOff?.syncedAt||Date.now()-g.siteOff.syncedAt>10*60000)return fail(i,'Aguarde a sincronização das folgas do site antes de ativar advertências.');
-   }
-   attendRuntime.setupWarning(g,!s.justifications.autoWarnings);store.save();return present(i,ui.justificationRolesConfig(s));
-  }
+  if(['just-review','just-log'].includes(verb))return present(i,ui.v2(
+   verb==='just-review'?'📥 CANAL DE ANÁLISE':'🗂️ CANAL DE HISTÓRICO',
+   verb==='just-review'?'Selecione o canal em que os pedidos aguardam aprovação ou recusa.':'Selecione onde serão guardados os registros das decisões. Se ficar vazio, o canal de análise será usado.',
+   [ui.channelSelect('save:'+verb+':all'),ui.row(ui.button('cfg:just','Voltar às configurações',ButtonStyle.Secondary))]));
  }
  if(prefix==='card'&&verb==='cancel'){const c=g.cards[arg];return c?showCancel(i,c):fail(i,'Cartão não encontrado.');}
  if(prefix==='cancel'){
@@ -524,10 +519,9 @@ async function onSelect(i){const [prefix,verb,arg]=i.customId.split(':');const g
    else if(verb==='presence'){s.presenceLogChannelId=val[0]||null;g.attendance.presenceReportStartedAt=Date.now();}
   else if(verb==='just-review')s.justifications.reviewChannelId=val[0]||null;
   else if(verb==='just-log')s.justifications.logChannelId=val[0]||null;
-  else if(verb==='just-warning')s.justifications.warningChannelId=val[0]||null;
-  else if(/^just-role-[123]$/.test(verb))s.justifications.warningRoles[Number(verb.slice(-1))-1]=val[0]||null;
   else return fail(i,'Campo desconhecido.');
-  store.save();siteSync.requestUpdate(client);return present(i,verb==='roles'||verb==='super'||verb==='log'?ui.shiftConfig(s,arg):verb==='presence'?ui.presenceConfig(s):/^just-role-[123]$/.test(verb)?ui.justificationRolesConfig(s):verb.startsWith('just-')?ui.justificationConfig(s):ui.config(s));
+  store.save();siteSync.requestUpdate(client);
+  return present(i,verb==='roles'||verb==='super'||verb==='log'?ui.shiftConfig(s,arg):verb==='presence'?ui.presenceConfig(s):verb.startsWith('just-')?ui.justificationConfig(s):ui.config(s));
  }
  return fail(i,'Seleção desconhecida.');
 }
@@ -574,6 +568,23 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   ses.reason=reason;ses.nonce=crypto.randomBytes(4).toString('hex');
   return present(i,ui.v2('⚠️ CONFIRMAR CANCELAMENTO',`**Cartão:** ${c.id}\n**Turno:** ${core.SHIFTS[c.shift]}\n**Membros:** ${ses.users.map(id=>`<@${id}>`).join(' • ')}\n**Cancelado por quê:** ${ui.safe(reason)}\n\nAs horas selecionadas serão invalidadas, mas o histórico permanecerá.`,
    [ui.row(ui.button(`cancel:confirm:${c.id}:${ses.nonce}`,'Confirmar cancelamento',ButtonStyle.Danger,'❌'))]));
+ }
+ if(prefix==='mod'&&verb==='just-visual'){
+  if(!(await isAdmin(i)))return fail(i,'Somente administradores podem configurar.');
+  const title=i.fields.getTextInputValue('title').trim();
+  const description=i.fields.getTextInputValue('description').trim();
+  const gif=i.fields.getTextInputValue('gif').trim();
+  if(!title||!description) return fail(i,'Título e descrição são obrigatórios.');
+  let customGif=null;
+  if(gif&&gif.toLowerCase()!=='padrao'){
+   let url;try{url=new URL(gif);}catch{return fail(i,'Informe um link válido para o GIF.');}
+   if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.gif'))return fail(i,'O GIF precisa ser HTTPS e terminar em .gif.');
+   customGif=gif.slice(0,500);
+  }
+  s.justifications.panelVisual={title,description,customGif};
+  store.save();siteSync.requestUpdate(client);
+  const updated=await refreshJustificationPanel(guild);
+  return present(i,ui.msg(updated?'✅ Aparência salva e painel de justificativas atualizado.':'✅ Configurações salvas. Não foi possível atualizar a mensagem publicada; confira as permissões do bot.'));
  }
  if(prefix==='mod'){
   if(!(await isAdmin(i)))return fail(i,'Somente administradores podem configurar.');
