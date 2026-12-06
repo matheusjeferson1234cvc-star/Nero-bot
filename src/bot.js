@@ -584,7 +584,7 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   s.justifications.panelVisual={title,description,customGif};
   store.save();siteSync.requestUpdate(client);
   const updated=await refreshJustificationPanel(guild);
-  return present(i,ui.msg(updated?'✅ Aparência salva e painel de justificativas atualizado.':'✅ Configurações salvas. Não foi possível atualizar a mensagem publicada; confira as permissões do bot.'));
+  return present(i,ui.justificationConfig(s,updated?'Aparência salva e painel atualizado.':'Aparência salva. Não foi possível atualizar a mensagem publicada; confira as permissões do bot.'));
  }
  if(prefix==='mod'){
   if(!(await isAdmin(i)))return fail(i,'Somente administradores podem configurar.');

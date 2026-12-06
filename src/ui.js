@@ -355,24 +355,27 @@ function justificationPanel(ephemeral=false,visual=null){
  c.addTextDisplayComponents(text('### 🕒 AUSÊNCIA EM TURNO\nInforme a data inicial, a quantidade de dias de serviço e o motivo. O sistema considera a escala e as folgas cadastradas.\n\n### 📅 AUSÊNCIA EM REUNIÃO\nSelecione a convocação correspondente e explique o motivo. A solicitação será analisada separadamente do registro de turno.'));
  c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  c.addTextDisplayComponents(text('### 📩 ACOMPANHAMENTO\nVocê receberá um protocolo e uma confirmação no privado. Após a análise, o resultado também será enviado por mensagem.\n-# Envie apenas as informações necessárias para explicar a ausência.'));
- c.addActionRowComponents(row(button('just:open','Enviar justificativa',ButtonStyle.Primary,'📝'),button('just:config','Configurações',ButtonStyle.Secondary,'⚙️')));
+ c.addActionRowComponents(row(button('just:open','Enviar justificativa',ButtonStyle.Primary,'📝'),button('just:config','',ButtonStyle.Secondary,'⚙️')));
  c.addTextDisplayComponents(text('-# NERO BOT • CENTRAL DE JUSTIFICATIVAS'));
  return {components:[c],flags:MessageFlags.IsComponentsV2|(ephemeral?MessageFlags.Ephemeral:0),allowedMentions:mentions,
   ...(gif?{}:{files:[new AttachmentBuilder(path.join(__dirname,'..','assets',banner),{name:banner})]})};
 }
-function justificationConfig(s){const j=s.justifications;
+function justificationConfig(s,notice=''){const j=s.justifications;
  const published=j.panel?.channelId?'<#'+j.panel.channelId+'>':'Painel ainda não publicado';
- return v2('📋 JUSTIFICATIVAS · CENTRAL DE CONFIGURAÇÃO',
-  '**Recebimento dos pedidos**\n'+
-  'Canal de análise: '+(j.reviewChannelId?'<#'+j.reviewChannelId+'>':'Não configurado')+'\n'+
-  'Canal de histórico: '+(j.logChannelId?'<#'+j.logChannelId+'>':'Mesmo canal de análise')+'\n\n'+
-  '**Painel público**\n'+published+'\n'+
-  'Título: '+safe(j.panelVisual?.title||'Justificativa de ausência')+'\n\n'+
-  'Configure os canais de recebimento e histórico e personalize a apresentação do painel. As alterações são salvas no banco do bot e permanecem após reinicializações.\n\n'+
-  '-# Aprovação ou recusa é feita pelos responsáveis do turno. Advertências são administradas exclusivamente no Painel Hierarquia.',
-  [row(button('cfg:just-review','Canal de análise',ButtonStyle.Primary,'📥'),button('cfg:just-log','Canal de histórico',ButtonStyle.Secondary,'🗂️')),
-   row(button('cfg:just-visual','Editar aparência',ButtonStyle.Secondary,'🎨')),
-   row(button('just:home','Voltar ao painel público',ButtonStyle.Secondary,'↩️'))],true,'purple')}
+ const body=(notice?'**'+safe(notice)+'**\\n\\n':'')+
+  '**📥 Recebimento dos pedidos**\\n'+
+  'Canal de análise: '+(j.reviewChannelId?'<#'+j.reviewChannelId+'>':'Não configurado')+'\\n'+
+  'Canal de histórico: '+(j.logChannelId?'<#'+j.logChannelId+'>':'Mesmo canal de análise')+'\\n\\n'+
+  '**🎨 Aparência do painel**\\n'+
+  'Painel publicado: '+published+'\\n'+
+  'Título: '+safe(j.panelVisual?.title||'Justificativa de ausência')+'\\n'+
+  'Descrição: '+safe(j.panelVisual?.description||'Solicite a análise de uma ausência pela Central de Horas.')+'\\n\\n'+
+  'Escolha os canais diretamente nesta tela. As alterações são salvas para este servidor. Use Editar aparência para mudar título, descrição e GIF.\\n\\n'+
+  '-# Aprovação ou recusa é feita pelos responsáveis do turno. Advertências são administradas exclusivamente no Painel Hierarquia.';
+ return v2('📋 JUSTIFICATIVAS · CONFIGURAÇÕES',body,
+  [channelSelect('save:just-review:all'),channelSelect('save:just-log:all'),
+   row(button('cfg:just-visual','Editar aparência',ButtonStyle.Secondary,'🎨'),button('just:home','Voltar ao painel público',ButtonStyle.Secondary,'↩️'))],true,'purple');
+}
 function notificationsConfig(s){const n=s.notifications;
  return v2('NOTIFICAÇÕES · MENSAGENS PRIVADAS',
  `**Comprovante por mensagem:** ${n.pointDm?'Ativado':'Desligado'}\n\n`+
