@@ -14,7 +14,15 @@ const ts=n=>'<t:'+Math.floor(n/1000)+':d>';
 function data(g){
  const root=store.get(g.id);
  root.hierarchy??={roles:[],managerRoles:[],showEmpty:false,count:true,titleStyle:'upper',history:[],banner:true};
- return root.hierarchy.discipline??={enabled:false,managerRoles:[],roleIds:[null,null,null],cards:[],pending:{},publicationChannelId:null};
+ const legacy=root.settings?.justifications||{};
+ const s=root.hierarchy.discipline??={enabled:false,managerRoles:[],roleIds:[null,null,null],cards:[],pending:{},publicationChannelId:null};
+ s.roleIds=Array.isArray(s.roleIds)?s.roleIds:[null,null,null];
+ while(s.roleIds.length<3)s.roleIds.push(null);
+ // Migra os três cargos e o canal que antes ficavam nas configurações de justificativa.
+ // Os dados antigos são preservados no banco para compatibilidade, mas não ativam automações.
+ for(let n=0;n<3;n++)if(!s.roleIds[n]&&legacy.warningRoles?.[n])s.roleIds[n]=legacy.warningRoles[n];
+ if(!s.publicationChannelId&&legacy.warningChannelId)s.publicationChannelId=legacy.warningChannelId;
+ return s;
 }
 function admin(i){return i.memberPermissions?.has(P.Administrator);}
 async function actor(i,s){
@@ -30,10 +38,9 @@ async function target(i,m,id){
 }
 function validRole(g,id){
  const r=g.roles.cache.get(id),root=store.get(g.id);
- const other=root.settings?.justifications?.warningRoles||[];
  const hierarchy=root.hierarchy||{};
  return r&&id!==g.id&&!r.managed&&r.editable&&r.permissions.bitfield===0n&&
- !other.includes(id)&&!hierarchy.roles?.includes(id)&&!hierarchy.managerRoles?.includes(id)&&!data(g).managerRoles.includes(id);
+ !hierarchy.roles?.includes(id)&&!hierarchy.managerRoles?.includes(id)&&!data(g).managerRoles.includes(id);
 }
 function ready(g,s){return s.roleIds.every(id=>validRole(g,id))&&new Set(s.roleIds).size===3;}
 function privateV2(i){return i.isMessageComponent()&&i.message?.flags?.has(F.Ephemeral)&&i.message.flags.has(F.IsComponentsV2);}
