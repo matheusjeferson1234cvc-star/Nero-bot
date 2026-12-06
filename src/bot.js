@@ -150,7 +150,6 @@ async function refreshPublished(guild, ref, makePayload, label) {
    fetchChannel: (g, id) => fetchText(g, id, `do painel de ${label}`),
    save: () => store.save()
   });
-  console.log(`[Painel ${label}] ${guild.name}: ${result.state}`);
   if (result.state === 'replaced-foreign') console.warn(`[Painel ${label}] Mensagem antiga de outro aplicativo não pode ser editada; uma nova foi publicada no canal salvo.`);
   return result.state !== 'unregistered';
  } catch (err) {
@@ -363,9 +362,8 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   const logId=s.justifications.logChannelId||s.justifications.reviewChannelId;
   if(logId&&(logId!==i.channelId||!reviewUpdated))try{const logCh=await fetchText(guild,logId,'de justificativas');await logCh.send(ui.justificationDecisionLog(j));logSent=true;}
    catch(err){console.warn('Não foi possível publicar o log de justificativa:',err.message);}
-  let synced=false;
-  try{synced=await siteSync.pushJustification(guild.id,j)}catch(err){console.warn('Justificativa salva no bot; site será atualizado na próxima sincronização:',err.message)}
-  return present(i,ui.msg('✅ Decisão registrada. '+(dmSent?'Membro notificado no PV.':'Não foi possível enviar o PV.')+(!reviewUpdated&&!logSent?' Não foi possível atualizar o registro visual.':'')+(synced?' Sincronização concluída.':'')));
+  try{await siteSync.pushJustification(guild.id,j)}catch(err){console.warn('Justificativa salva no bot; site será atualizado na próxima sincronização:',err.message)}
+  return present(i,ui.msg('✅ Decisão registrada. '+(dmSent?'Membro notificado no PV.':'Não foi possível enviar o PV.')+(!reviewUpdated&&!logSent?' Não foi possível atualizar o registro visual.':'')));
  }
  if(prefix==='warn'&&verb==='revoke'){
   if(!(await isAdmin(i)))return fail(i,'Somente administradores podem revogar advertências.');
