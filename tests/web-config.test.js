@@ -26,3 +26,16 @@ test('site antigo sem meta não apaga meta obrigatória alterada pelo Discord',(
  assert.equal(x.settings.mandatoryMinutes,180);
  assert.equal(res.changed,false);
 });
+
+test('advertências antigas são migradas para fluxo manual e removidas da configuração de justificativas',()=>{
+ const g=core.defaultGuild();
+ g.settings.justifications.warningChannelId='111111111111111111';
+ g.settings.justifications.warningRoles=['222222222222222222','333333333333333333','444444444444444444'];
+ g.settings.justifications.autoWarnings=true;
+ core.padGuild(g);
+ assert.equal(g.settings.justifications.autoWarnings,false);
+ const normalized=schema.normalize(g.settings);
+ assert.equal(normalized.justifications.autoWarnings,false);
+ assert.equal(normalized.justifications.warningChannelId,null);
+ assert.deepEqual(normalized.justifications.warningRoles,[null,null,null]);
+});

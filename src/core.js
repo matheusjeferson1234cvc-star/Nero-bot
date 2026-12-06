@@ -29,6 +29,8 @@ function padGuild(g){
  g.settings.panel={...base.panel,...existing.panel};
  g.settings.notifications={...base.notifications,...existing.notifications,receiptImage:false}; // Envio em imagem descontinuado; manter legado apenas para compatibilidade.
  g.settings.justifications={...base.justifications,...(existing.justifications||{})};
+ // Advertências automáticas foram descontinuadas: a aplicação agora é manual no Painel Hierarquia.
+ g.settings.justifications.autoWarnings=false;
  g.settings.justifications.panelVisual={...base.justifications.panelVisual,...(existing.justifications?.panelVisual||{})};
  if(!Array.isArray(g.settings.justifications.warningRoles)||g.settings.justifications.warningRoles.length!==3)g.settings.justifications.warningRoles=[null,null,null];
  if(!['team','individual'].includes(g.settings.pointMode))g.settings.pointMode='team';

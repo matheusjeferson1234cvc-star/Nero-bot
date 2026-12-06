@@ -160,12 +160,16 @@ test('painel de justificativas contém GIF dark animado e ação de envio',()=>{
  assert.ok(require('node:fs').statSync(require('node:path').join(__dirname,'../assets/justificacao-dark.gif')).size>1000);
 });
 
-test('configuração de justificativas tem canal de análise, log, avisos e botão voltar',()=>{
+test('configuração de justificativas tem canais, aparência e não contém advertências',()=>{
  const cfg=core.defaultSettings();
  const box=ui.justificationConfig(cfg).components[0];
  const ids=box.components.flatMap(c=>(c.components||[]).map(x=>x.customId)).filter(Boolean);
  assert.ok(ids.includes('cfg:just-review'));assert.ok(ids.includes('cfg:just-log'));
- assert.ok(ids.includes('cfg:just-warning'));assert.ok(ids.includes('just:home'));
+ assert.ok(ids.includes('cfg:just-visual'));assert.ok(ids.includes('just:home'));
+ assert.ok(!ids.some(id=>/warning|advert/i.test(id)));
+ const rendered=flattened(box);
+ assert.match(rendered,/Painel Hierarquia/);
+ assert.doesNotMatch(rendered,/Advertências automáticas/);
 });
 test('log de decisão distingue justificativa aprovada e recusada',()=>{
  const j={id:'JST-000001',userId:'111111111111111111',shift:'noite',date:'2026-11-06',reason:'Ausência autorizada pela administração',reviewerId:'222222222222222222'};

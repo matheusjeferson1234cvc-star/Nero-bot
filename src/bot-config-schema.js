@@ -46,8 +46,9 @@ function normalize(input){
  c.shifts={};for(const key of SHIFTS){const s=input.shifts?.[key];if(!s||!time(s.start)||!time(s.end))throw Error(`Horários inválidos: ${key}`);
   c.shifts[key]={start:s.start,end:s.end,roleIds:ids(s.roleIds,5,`Cargos de ${key}`),supervisorRoles:ids(s.supervisorRoles,5,`Responsáveis de ${key}`),logChannelId:id(s.logChannelId,`Logs de ${key}`)};
  }
- const j=input.justifications||{};if(!Array.isArray(j.warningRoles)||j.warningRoles.length!==3)throw Error('São necessários 3 campos para os cargos de advertência');
- c.justifications={reviewChannelId:id(j.reviewChannelId,'Canal de justificativas'),logChannelId:id(j.logChannelId,'Canal dos logs de justificativas'),warningChannelId:id(j.warningChannelId,'Canal de advertências'),warningRoles:j.warningRoles.map((r,n)=>id(r,`Cargo de advertência ${n+1}`)),autoWarnings:bool(j.autoWarnings,'Advertências automáticas')};
+ const j=input.justifications||{};
+ // A API mantém compatibilidade com clientes antigos, mas não aceita mais configurar advertências aqui.
+ c.justifications={reviewChannelId:id(j.reviewChannelId,'Canal de justificativas'),logChannelId:id(j.logChannelId,'Canal dos logs de justificativas'),warningChannelId:null,warningRoles:[null,null,null],autoWarnings:false};
  // Visual independente do painel de justificativas. O campo antigo `panel` (com
  // channelId/messageId) e preservado apenas no bot, jamais editado pela API.
  const jp=j.panelVisual||{};
@@ -58,7 +59,7 @@ function normalize(input){
  };
  if(!c.justifications.panelVisual.title||!c.justifications.panelVisual.description.trim())throw Error('Título e descrição do painel de justificativas são obrigatórios');
  if(c.justifications.panelVisual.customGif){try{const u=new URL(c.justifications.panelVisual.customGif);if(u.protocol!=='https:'||!u.pathname.toLowerCase().endsWith('.gif'))throw Error('formato')}catch{throw Error('O GIF das justificativas precisa ser HTTPS e terminar em .gif')}}
- if(c.justifications.autoWarnings&&(!c.justifications.reviewChannelId||!c.justifications.warningChannelId||c.justifications.warningRoles.some(r=>!r)||new Set(c.justifications.warningRoles).size!==3))throw Error('Configure o canal de análise, o canal de avisos e três cargos de advertência diferentes antes de ativar');
+
  const p=input.panel||{};c.panel={title:str(p.title,100,'Título do painel').trim(),description:str(p.description,1600,'Descrição do painel'),customGif:p.customGif==null||p.customGif===''?null:str(p.customGif,500,'GIF do painel')};
  if(!c.panel.title||!c.panel.description.trim())throw Error('O título e a descrição do painel são obrigatórios');
  if(c.panel.customGif){try{const u=new URL(c.panel.customGif);if(u.protocol!=='https:'||!u.pathname.toLowerCase().endsWith('.gif'))throw Error('formato')}catch{throw Error('O GIF precisa ser HTTPS e terminar em .gif')}}
