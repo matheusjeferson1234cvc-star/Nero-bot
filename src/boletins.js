@@ -4,8 +4,7 @@ const store=require('./store');
 const data=require('./boletins-data');
 const ui=require('./boletins-ui');
 const command=new SlashCommandBuilder().setName('painelboletim').setDescription('Publicar a Central de Boletins RP').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
-const configCommand=new SlashCommandBuilder().setName('configurarboletins').setDescription('Abrir as configurações da Central de Boletins').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
-const commands=[command,configCommand],drafts=new Map();
+const commands=[command],drafts=new Map();
 const key=i=>i.guildId+':'+i.user.id;
 const safe=v=>String(v||'—').replaceAll('@','@​').slice(0,1400);
 const money=v=>'R$ '+Number(v||0).toLocaleString('pt-BR');
@@ -21,7 +20,6 @@ function calcText(r){return r.articles.map(a=>'• **Art. '+a.id+' — '+a.name+
 async function publish(i,type,title,body,images){const s=config(store.get(i.guildId)),channelId=type==='BP'?s.prisonChannelId:s.vehicleChannelId;if(!channelId)return reply(i,{content:'⚠️ O canal deste tipo ainda não foi configurado. Peça a um administrador para abrir ⚙️ no painel.'});await i.deferReply({flags:MessageFlags.Ephemeral});let ch;try{ch=await i.guild.channels.fetch(channelId);}catch{}if(!ch?.isTextBased()||!ch.send)return i.editReply({content:'O canal configurado não está acessível. Revise as configurações do painel.'});const protocol=(type==='BP'?'BP-':'AV-')+String(type==='BP'?s.nextPrison++:s.nextVehicle++).padStart(6,'0');const createdAt=Date.now(),actorId=i.user.id;const full='**Protocolo:** '+protocol+'\n**Data:** '+new Date(createdAt).toLocaleString('pt-BR')+'\n**Responsável pelo registro:** <@'+actorId+'>\n\n'+body;await ch.send(ui.output(title,full,images));s.records.push({protocol,type:type==='BP'?'Boletim de prisão':'Apreensão de veículo',actorId,createdAt,channelId:ch.id,summary:String(body).replace(/\*\*/g,'').slice(0,300),images});if(s.records.length>200)s.records=s.records.slice(-200);store.save();drafts.delete(key(i));return i.editReply({content:'✅ Registro **'+protocol+'** publicado em <#'+ch.id+'>.'});}
 async function handle(i){
  if(i.isChatInputCommand()&&i.commandName==='painelboletim'){if(!admin(i))return reply(i,{content:'Somente administradores podem publicar o painel.'});const g=store.get(i.guildId);config(g);if(!i.channel?.send)return reply(i,{content:'Não foi possível publicar neste canal.'});const msg=await i.channel.send(ui.panel());g.boletins.panel={channelId:i.channel.id,messageId:msg.id};store.save();return reply(i,{content:'✅ Central de Boletins publicada. Configure canais e cargos pela engrenagem ⚙️.'});}
- if(i.isChatInputCommand()&&i.commandName==='configurarboletins'){if(!admin(i))return reply(i,{content:'Somente administradores podem configurar.'});return reply(i,ui.config(config(store.get(i.guildId))));}
  if(!i.customId?.startsWith('bl:'))return false;
  const parts=i.customId.split(':'),action=parts[1],arg=parts[2],page=Number(parts[3]||0),s=config(store.get(i.guildId));
  if(i.isButton()){
@@ -50,4 +48,4 @@ async function handle(i){
  }
  return false;
 }
-module.exports={command,configCommand,commands,handle};
+module.exports={command,commands,handle};
