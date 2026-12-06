@@ -86,6 +86,9 @@ async function handle(i,client){
   const config={participantRoles:ids('participantRoles'),reviewerRoles:ids('reviewerRoles'),autoLogChannelId:channels[0]||'',resultChannelId:channels[1]||'',reviewChannelId:channels[2]||'',bannerUrl:get('bannerUrl')};
   if(!config.participantRoles.length||!config.participantRoles.every(id)||!config.reviewerRoles.every(id))throw Error('Informe IDs de cargos Discord válidos.');
   if(!id(config.autoLogChannelId)||!id(config.resultChannelId)||!id(config.reviewChannelId)||new Set([config.autoLogChannelId,config.resultChannelId,config.reviewChannelId]).size!==3)throw Error('Informe três canais diferentes e válidos: autolog, resultado e análise.');
+  const [guildRoles,guildChannels]=await Promise.all([i.guild.roles.fetch(),i.guild.channels.fetch()]);
+  if(config.participantRoles.some(r=>!guildRoles.has(r)||guildRoles.get(r).managed)||config.reviewerRoles.some(r=>!guildRoles.has(r)||guildRoles.get(r).managed))throw Error('Um dos cargos não pertence a este servidor.');
+  if([config.autoLogChannelId,config.resultChannelId,config.reviewChannelId].some(id=>!guildChannels.get(id)?.isTextBased()))throw Error('Um dos canais não pertence a este servidor ou não aceita mensagens.');
   if(config.bannerUrl){const u=new URL(config.bannerUrl);if(u.protocol!=='https:'||!/^https:\/\//.test(config.bannerUrl))throw Error('O banner precisa usar HTTPS.');}
   const saved=await request(i.guildId,'POST',{action:'settings',config,actorId:i.user.id});
   await refreshPanel(i.guild,saved.config||config).catch(e=>console.warn('[Metas] Não foi possível atualizar o painel:',e.message));
@@ -95,13 +98,13 @@ async function handle(i,client){
   await i.deferReply({ephemeral:true});
   const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim(),description=i.fields.getTextInputValue('description').trim();
   if(!name||!rpId||description.length<5)return i.editReply('Preencha nome, ID RP e uma descrição válida.');
+  const config=(await request(i.guildId)).config||{};
+  const participant=await i.guild.members.fetch(i.user.id);
+  if(!(config.participantRoles||[]).some(r=>participant.roles.cache.has(r)))return i.editReply('Seu usuário não possui um dos cargos participantes configurados.');
   await i.editReply('📷 Agora envie **uma imagem** neste canal para comprovar sua meta. Você tem 5 minutos. A imagem é obrigatória.');
   const collected=await i.channel.awaitMessages({filter:m=>m.author.id===i.user.id&&m.attachments.some(a=>(a.contentType||'').startsWith('image/')),max:1,time:300000,errors:['time']}).catch(()=>null);
   if(!collected?.size)return i.followUp({content:'⏰ Tempo esgotado. Nenhuma meta foi registrada; tente novamente.',ephemeral:true});
   const attachment=collected.first().attachments.find(a=>(a.contentType||'').startsWith('image/'));
-  const config=(await request(i.guildId)).config||{};
-  const participant=await i.guild.members.fetch(i.user.id);
-  if(!(config.participantRoles||[]).some(r=>participant.roles.cache.has(r)))return i.followUp({content:'Seu usuário não possui um dos cargos participantes configurados.',ephemeral:true});
   const saved=await request(i.guildId,'POST',{action:'submit',userId:i.user.id,displayName:name,rpId,description,evidenceUrl:attachment.url,day:dayAt()});
   const review=await i.guild.channels.fetch(config.reviewChannelId).catch(()=>null);
   if(review?.isTextBased()){
