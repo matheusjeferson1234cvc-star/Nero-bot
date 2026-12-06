@@ -366,17 +366,17 @@ function justificationConfig(s,notice=''){const j=s.justifications;
   '**1. 📥 Canal de análise**\n'+
   'Recebe os pedidos enviados pelos membros. É aqui que a equipe aprova ou recusa cada justificativa.\n'+
   '**Configurado:** '+(j.reviewChannelId?'<#'+j.reviewChannelId+'>':'⚠️ Escolha um canal')+'\n\n'+
-  '**2. 🗂️ Canal de histórico**\n'+
-  'Guarda os registros das decisões e justificativas. Se não escolher um canal separado, o histórico usa o canal de análise.\n'+
+  '**2. 🧾 Log de aprovação e reprovação**\n'+
+  'Publica somente o resultado das análises. Se não escolher outro canal, as decisões ficam no canal de análise.\n'+
   '**Configurado:** '+(j.logChannelId?'<#'+j.logChannelId+'>':'Usa o canal de análise')+'\n\n'+
   '**3. 🎨 Aparência do painel**\n'+
   'Painel publicado: '+published+'\n'+
   'Título: '+safe(j.panelVisual?.title||'Justificativa de ausência')+'\n'+
   'Descrição: '+safe(j.panelVisual?.description||'Solicite a análise de uma ausência pela Central de Horas.')+'\n\n'+
-  '-# Selecione um canal em cada campo abaixo. Os dois são independentes; não precisa configurar um canal de histórico separado. As alterações são salvas neste servidor.';
+  '-# Configure o canal de análise e, se quiser, um canal separado para decisões. As alterações são salvas neste servidor.';
  return v2('📋 JUSTIFICATIVAS · CONFIGURAÇÕES',body,
   [channelSelect('save:just-review:all','1/2 • Canal que recebe os pedidos'),
-   channelSelect('save:just-log:all','2/2 • Canal do histórico das decisões'),
+   channelSelect('save:just-log:all','2/2 • Log de aprovação/reprovação'),
    row(button('cfg:just-visual','Editar aparência',ButtonStyle.Secondary,'🎨'),button('just:home','Voltar ao painel público',ButtonStyle.Secondary,'↩️'))],true,'purple');
 }
 function notificationsConfig(s){const n=s.notifications;
