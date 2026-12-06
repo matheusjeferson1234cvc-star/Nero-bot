@@ -164,7 +164,7 @@ test('configuração de justificativas tem canais, aparência e não contém adv
  const cfg=core.defaultSettings();
  const box=ui.justificationConfig(cfg).components[0];
  const ids=box.components.flatMap(c=>(c.components||[]).map(x=>x.customId)).filter(Boolean);
- assert.ok(ids.includes('cfg:just-review'));assert.ok(ids.includes('cfg:just-log'));
+ assert.ok(ids.includes('save:just-review:all'));assert.ok(ids.includes('save:just-log:all'));
  assert.ok(ids.includes('cfg:just-visual'));assert.ok(ids.includes('just:home'));
  assert.ok(!ids.some(id=>/warning|advert/i.test(id)));
  const rendered=flattened(box);
