@@ -1,14 +1,12 @@
 'use strict';
-
-// Catálogo isolado do módulo de boletins. Valores em minutos e reais (R$).
-const CATEGORIES = [
+const CATEGORIES=[
  {id:'pessoa',name:'Crimes contra a pessoa',emoji:'👤'},
  {id:'armas',name:'Armas e violência',emoji:'🛡️'},
  {id:'patrimonio',name:'Crimes patrimoniais',emoji:'🏦'},
  {id:'organizacao',name:'Organização e facção',emoji:'🚨'},
- {id:'ordem',name:'Trânsito e ordem pública',emoji:'🚦'}
+ {id:'ordem',name:'Outros crimes e ordem pública',emoji:'📋'}
 ];
-const ARTICLES = [
+const ARTICLES=[
  {id:'01',name:'Homicídio doloso',category:'pessoa',normal:40,reduced:32,increased:52,fine:3500},
  {id:'02',name:'Tentativa de homicídio',category:'pessoa',normal:30,reduced:24,increased:39,fine:1500},
  {id:'03',name:'Homicídio qualificado',category:'pessoa',normal:60,reduced:48,increased:78,fine:7000},
@@ -33,22 +31,20 @@ const ARTICLES = [
  {id:'09',name:'Formação de quadrilha',category:'organizacao',normal:35,reduced:28,increased:46,fine:2500},
  {id:'10',name:'Corrupção ativa',category:'organizacao',normal:30,reduced:24,increased:39,fine:3000},
  {id:'11',name:'Lavagem de dinheiro',category:'organizacao',normal:30,reduced:24,increased:39,fine:3500},
- {id:'15',name:'Direção perigosa',category:'ordem',normal:10,reduced:8,increased:13,fine:2000},
- {id:'16',name:'Fuga da polícia',category:'ordem',normal:15,reduced:12,increased:20,fine:3000},
+ {id:'15',name:'Direção perigosa',category:'ordem',normal:10,reduced:8,increased:13,fine:2000,form:'traffic'},
+ {id:'16',name:'Fuga da polícia',category:'ordem',normal:15,reduced:12,increased:20,fine:3000,form:'traffic'},
  {id:'19',name:'Atrapalhar recrutamento',category:'ordem',normal:60,reduced:48,increased:78,fine:1200},
- {id:'22',name:'Corrida ilegal',category:'ordem',normal:15,reduced:12,increased:20,bail:3000,fine:2000},
+ {id:'22',name:'Corrida ilegal',category:'ordem',normal:15,reduced:12,increased:20,bail:3000,fine:2000,form:'traffic'},
  {id:'29',name:'Uso indevido de canais públicos',category:'ordem',normal:40,reduced:32,increased:52,fine:2500},
  {id:'30',name:'Posse de ferramentas ilegais (RP)',category:'ordem',normal:15,reduced:12,increased:20,bail:2600,fine:1800},
  {id:'31',name:'Ocultação facial',category:'ordem',normal:25,reduced:20,increased:33,bail:5000,fine:2000}
 ];
-function calculate(selected,mode,quantities={},cap=Infinity){
- const articles=selected.map(id=>ARTICLES.find(a=>a.id===id)).filter(Boolean);
+const GENERAL_ARTICLES=ARTICLES.filter(a=>a.form!=='traffic');
+const TRAFFIC_ARTICLES=ARTICLES.filter(a=>a.form==='traffic');
+function calculate(selected,mode='normal',quantities={},cap=Infinity){
+ const articles=[...new Set(selected)].map(id=>ARTICLES.find(a=>a.id===id)).filter(Boolean);
  let minutes=0,fine=0,bail=0;
- for(const a of articles){
-  minutes+=a[mode]||a.normal;
-  fine+=a.fine||0;bail+=a.bail||0;
-  if(a.unitFine)fine+=a.unitFine*Math.max(0,Number(quantities[a.id])||0);
- }
+ for(const a of articles){minutes+=a[mode]||a.normal;fine+=a.fine||0;bail+=a.bail||0;if(a.unitFine)fine+=a.unitFine*Math.max(0,Number(quantities[a.id])||0);}
  return {articles,minutes:Math.min(minutes,Number.isFinite(cap)?cap:minutes),rawMinutes:minutes,fine,bail,capApplied:Number.isFinite(cap)&&minutes>cap};
 }
-module.exports={CATEGORIES,ARTICLES,calculate};
+module.exports={CATEGORIES,ARTICLES,GENERAL_ARTICLES,TRAFFIC_ARTICLES,calculate};
