@@ -2,7 +2,7 @@
 const path=require('node:path');
 const {ContainerBuilder,TextDisplayBuilder,MediaGalleryBuilder,MediaGalleryItemBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,StringSelectMenuBuilder,ChannelSelectMenuBuilder,ChannelType,MessageFlags,AttachmentBuilder,ModalBuilder,TextInputBuilder,TextInputStyle}=require('discord.js');
 const data=require('./boletins-data');
-const asset='org-punicoes.gif';
+const asset='org-central.gif';
 const row=(...items)=>new ActionRowBuilder().addComponents(...items);
 const btn=(id,label,style=ButtonStyle.Secondary,emoji)=>{const b=new ButtonBuilder().setCustomId(id).setStyle(style);if(label)b.setLabel(label);if(emoji)b.setEmoji(emoji);return b;};
 const v2=(title,body,rows=[])=>{const c=new ContainerBuilder().setAccentColor(0xb91c1c);c.addTextDisplayComponents(new TextDisplayBuilder().setContent('## '+title));if(body)c.addTextDisplayComponents(new TextDisplayBuilder().setContent(body));for(const r of rows)c.addActionRowComponents(r);return {components:[c],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}};};
