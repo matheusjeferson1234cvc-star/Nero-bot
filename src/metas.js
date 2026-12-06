@@ -1,7 +1,9 @@
 'use strict';
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
- ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder
+ ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder,
+ ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,RoleSelectMenuBuilder,ChannelSelectMenuBuilder,
+ MediaGalleryBuilder,MediaGalleryItemBuilder,MessageFlags,ChannelType
 }=require('discord.js');
 const path=require('node:path');
 const sharp=require('sharp');
@@ -20,18 +22,36 @@ async function request(guildId,method='GET',body){
 }
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
 const panelCache=new Map();
+const settingsDrafts=new Map();
 const closing=new Set();
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
 async function panel(config={}){
- const embed=new EmbedBuilder().setColor(0xe32d4d).setTitle('🎯 SISTEMA DE METAS DIÁRIAS')
-  .setDescription('Registre sua meta do dia com seu nome, ID RP, descrição e uma imagem obrigatória como comprovante.\n\n**Período:** começa às **00:00** e termina às **00:00** do dia seguinte, no horário de Brasília.\n\nA administração analisa os comprovantes. Ao fechar o dia, o Nero publica automaticamente quem cumpriu e quem não cumpriu a meta.')
-  .setFooter({text:'NERO BOT • METAS DIÁRIAS'});
+ const container=new ContainerBuilder().setAccentColor(0xe32d4d);
  let files=[];
- if(config.bannerUrl)embed.setImage(config.bannerUrl);
- else{const png=await sharp(path.join(__dirname,'..','assets','metas-banner.svg')).png().toBuffer();embed.setImage('attachment://metas-banner.png');files=[new AttachmentBuilder(png,{name:'metas-banner.png'})];}
- return {embeds:[embed],components:[row(btn('metas:register','Registrar meta',ButtonStyle.Success,'📝'),btn('metas:settings','Configurações',ButtonStyle.Secondary,'⚙️'))],...(files.length?{files}:{})};
+ if(config.bannerUrl){
+  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(config.bannerUrl)));
+ }else{
+  const png=await sharp(path.join(__dirname,'..','assets','metas-banner.svg')).png().toBuffer();
+  files=[new AttachmentBuilder(png,{name:'metas-banner.png'})];
+  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://metas-banner.png')));
+ }
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent(
+  '# 🎯 SISTEMA DE METAS DIÁRIAS\n' +
+  'Registre sua meta do dia com nome, ID RP, descrição e uma imagem obrigatória como comprovante.\n\n' +
+  '**🕛 Período:** das 00:00 às 00:00 do dia seguinte (horário de Brasília).\n' +
+  '**📋 Análise:** a administração avalia os comprovantes enviados.\n' +
+  '**📊 Resultado:** ao encerrar o dia, o Nero publica quem cumpriu e quem não cumpriu a meta.'
+ ));
+ container.addSeparatorComponents(new SeparatorBuilder());
+ container.addActionRowComponents(row(
+  btn('metas:register','Registrar meta',ButtonStyle.Success,'📝'),
+  btn('metas:settings','Configurações',ButtonStyle.Secondary,'⚙️')
+ ));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# NERO BOT • METAS DIÁRIAS'));
+ return {components:[container],flags:MessageFlags.IsComponentsV2,...(files.length?{files}:{})};
 }
+
 function registerModal(){
  const m=new ModalBuilder().setCustomId('metas:submit').setTitle('Registrar meta diária');
  const fields=[
@@ -42,17 +62,50 @@ function registerModal(){
  for(const [id,label,placeholder,style,max] of fields)m.addComponents(row(new TextInputBuilder().setCustomId(id).setLabel(label).setPlaceholder(placeholder).setStyle(style).setMaxLength(max).setRequired(true)));
  return m;
 }
+const draftKey=i=>i.guildId+':'+i.user.id;
 function settingsModal(config={}){
- const m=new ModalBuilder().setCustomId('metas:save-settings').setTitle('Configurações das metas');
- const fields=[
-  ['participantRoles','Cargos participantes (IDs separados por vírgula)',(config.participantRoles||[]).join(', '),TextInputStyle.Paragraph,900],
-  ['reviewerRoles','Cargos que analisam (IDs separados por vírgula)',(config.reviewerRoles||[]).join(', '),TextInputStyle.Paragraph,900],
-  ['channels','IDs dos canais: autolog, resultado, análise (separados por vírgula)',[config.autoLogChannelId,config.resultChannelId,config.reviewChannelId].join(', '),TextInputStyle.Paragraph,100],
-  ['bannerUrl','URL HTTPS do banner (opcional)',config.bannerUrl||'',TextInputStyle.Short,500]
- ];
- for(const [id,label,value,style,max] of fields){const input=new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setMaxLength(max).setRequired(id!=='bannerUrl');if(value)input.setValue(String(value).slice(0,max));m.addComponents(row(input));}
- return m;
+ const m=new ModalBuilder().setCustomId('metas:banner').setTitle('Banner do painel');
+ const input=new TextInputBuilder().setCustomId('bannerUrl').setLabel('URL HTTPS do banner (vazio para remover)').setPlaceholder('https://...').setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(false);
+ if(config.bannerUrl)input.setValue(String(config.bannerUrl).slice(0,500));
+ return m.addComponents(row(input));
 }
+function settingsPayload(config){
+ const c=new ContainerBuilder().setAccentColor(0xe32d4d);
+ const roleText=list=>list?.length?list.map(x=>'<@&'+x+'>').join(' • '):'Nenhum selecionado';
+ const channelText=id=>id?'<#'+id+'>':'Não configurado';
+ c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
+  '# ⚙️ CONFIGURAÇÕES • METAS\n' +
+  'Selecione os cargos e canais diretamente nas listas abaixo. Depois, clique em **Salvar configurações**.\n\n' +
+  '**👥 Participantes:** '+roleText(config.participantRoles)+'\n' +
+  '**🛡️ Avaliadores:** '+roleText(config.reviewerRoles)+'\n' +
+  '**🧾 Autolog:** '+channelText(config.autoLogChannelId)+'\n' +
+  '**📊 Resultado diário:** '+channelText(config.resultChannelId)+'\n' +
+  '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
+  '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')
+ ));
+ c.addSeparatorComponents(new SeparatorBuilder());
+ c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 1. Cargos'));
+ c.addActionRowComponents(new ActionRowBuilder().addComponents(
+  new RoleSelectMenuBuilder().setCustomId('metas:cfg:participants').setPlaceholder('Selecionar cargos participantes').setMinValues(1).setMaxValues(25)
+ ));
+ c.addActionRowComponents(new ActionRowBuilder().addComponents(
+  new RoleSelectMenuBuilder().setCustomId('metas:cfg:reviewers').setPlaceholder('Selecionar cargos avaliadores (opcional)').setMinValues(0).setMaxValues(25)
+ ));
+ c.addSeparatorComponents(new SeparatorBuilder());
+ c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 2. Canais'));
+ const channelSelect=(customId,placeholder)=>new ChannelSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1);
+ c.addActionRowComponents(new ActionRowBuilder().addComponents(channelSelect('metas:cfg:autolog','Selecionar canal de autolog')));
+ c.addActionRowComponents(new ActionRowBuilder().addComponents(channelSelect('metas:cfg:result','Selecionar canal de resultado diário')));
+ c.addActionRowComponents(new ActionRowBuilder().addComponents(channelSelect('metas:cfg:review','Selecionar canal de análise')));
+ c.addSeparatorComponents(new SeparatorBuilder());
+ c.addActionRowComponents(row(
+  btn('metas:cfg:save','Salvar configurações',ButtonStyle.Success,'💾'),
+  btn('metas:cfg:banner','Alterar banner',ButtonStyle.Secondary,'🖼️'),
+  btn('metas:cfg:cancel','Cancelar',ButtonStyle.Danger,'✖️')
+ ));
+ return {components:[c],flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral,allowedMentions:{parse:[]}};
+}
+
 async function refreshPanel(guild,config){
  const ref=config.panel;
  if(!ref?.channelId||!ref?.messageId)return;
@@ -77,26 +130,61 @@ async function handle(i,client){
  if(i.isChatInputCommand()&&i.commandName==='painelmetas'){await publish(i);return true;}
  if(i.isButton()&&i.customId==='metas:register'){await i.showModal(registerModal());return true;}
  if(i.isButton()&&i.customId==='metas:settings'){
-  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as Metas.',ephemeral:true});
-  await i.showModal(settingsModal({}));return true;
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as Metas.',flags:MessageFlags.Ephemeral});
+  const config=(await request(i.guildId)).config||{};
+  settingsDrafts.set(draftKey(i),{...config,participantRoles:[...(config.participantRoles||[])],reviewerRoles:[...(config.reviewerRoles||[])]});
+  return i.reply(settingsPayload(settingsDrafts.get(draftKey(i))));
  }
- if(i.isModalSubmit()&&i.customId==='metas:save-settings'){
-  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',ephemeral:true});
-  await i.deferReply({ephemeral:true});
-  const get=k=>i.fields.getTextInputValue(k).trim();
-  const ids=k=>get(k).split(/[\s,;]+/).filter(Boolean);
-  const channels=get('channels').split(/[\s,;]+/).filter(Boolean);
-  const config={participantRoles:ids('participantRoles'),reviewerRoles:ids('reviewerRoles'),autoLogChannelId:channels[0]||'',resultChannelId:channels[1]||'',reviewChannelId:channels[2]||'',bannerUrl:get('bannerUrl')};
-  if(!config.participantRoles.length||!config.participantRoles.every(id)||!config.reviewerRoles.every(id))throw Error('Informe IDs de cargos Discord válidos.');
-  if(!id(config.autoLogChannelId)||!id(config.resultChannelId)||!id(config.reviewChannelId)||new Set([config.autoLogChannelId,config.resultChannelId,config.reviewChannelId]).size!==3)throw Error('Informe três canais diferentes e válidos: autolog, resultado e análise.');
+ if(i.isRoleSelectMenu()&&['metas:cfg:participants','metas:cfg:reviewers'].includes(i.customId)){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  const draft=settingsDrafts.get(draftKey(i))||{};
+  draft[i.customId.endsWith('participants')?'participantRoles':'reviewerRoles']=i.values;
+  settingsDrafts.set(draftKey(i),draft);
+  return i.update(settingsPayload(draft));
+ }
+ if(i.isChannelSelectMenu()&&i.customId.startsWith('metas:cfg:')){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  const draft=settingsDrafts.get(draftKey(i))||{};
+  const key={autolog:'autoLogChannelId',result:'resultChannelId',review:'reviewChannelId'}[i.customId.split(':').at(-1)];
+  if(!key)return i.reply({content:'Seletor inválido.',flags:MessageFlags.Ephemeral});
+  draft[key]=i.values[0];settingsDrafts.set(draftKey(i),draft);
+  return i.update(settingsPayload(draft));
+ }
+ if(i.isButton()&&i.customId==='metas:cfg:banner'){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  return i.showModal(settingsModal(settingsDrafts.get(draftKey(i))||{}));
+ }
+ if(i.isModalSubmit()&&i.customId==='metas:banner'){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  const draft=settingsDrafts.get(draftKey(i))||{};
+  const value=i.fields.getTextInputValue('bannerUrl').trim();
+  if(value){try{const u=new URL(value);if(u.protocol!=='https:')throw Error();}catch{return i.reply({content:'Informe uma URL HTTPS válida para o banner.',flags:MessageFlags.Ephemeral});}}
+  draft.bannerUrl=value;settingsDrafts.set(draftKey(i),draft);
+  return i.reply(settingsPayload(draft));
+ }
+ if(i.isButton()&&i.customId==='metas:cfg:cancel'){
+  settingsDrafts.delete(draftKey(i));
+  const c=new ContainerBuilder().setAccentColor(0x64748b).addTextDisplayComponents(new TextDisplayBuilder().setContent('## Configuração cancelada\nNenhuma alteração foi salva.'));
+  return i.update({components:[c],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+ }
+ if(i.isButton()&&i.customId==='metas:cfg:save'){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  await i.deferUpdate();
+  const config=settingsDrafts.get(draftKey(i))||{};
+  if(!Array.isArray(config.participantRoles)||!config.participantRoles.length||!config.participantRoles.every(id))return i.followUp({content:'Selecione pelo menos um cargo participante.',flags:MessageFlags.Ephemeral});
+  if(!Array.isArray(config.reviewerRoles))config.reviewerRoles=[];
+  if(!id(config.autoLogChannelId)||!id(config.resultChannelId)||!id(config.reviewChannelId))return i.followUp({content:'Selecione os três canais: autolog, resultado diário e análise.',flags:MessageFlags.Ephemeral});
+  if(new Set([config.autoLogChannelId,config.resultChannelId,config.reviewChannelId]).size!==3)return i.followUp({content:'Cada função precisa usar um canal diferente.',flags:MessageFlags.Ephemeral});
   const [guildRoles,guildChannels]=await Promise.all([i.guild.roles.fetch(),i.guild.channels.fetch()]);
-  if(config.participantRoles.some(r=>!guildRoles.has(r)||guildRoles.get(r).managed)||config.reviewerRoles.some(r=>!guildRoles.has(r)||guildRoles.get(r).managed))throw Error('Um dos cargos não pertence a este servidor.');
-  if([config.autoLogChannelId,config.resultChannelId,config.reviewChannelId].some(id=>!guildChannels.get(id)?.isTextBased()))throw Error('Um dos canais não pertence a este servidor ou não aceita mensagens.');
-  if(config.bannerUrl){const u=new URL(config.bannerUrl);if(u.protocol!=='https:'||!/^https:\/\//.test(config.bannerUrl))throw Error('O banner precisa usar HTTPS.');}
+  if([...config.participantRoles,...config.reviewerRoles].some(r=>!guildRoles.has(r)||guildRoles.get(r).managed))return i.followUp({content:'Um dos cargos selecionados não pertence a este servidor ou não pode ser usado.',flags:MessageFlags.Ephemeral});
+  if([config.autoLogChannelId,config.resultChannelId,config.reviewChannelId].some(channelId=>![ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(guildChannels.get(channelId)?.type)))return i.followUp({content:'Um dos canais selecionados não aceita mensagens.',flags:MessageFlags.Ephemeral});
   const saved=await request(i.guildId,'POST',{action:'settings',config,actorId:i.user.id});
+  settingsDrafts.delete(draftKey(i));
   await refreshPanel(i.guild,saved.config||config).catch(e=>console.warn('[Metas] Não foi possível atualizar o painel:',e.message));
-  return i.editReply({content:'✅ Configurações salvas. O site e o Discord usam a mesma configuração.'});
+  const done=new ContainerBuilder().setAccentColor(0x22c55e).addTextDisplayComponents(new TextDisplayBuilder().setContent('## ✅ CONFIGURAÇÕES SALVAS\nAs configurações foram atualizadas. O painel público também foi sincronizado.'));
+  return i.editReply({components:[done],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
  }
+
  if(i.isModalSubmit()&&i.customId==='metas:submit'){
   await i.deferReply({ephemeral:true});
   const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim(),description=i.fields.getTextInputValue('description').trim();
