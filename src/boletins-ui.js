@@ -14,15 +14,15 @@ function config(s){
  const prison=new ChannelSelectMenuBuilder().setCustomId('bl:channel:prison').setPlaceholder('Selecionar canal de boletins de prisão').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1);
  const vehicle=new ChannelSelectMenuBuilder().setCustomId('bl:channel:vehicle').setPlaceholder('Selecionar canal de apreensão de veículos').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1);
  const recent=s.records.slice(-3).reverse();
- const recentText=recent.length?recent.map(r=>'• **'+r.protocol+'** — '+r.type+' · '+new Date(r.createdAt).toLocaleString('pt-BR')).join('\\n'):'Ainda não há boletins registrados.';
+ const recentText=recent.length?recent.map(r=>'• **'+r.protocol+'** — '+r.type+' · '+new Date(r.createdAt).toLocaleString('pt-BR')).join('\n'):'Ainda não há boletins registrados.';
  const c=new ContainerBuilder().setAccentColor(0xb91c1c);
- c.addTextDisplayComponents(new TextDisplayBuilder().setContent('# ⚙️ CENTRAL DE CONFIGURAÇÕES\\n-# NERO BOT • BOLETINS RP\\nGerencie os destinos, as regras e os registros do sistema em um só lugar.'));
- c.addTextDisplayComponents(new TextDisplayBuilder().setContent('## 📬 DESTINOS DE PUBLICAÇÃO\\n**📄 Boletim de prisão**\\nCanal atual: '+(s.prisonChannelId?'<#'+s.prisonChannelId+'>':'⚠️ Não configurado')+'\\n**🚘 Apreensão de veículos**\\nCanal atual: '+(s.vehicleChannelId?'<#'+s.vehicleChannelId+'>':'⚠️ Não configurado')+'\\n-# Selecione os canais existentes abaixo. O Nero não cria canais nem categorias.'));
+ c.addTextDisplayComponents(new TextDisplayBuilder().setContent('# ⚙️ CENTRAL DE CONFIGURAÇÕES\n-# NERO BOT • BOLETINS RP\nGerencie os destinos, as regras e os registros do sistema em um só lugar.'));
+ c.addTextDisplayComponents(new TextDisplayBuilder().setContent('## 📬 DESTINOS DE PUBLICAÇÃO\n**📄 Boletim de prisão**\nCanal atual: '+(s.prisonChannelId?'<#'+s.prisonChannelId+'>':'⚠️ Não configurado')+'\n**🚘 Apreensão de veículos**\nCanal atual: '+(s.vehicleChannelId?'<#'+s.vehicleChannelId+'>':'⚠️ Não configurado')+'\n-# Selecione os canais existentes abaixo. O Nero não cria canais nem categorias.'));
  c.addActionRowComponents(row(prison));
  c.addActionRowComponents(row(vehicle));
- c.addTextDisplayComponents(new TextDisplayBuilder().setContent('## ⏱️ REGRAS DO BOLETIM DE PRISÃO\\n**Limite máximo:** '+s.maxMinutes+' minutos\\n-# O limite é aplicado automaticamente ao cálculo dos artigos.'));
+ c.addTextDisplayComponents(new TextDisplayBuilder().setContent('## ⏱️ REGRAS DO BOLETIM DE PRISÃO\n**Limite máximo:** '+s.maxMinutes+' minutos\n-# O limite é aplicado automaticamente ao cálculo dos artigos.'));
  c.addActionRowComponents(row(btn('bl:setcap','Editar limite',ButtonStyle.Secondary,'⏱️')));
- c.addTextDisplayComponents(new TextDisplayBuilder().setContent('## 🗂️ HISTÓRICO\\n**Total de registros salvos:** '+s.records.length+'\\n**Últimos registros:**\\n'+recentText));
+ c.addTextDisplayComponents(new TextDisplayBuilder().setContent('## 🗂️ HISTÓRICO\n**Total de registros salvos:** '+s.records.length+'\n**Últimos registros:**\n'+recentText));
  c.addActionRowComponents(row(btn('bl:history','Abrir histórico completo',ButtonStyle.Secondary,'🗂️'),btn('bl:home','Voltar ao painel',ButtonStyle.Secondary,'↩️')));
  return {components:[c],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}};
 }
