@@ -44,7 +44,7 @@ const TRAFFIC_ARTICLES=ARTICLES.filter(a=>a.form==='traffic');
 function calculate(selected,mode='normal',quantities={},cap=Infinity){
  const articles=[...new Set(selected)].map(id=>ARTICLES.find(a=>a.id===id)).filter(Boolean);
  let minutes=0,fine=0,bail=0;
- for(const a of articles){minutes+=a[mode]||a.normal;fine+=a.fine||0;bail+=a.bail||0;if(a.unitFine)fine+=a.unitFine*Math.max(0,Number(quantities[a.id])||0);}
- return {articles,minutes:Math.min(minutes,Number.isFinite(cap)?cap:minutes),rawMinutes:minutes,fine,bail,capApplied:Number.isFinite(cap)&&minutes>cap};
+ for(const a of articles){const configured=Number(a[mode]);const base=Number(a.normal)||0;const penalty=mode==='reduced'?(Number.isFinite(configured)?Math.min(base,configured):base):(Number.isFinite(configured)?configured:base);minutes+=penalty;fine+=a.fine||0;bail+=a.bail||0;if(a.unitFine)fine+=a.unitFine*Math.max(0,Number(quantities[a.id])||0);}
+ return {articles,minutes,rawMinutes:minutes,fine,bail,capApplied:false};
 }
 module.exports={CATEGORIES,ARTICLES,GENERAL_ARTICLES,TRAFFIC_ARTICLES,calculate};
