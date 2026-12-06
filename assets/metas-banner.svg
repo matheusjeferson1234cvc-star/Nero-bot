@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400">
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#08090d"/><stop offset="1" stop-color="#241017"/></linearGradient><linearGradient id="red"><stop stop-color="#ff405b"/><stop offset="1" stop-color="#a70d2c"/></linearGradient></defs>
+<rect width="1200" height="400" rx="28" fill="url(#bg)"/><circle cx="1010" cy="170" r="220" fill="#b51234" opacity=".16"/><path d="M0 340 350 0h110L110 400H0Z" fill="#f02e50" opacity=".12"/><path d="M760 400 1060 0h70L830 400Z" fill="#f02e50" opacity=".2"/>
+<rect x="72" y="72" width="9" height="256" rx="4" fill="url(#red)"/><text x="112" y="165" fill="#ff526d" font-family="Arial,sans-serif" font-size="24" font-weight="700" letter-spacing="8">NERO BOT • SISTEMA DI GESTÃO</text><text x="108" y="250" fill="#fff" font-family="Arial,sans-serif" font-size="82" font-weight="800" letter-spacing="2">METAS DIÁRIAS</text><text x="114" y="302" fill="#d2c7cb" font-family="Arial,sans-serif" font-size="25">REGISTRO • COMPROVANTE • RESULTADO AUTOMÁTICO</text>
+<circle cx="1065" cy="205" r="64" fill="none" stroke="#f13b5b" stroke-width="8"/><path d="M1065 164v42l30 19" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><circle cx="1065" cy="205" r="6" fill="#fff"/>
+</svg>
