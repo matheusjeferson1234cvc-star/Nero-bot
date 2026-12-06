@@ -83,7 +83,6 @@ function settingsPayload(config){
   '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
   '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')
  ));
- c.addSeparatorComponents(new SeparatorBuilder());
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 1. Cargos'));
  c.addActionRowComponents(new ActionRowBuilder().addComponents(
   new RoleSelectMenuBuilder().setCustomId('metas:cfg:participants').setPlaceholder('Selecionar cargos participantes').setMinValues(1).setMaxValues(25)
@@ -140,7 +139,7 @@ async function handle(i,client){
   const draft=settingsDrafts.get(draftKey(i))||{};
   draft[i.customId.endsWith('participants')?'participantRoles':'reviewerRoles']=i.values;
   settingsDrafts.set(draftKey(i),draft);
-  return i.update(settingsPayload(draft));
+  return i.update({components:settingsPayload(draft).components,allowedMentions:{parse:[]}});
  }
  if(i.isChannelSelectMenu()&&i.customId.startsWith('metas:cfg:')){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
@@ -165,7 +164,7 @@ async function handle(i,client){
  if(i.isButton()&&i.customId==='metas:cfg:cancel'){
   settingsDrafts.delete(draftKey(i));
   const c=new ContainerBuilder().setAccentColor(0x64748b).addTextDisplayComponents(new TextDisplayBuilder().setContent('## Configuração cancelada\nNenhuma alteração foi salva.'));
-  return i.update({components:[c],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+  return i.update({components:[c],allowedMentions:{parse:[]}});
  }
  if(i.isButton()&&i.customId==='metas:cfg:save'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
@@ -182,7 +181,7 @@ async function handle(i,client){
   settingsDrafts.delete(draftKey(i));
   await refreshPanel(i.guild,saved.config||config).catch(e=>console.warn('[Metas] Não foi possível atualizar o painel:',e.message));
   const done=new ContainerBuilder().setAccentColor(0x22c55e).addTextDisplayComponents(new TextDisplayBuilder().setContent('## ✅ CONFIGURAÇÕES SALVAS\nAs configurações foram atualizadas. O painel público também foi sincronizado.'));
-  return i.editReply({components:[done],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+  return i.editReply({components:[done],allowedMentions:{parse:[]}});
  }
 
  if(i.isModalSubmit()&&i.customId==='metas:submit'){
