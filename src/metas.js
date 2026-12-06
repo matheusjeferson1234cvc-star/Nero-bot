@@ -147,7 +147,7 @@ async function handle(i,client){
   const key={autolog:'autoLogChannelId',result:'resultChannelId',review:'reviewChannelId'}[i.customId.split(':').at(-1)];
   if(!key)return i.reply({content:'Seletor inválido.',flags:MessageFlags.Ephemeral});
   draft[key]=i.values[0];settingsDrafts.set(draftKey(i),draft);
-  return i.update(settingsPayload(draft));
+  return i.update({components:settingsPayload(draft).components,allowedMentions:{parse:[]}});
  }
  if(i.isButton()&&i.customId==='metas:cfg:banner'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
