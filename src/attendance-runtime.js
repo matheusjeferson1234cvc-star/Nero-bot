@@ -1,14 +1,10 @@
 'use strict';
 const core=require('./core');const store=require('./store');const calc=require('./attendance');const ui=require('./ui');
 let running=false;
-function enabled(g,now=Date.now()){
- const s=g.settings.justifications;
- return s.autoWarnings&&s.warningChannelId&&s.warningRoles.every(Boolean)&&
-  g.siteOff?.syncedAt&&now-g.siteOff.syncedAt<10*60000;
-}
-function setupWarning(g,enabledNow,now=Date.now()){
- g.settings.justifications.autoWarnings=!!enabledNow;
- if(enabledNow){g.attendance.enabledAfterDate=calc.localDay(now,g.settings.timezone);}
+function enabled(){return false;}
+function setupWarning(g){
+ // Compatibilidade com chamadas antigas: advertências por faltas não são mais automáticas.
+ g.settings.justifications.autoWarnings=false;
 }
 async function applyWarning(guild,g,item){
  const a=g.attendance,roles=g.settings.justifications.warningRoles;
