@@ -342,48 +342,37 @@ function modeConfig(settings){return v2('👥 ATIVAR EQUIPES',
  '-# Altere também pelo site em Configurações → Ativar equipes. A alteração afeta apenas novos cartões.',
  [row(button('cfg:mode-team','Ativar equipes',ButtonStyle.Success),button('cfg:mode-individual','Desativar equipes',ButtonStyle.Danger)),row(button('bp:config','Voltar',ButtonStyle.Secondary,'↩️'))],true,'purple')}
 function justificationPanel(ephemeral=false,visual=null){
-  const banner='justificacao-dark.gif';
-  const v=visual||{};
-  const title=safe(v.title||'Justificativa de ausência');
-  const description=safe(v.description||'Solicite a análise de uma ausência pela Central de Horas.');
-  const gif=v.customGif||null;
-  const c=new ContainerBuilder().setAccentColor(COLORS.purple);
-  c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
-    new MediaGalleryItemBuilder().setURL(gif||`attachment://${banner}`)
-      .setDescription('CENTRAL DE HORAS — JUSTIFICATIVAS')
-  ));
-  c.addTextDisplayComponents(text('## 📋 '+title+'\n'+description));
-  c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-  c.addTextDisplayComponents(text('### 🕒 Falta no turno\nInforme a data inicial, a quantidade de dias de serviço e o motivo.\n\n### 📅 Falta em reunião\nSelecione a convocação e informe o motivo. Não altera faltas ou advertências do turno.'));
-  c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
-  c.addTextDisplayComponents(text('### 📩 Acompanhe sua solicitação\nVocê receberá o protocolo e a decisão no privado.\n-# Não inclua dados médicos ou outras informações sensíveis.'));
-  c.addActionRowComponents(row(button('just:open','Justificar ausência',ButtonStyle.Primary,'📝'),button('just:config','Configurações',ButtonStyle.Secondary,'⚙️')));
-  c.addTextDisplayComponents(text('-# CENTRAL DE PONTO • JUSTIFICATIVAS'));
-  return {components:[c],flags:MessageFlags.IsComponentsV2|(ephemeral?MessageFlags.Ephemeral:0),allowedMentions:mentions,
-    ...(gif?{}:{files:[new AttachmentBuilder(path.join(__dirname,'..','assets',banner),{name:banner})]})};
+ const banner='justificacao-dark.gif',v=visual||{};
+ const title=safe(v.title||'Justificativa de ausência');
+ const description=safe(v.description||'Envie seu pedido e acompanhe a decisão da administração.');
+ const gif=v.customGif||null;
+ const c=new ContainerBuilder().setAccentColor(COLORS.purple);
+ c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
+  new MediaGalleryItemBuilder().setURL(gif||`attachment://${banner}`).setDescription('NERO BOT • CENTRAL DE JUSTIFICATIVAS')
+ ));
+ c.addTextDisplayComponents(text('## 📋 '+title+'\\n'+description+'\\n-# CENTRAL DE HORAS · SOLICITAÇÕES E ACOMPANHAMENTO'));
+ c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+ c.addTextDisplayComponents(text('### 🕒 AUSÊNCIA EM TURNO\\nInforme a data inicial, a quantidade de dias de serviço e o motivo. O sistema considera a escala e as folgas cadastradas.\\n\\n### 📅 AUSÊNCIA EM REUNIÃO\\nSelecione a convocação correspondente e explique o motivo. A solicitação será analisada separadamente do registro de turno.'));
+ c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+ c.addTextDisplayComponents(text('### 📩 ACOMPANHAMENTO\\nVocê receberá um protocolo e uma confirmação no privado. Após a análise, o resultado também será enviado por mensagem.\\n-# Envie apenas as informações necessárias para explicar a ausência.'));
+ c.addActionRowComponents(row(button('just:open','Enviar justificativa',ButtonStyle.Primary,'📝'),button('just:config','Configurações',ButtonStyle.Secondary,'⚙️')));
+ c.addTextDisplayComponents(text('-# NERO BOT • CENTRAL DE JUSTIFICATIVAS'));
+ return {components:[c],flags:MessageFlags.IsComponentsV2|(ephemeral?MessageFlags.Ephemeral:0),allowedMentions:mentions,
+  ...(gif?{}:{files:[new AttachmentBuilder(path.join(__dirname,'..','assets',banner),{name:banner})]})};
 }
 function justificationConfig(s){const j=s.justifications;
- return v2('JUSTIFICATIVAS · CONFIGURAÇÕES',
- `**Canal de análise:** ${j.reviewChannelId?`<#${j.reviewChannelId}>`:'Ainda não definido'}\n`+
- `**Logs de justificativas:** ${j.logChannelId?`<#${j.logChannelId}>`:'Usar canal de análise'}\n`+
- `**Publicação de advertências:** ${j.warningChannelId?`<#${j.warningChannelId}>`:'Ainda não definida'}\n\n`+
- 'O responsável aprova ou recusa cada solicitação no canal de análise.\n'+
- 'Uma justificativa aprovada abona a ausência; a recusada não. A decisão também é enviada ao site.\n\n'+
- '-# Os cargos dos turnos não são alterados por estas configurações.',
- [row(button('cfg:just-review','Canal de análise',ButtonStyle.Primary,'📥'),button('cfg:just-log','Logs de justificativas',ButtonStyle.Secondary,'📋')),
-  row(button('cfg:just-warning','Canal de advertências',ButtonStyle.Secondary,'📢'),button('cfg:just-roles','Cargos de advertência',ButtonStyle.Secondary,'🛡️')),
-  row(button('just:home','Voltar ao painel',ButtonStyle.Secondary,'↩️'))],true,'purple')}
-function justificationRolesConfig(s){const j=s.justifications;
- return v2('ADVERTÊNCIAS · 3 NÍVEIS',
- `**Regra:** duas faltas consecutivas sem justificativa e sem folga.\n`+
- '**Decisão:** a Central de Horas autoriza; o bot revalida e aplica.\n\n'+
- j.warningRoles.map((r,i)=>`**${i+1}ª advertência:** ${r?`<@&${r}>`:'Cargo não configurado'}`).join('\n')+
- `\n\n**Automático:** ${j.autoWarnings?'Ativado':'Desligado'}\n`+
- '**Progressão:** ao aplicar o nível seguinte, remove o cargo anterior.\n\n'+
- '-# Desligado inicialmente. Requer dois dias de trabalho comprovados e sincronização ativa.',
- [row(button('cfg:just-role-1','Cargo 1',ButtonStyle.Secondary),button('cfg:just-role-2','Cargo 2',ButtonStyle.Secondary),button('cfg:just-role-3','Cargo 3',ButtonStyle.Secondary)),
-  row(button('cfg:just-toggle',j.autoWarnings?'Desativar automático':'Ativar automático',j.autoWarnings?ButtonStyle.Danger:ButtonStyle.Success)),
-  row(button('cfg:just','Voltar às justificativas',ButtonStyle.Secondary,'↩️'))],true,'purple')}
+ const published=j.panel?.channelId?'<#'+j.panel.channelId+'>':'Painel ainda não publicado';
+ return v2('📋 JUSTIFICATIVAS · CENTRAL DE CONFIGURAÇÃO',
+  '**Recebimento dos pedidos**\\n'+
+  'Canal de análise: '+(j.reviewChannelId?'<#'+j.reviewChannelId+'>':'Não configurado')+'\\n'+
+  'Canal de histórico: '+(j.logChannelId?'<#'+j.logChannelId+'>':'Mesmo canal de análise')+'\\n\\n'+
+  '**Painel público**\\n'+published+'\\n'+
+  'Título: '+safe(j.panelVisual?.title||'Justificativa de ausência')+'\\n\\n'+
+  'Configure os canais de recebimento e histórico e personalize a apresentação do painel. As alterações são salvas no banco do bot e permanecem após reinicializações.\\n\\n'+
+  '-# Aprovação ou recusa é feita pelos responsáveis do turno. Advertências são administradas exclusivamente no Painel Hierarquia.',
+  [row(button('cfg:just-review','Canal de análise',ButtonStyle.Primary,'📥'),button('cfg:just-log','Canal de histórico',ButtonStyle.Secondary,'🗂️')),
+   row(button('cfg:just-visual','Editar aparência',ButtonStyle.Secondary,'🎨')),
+   row(button('just:home','Voltar ao painel público',ButtonStyle.Secondary,'↩️'))],true,'purple')}
 function notificationsConfig(s){const n=s.notifications;
  return v2('NOTIFICAÇÕES · MENSAGENS PRIVADAS',
  `**Comprovante por mensagem:** ${n.pointDm?'Ativado':'Desligado'}\n\n`+
@@ -460,6 +449,6 @@ function warningLog(w){return v2(w.status==='revoked'?'ADVERTÊNCIA REVOGADA':'A
  w.status==='active'?[row(button(`warn:revoke:${w.id}`,'Revisar / revogar',ButtonStyle.Secondary))]:[],false,w.status==='revoked'?'slate':'red')}
 module.exports = {
   COLORS, safe, mentions, row, button, v2, msg, panel, cardText, logCard, auditLog,
-  inviteDM, dmOutcome, select, roleSelect, channelSelect, config, shiftConfig, logsConfig, mandatoryConfig, notificationsConfig,justificationRolesConfig,
+  inviteDM, dmOutcome, select, roleSelect, channelSelect, config, shiftConfig, logsConfig, mandatoryConfig, notificationsConfig,
   teamMenu, candidateView, stat,modeConfig,presenceConfig,justificationPanel,justificationConfig,justificationReview,justificationDecisionLog,justificationDM,justificationCard,justificationPeriod,warningDM,warningLog,pointReceipt,receiptPhotoEmbed,receiptActions
 };
