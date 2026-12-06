@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'..');
-const files=['index.js','src/bot.js','src/metas.js','src/core.js','src/store.js','src/ui.js','package.json','discloud.config','assets/central-de-ponto.gif'];
+const files=['index.js','src/bot.js','src/meeting-v2.js','src/metas.js','src/core.js','src/store.js','src/ui.js','package.json','discloud.config','assets/central-de-ponto.gif'];
 for(const name of files){const p=path.join(root,name);if(!fs.existsSync(p))throw Error(`Falta arquivo ${name}`);if(name.endsWith('.js'))cp.execFileSync(process.execPath,['--check',p]);}
 const gif=fs.readFileSync(path.join(root,'assets/central-de-ponto.gif'));if(!['GIF89a','GIF87a'].includes(gif.toString('ascii',0,6)))throw Error('Banner animado inválido.');
 const pkg=require(path.join(root,'package.json'));if(!pkg.dependencies?.['discord.js']||pkg.main!=='index.js')throw Error('Dependências / main inválidos.');
