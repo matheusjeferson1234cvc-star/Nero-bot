@@ -54,7 +54,7 @@ function roleProblem(g,id,slot=-1){
  return null;
 }
 function validRole(g,id,slot=-1){return !roleProblem(g,id,slot);}
-function ready(g,s){return s.roleIds.every(id=>validRole(g,id))&&new Set(s.roleIds).size===3;}
+function ready(g,s){return s.roleIds.every((id,index)=>validRole(g,id,index))&&new Set(s.roleIds).size===3;}
 function privateV2(i){return i.isMessageComponent()&&i.message?.flags?.has(F.Ephemeral)&&i.message.flags.has(F.IsComponentsV2);}
 async function show(i,c){
  const p={components:[c],allowedMentions:mentions};
