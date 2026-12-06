@@ -23,6 +23,7 @@ async function request(guildId,method='GET',body){
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
 const panelCache=new Map();
 const settingsDrafts=new Map();
+const settingsSaveQueues=new Map();
 const closing=new Set();
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
@@ -104,6 +105,12 @@ function settingsPayload(config){
  return {components:[c],flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral,allowedMentions:{parse:[]}};
 }
 
+async function saveSettings(guildId,config){
+ const previous=settingsSaveQueues.get(guildId)||Promise.resolve();
+ const next=previous.catch(()=>{}).then(()=>request(guildId,'POST',{action:'settings',config}));
+ settingsSaveQueues.set(guildId,next);
+ try{return await next}finally{if(settingsSaveQueues.get(guildId)===next)settingsSaveQueues.delete(guildId);}
+}
 async function refreshPanel(guild,config){
  const ref=config.panel;
  if(!ref?.channelId||!ref?.messageId)return;
@@ -148,7 +155,7 @@ async function handle(i,client){
   const field=i.customId.endsWith('participants')?'participantRoles':'reviewerRoles';
   draft[field]=i.values;settingsDrafts.set(draftKey(i),draft);
   await i.deferUpdate();
-  try{await request(i.guildId,'POST',{action:'settings',config:{[field]:i.values}});draft.saveStatus='✅ Alteração salva automaticamente.';}
+  try{await saveSettings(i.guildId,{[field]:i.values});draft.saveStatus='✅ Alteração salva automaticamente.';}
   catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
   return i.editReply(settingsPayload(draft));
  }
@@ -159,7 +166,7 @@ async function handle(i,client){
   if(!key)return i.reply({content:'Seletor inválido.',flags:MessageFlags.Ephemeral});
   draft[key]=i.values[0];settingsDrafts.set(draftKey(i),draft);
   await i.deferUpdate();
-  try{await request(i.guildId,'POST',{action:'settings',config:{[key]:i.values[0]}});draft.saveStatus='✅ Alteração salva automaticamente.';}
+  try{await saveSettings(i.guildId,{[key]:i.values[0]});draft.saveStatus='✅ Alteração salva automaticamente.';}
   catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
   return i.editReply(settingsPayload(draft));
  }
@@ -173,7 +180,7 @@ async function handle(i,client){
   const value=i.fields.getTextInputValue('bannerUrl').trim();
   if(value){try{const u=new URL(value);if(u.protocol!=='https:')throw Error();}catch{return i.reply({content:'Informe uma URL HTTPS válida para o banner.',flags:MessageFlags.Ephemeral});}}
   draft.bannerUrl=value;settingsDrafts.set(draftKey(i),draft);
-  try{await request(i.guildId,'POST',{action:'settings',config:{bannerUrl:value}});draft.saveStatus='✅ Banner salvo automaticamente.';}
+  try{await saveSettings(i.guildId,{bannerUrl:value});draft.saveStatus='✅ Banner salvo automaticamente.';}
   catch(e){draft.saveStatus='⚠️ Banner não foi salvo: '+safe(e.message);}
   return i.reply(settingsPayload(draft));
  }
