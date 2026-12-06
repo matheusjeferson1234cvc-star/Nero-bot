@@ -19,6 +19,7 @@ async function request(guildId,method='GET',body){
 }
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
 const panelCache=new Map();
+const closing=new Set();
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
 function panel(config={}){
@@ -137,6 +138,8 @@ async function handle(i,client){
 }
 async function closeDaily(client){
  for(const guild of client.guilds.cache.values()){
+  if(closing.has(guild.id))continue;
+  closing.add(guild.id);
   try{
    const data=await request(guild.id),cfg=data.config||{},day=yesterday();
    await refreshPanel(guild,cfg).catch(e=>console.warn('[Metas] Atualização do painel:',e.message));
@@ -154,6 +157,7 @@ async function closeDaily(client){
    await channel.send({embeds:[embed],allowedMentions:{users:participants.map(m=>m.id)}});
    await request(guild.id,'POST',{action:'closed',day});
   }catch(e){console.error('[Metas] Fechamento diário '+guild.id+':',e.message)}
+  finally{closing.delete(guild.id);}
  }
 }
 function install(client){
