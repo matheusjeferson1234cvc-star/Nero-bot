@@ -546,10 +546,26 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
    const dates=attend.requestedDates(day,count,g.siteOff?.data,shift);
    if(dates.at(-1)>attend.plusDays(today,120))return fail(i,'O período solicitado é muito longo.');
   if(Object.values(g.justifications).some(j=>j.userId===i.user.id&&j.shift===shift&&j.status!=='rejected'&&dates.some(d=>j.date===d||j.dates?.includes(d))))return fail(i,'Já existe justificativa pendente ou aprovada em alguma data solicitada.');
-  const id=`JST-${String(g.nextJustification++).padStart(6,'0')}`;
+  const id=`JST-${String(g.nextJustification).padStart(6,'0')}`;
   const j={id,userId:i.user.id,date:dates[0],startDate:day,days:count,dates,shift,reason,status:'pending',at:Date.now(),reviewerId:null,decidedAt:null};
-  const channel=await fetchText(guild,s.justifications.reviewChannelId,'de análise');
-  await channel.send(ui.justificationReview(j));g.justifications[id]=j;store.save();
+  let channel;
+  try{
+   channel=await fetchText(guild,s.justifications.reviewChannelId,'de análise');
+   if(!channel?.send)throw Error('O canal configurado não aceita mensagens.');
+   await channel.send(ui.justificationReview(j));
+  }catch(err){
+   console.error('[Justificativas] Falha ao receber solicitação:',err);
+   const detail=/Missing Permissions|Missing Access|50013|50001/i.test(err.message||'')
+    ?'O Nero não tem permissão para ver ou enviar mensagens no canal de análise. Libere Ver canal e Enviar mensagens.'
+    :'Não foi possível publicar no canal de análise. Confira se o canal selecionado ainda existe e se o Nero tem acesso.';
+   return fail(i,detail+' Suas configurações foram preservadas; nenhum pedido foi registrado.');
+  }
+  g.nextJustification++;g.justifications[id]=j;
+  try{store.save();}catch(err){
+   console.error('[Justificativas] Falha ao salvar solicitação:',err);
+   try{await channel.send({content:'⚠️ O pedido foi publicado, mas houve falha ao salvar no banco local. Avise a administração.'});}catch{}
+   return fail(i,'O pedido foi enviado ao canal, mas não foi possível gravá-lo no banco do bot. A administração precisa verificar o armazenamento.');
+  }
   const delivered=await i.user.send(ui.justificationDM(j,guild.name)).then(()=>true).catch(()=>false);
   return present(i,ui.msg('✅ Justificativa '+id+' enviada. '+(delivered?'Confira o comprovante no PV.':'Não foi possível enviar o comprovante no PV.')+' Aguarde a avaliação.'));
  }
