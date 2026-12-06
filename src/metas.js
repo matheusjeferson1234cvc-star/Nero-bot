@@ -82,7 +82,8 @@ async function handle(i,client){
   await i.deferReply({ephemeral:true});
   const get=k=>i.fields.getTextInputValue(k).trim();
   const ids=k=>get(k).split(/[\s,;]+/).filter(Boolean);
-  const channels=get('channels').split(/[\\s,;]+/).filter(Boolean);\n  const config={participantRoles:ids('participantRoles'),reviewerRoles:ids('reviewerRoles'),autoLogChannelId:channels[0]||'',resultChannelId:channels[1]||'',reviewChannelId:channels[2]||'',bannerUrl:get('bannerUrl')};
+  const channels=get('channels').split(/[\\s,;]+/).filter(Boolean);
+  const config={participantRoles:ids('participantRoles'),reviewerRoles:ids('reviewerRoles'),autoLogChannelId:channels[0]||'',resultChannelId:channels[1]||'',reviewChannelId:channels[2]||'',bannerUrl:get('bannerUrl')};
   if(!config.participantRoles.length||!config.participantRoles.every(id)||!config.reviewerRoles.every(id))throw Error('Informe IDs de cargos Discord válidos.');
   if(!id(config.autoLogChannelId)||!id(config.resultChannelId)||!id(config.reviewChannelId))throw Error('Informe IDs válidos para autolog, resultado e análise.');
   if(config.bannerUrl){const u=new URL(config.bannerUrl);if(u.protocol!=='https:'||!/^https:\/\//.test(config.bannerUrl))throw Error('O banner precisa usar HTTPS.');}
@@ -147,11 +148,20 @@ async function closeDaily(client){
    const participants=[...roster.values()].filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
    const approved=new Set((data.submissions||[]).filter(s=>s.day===day&&s.status==='approved').map(s=>s.user_id));
    const done=participants.filter(m=>approved.has(m.id)),notDone=participants.filter(m=>!approved.has(m.id));
+   const submitted=new Set((data.submissions||[]).filter(s=>s.day===day).map(s=>s.user_id));
+   const delivered=participants.filter(m=>submitted.has(m.id)),notDelivered=participants.filter(m=>!submitted.has(m.id));
+   const mention=list=>list.length?list.map(m=>'<@'+m.id+'>').join('\\n'):'—';
+   if(cfg.autoLogChannelId){
+    const auto=await guild.channels.fetch(cfg.autoLogChannelId);
+    if(!auto?.isTextBased())throw Error('Canal de autolog inválido.');
+    const autoEmbed=new EmbedBuilder().setColor(0x64748b).setTitle('🧾 AUTOLOG DE ENTREGAS • '+day)
+     .setDescription('**Entregaram o comprovante**\\n'+mention(delivered)+'\\n\\n**Não entregaram o comprovante**\\n'+mention(notDelivered));
+    await auto.send({embeds:[autoEmbed],allowedMentions:{users:participants.map(m=>m.id)}});
+   }
    const channel=await guild.channels.fetch(cfg.resultChannelId);
    if(!channel?.isTextBased())throw Error('Canal do relatório diário inválido.');
-   const mention=list=>list.length?list.map(m=>'<@'+m.id+'>').join('\n'):'—';
    const embed=new EmbedBuilder().setColor(0xe32d4d).setTitle('📊 RESULTADO DAS METAS • '+day)
-    .setDescription('### ✅ Meta cumprida\n'+mention(done)+'\n\n### ❌ Meta não cumprida\n'+mention(notDone))
+    .setDescription('### ✅ Meta cumprida\\n'+mention(done)+'\\n\\n### ❌ Meta não cumprida\\n'+mention(notDone))
     .setFooter({text:'NERO BOT • Encerramento automático às 00:00 (Brasília)'});
    await channel.send({embeds:[embed],allowedMentions:{users:participants.map(m=>m.id)}});
    await request(guild.id,'POST',{action:'closed',day});
