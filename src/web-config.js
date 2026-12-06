@@ -8,13 +8,21 @@ function apply(g,raw,revision){
  // até que uma edição mais recente seja feita no site.
  const keepLogs=Number.isInteger(g.logsProvisionedRevision)&&(!Number.isInteger(revision)||revision<=g.logsProvisionedRevision);
  const source=keepLogs?{...raw,auditChannelId:current.auditChannelId,presenceLogChannelId:current.presenceLogChannelId,
-  shifts:Object.fromEntries(schema.SHIFTS.map(k=>[k,{...raw.shifts[k],logChannelId:current.shifts[k].logChannelId}]))}:raw;
+  shifts:Object.fromEntries(schema.SHIFTS.map(k=>[k,{...(raw.shifts?.[k]||current.shifts[k]),logChannelId:current.shifts[k].logChannelId}]))}:raw;
  // Sites antigos ainda não enviam os campos de presença: preservar a escolha feita no Discord.
  const keepWelcome=Number.isInteger(g.welcomeEditedRevision)&&(!Number.isInteger(revision)||revision<=g.welcomeEditedRevision);
  if(!keepWelcome)delete g.welcomeEditedRevision;
  const incomingWelcome=source.welcome;
  const mergedWelcome=keepWelcome||!incomingWelcome?current.welcome:{...incomingWelcome,join:{...incomingWelcome.join,roleId:incomingWelcome.join?.roleId===undefined?current.welcome.join.roleId:incomingWelcome.join.roleId}};
- const cfg=schema.normalize({...source,welcome:mergedWelcome,mandatoryMinutes:source.mandatoryMinutes===undefined?current.mandatoryMinutes:source.mandatoryMinutes,presenceLogChannelId:source.presenceLogChannelId===undefined?current.presenceLogChannelId:source.presenceLogChannelId,
+ const mergedSource={
+  ...current,...source,
+  notifications:{...current.notifications,...(source.notifications||{})},
+  shifts:Object.fromEntries(schema.SHIFTS.map(k=>[k,{...current.shifts[k],...(source.shifts?.[k]||{})}])),
+  justifications:{...current.justifications,...(source.justifications||{}),panelVisual:{...current.justifications.panelVisual,...(source.justifications?.panelVisual||{})}},
+  panel:{...current.panel,...(source.panel||{})},
+  welcome:{...current.welcome,...(source.welcome||{}),join:{...current.welcome.join,...(source.welcome?.join||{})},leave:{...current.welcome.leave,...(source.welcome?.leave||{})}}
+ };
+ const cfg=schema.normalize({...mergedSource,welcome:mergedWelcome,mandatoryMinutes:source.mandatoryMinutes===undefined?current.mandatoryMinutes:source.mandatoryMinutes,presenceLogChannelId:source.presenceLogChannelId===undefined?current.presenceLogChannelId:source.presenceLogChannelId,
   presenceReportsEnabled:source.presenceReportsEnabled===undefined?current.presenceReportsEnabled:source.presenceReportsEnabled});
  const changed=JSON.stringify(cfg)!==JSON.stringify(current);
  if(changed){
