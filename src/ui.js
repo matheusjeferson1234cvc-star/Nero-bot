@@ -226,9 +226,9 @@ function roleSelect(id, max = 1) {
   return row(new RoleSelectMenuBuilder().setCustomId(id)
     .setPlaceholder('Selecionar cargos (ou limpar)').setMinValues(0).setMaxValues(max));
 }
-function channelSelect(id) {
+function channelSelect(id, placeholder = 'Selecionar canal de texto') {
   return row(new ChannelSelectMenuBuilder().setCustomId(id)
-    .setPlaceholder('Selecionar canal de texto').addChannelTypes(ChannelType.GuildText)
+    .setPlaceholder(String(placeholder).slice(0, 100)).addChannelTypes(ChannelType.GuildText)
     .setMinValues(0).setMaxValues(1));
 }
 function shiftConfig(settings, shift) {
@@ -361,19 +361,22 @@ function justificationPanel(ephemeral=false,visual=null){
   ...(gif?{}:{files:[new AttachmentBuilder(path.join(__dirname,'..','assets',banner),{name:banner})]})};
 }
 function justificationConfig(s,notice=''){const j=s.justifications;
- const published=j.panel?.channelId?'<#'+j.panel.channelId+'>':'Painel ainda não publicado';
- const body=(notice?'**'+safe(notice)+'**\\n\\n':'')+
-  '**📥 Recebimento dos pedidos**\\n'+
-  'Canal de análise: '+(j.reviewChannelId?'<#'+j.reviewChannelId+'>':'Não configurado')+'\\n'+
-  'Canal de histórico: '+(j.logChannelId?'<#'+j.logChannelId+'>':'Mesmo canal de análise')+'\\n\\n'+
-  '**🎨 Aparência do painel**\\n'+
-  'Painel publicado: '+published+'\\n'+
-  'Título: '+safe(j.panelVisual?.title||'Justificativa de ausência')+'\\n'+
-  'Descrição: '+safe(j.panelVisual?.description||'Solicite a análise de uma ausência pela Central de Horas.')+'\\n\\n'+
-  'Escolha os canais diretamente nesta tela. As alterações são salvas para este servidor. Use Editar aparência para mudar título, descrição e GIF.\\n\\n'+
-  '-# Aprovação ou recusa é feita pelos responsáveis do turno. Advertências são administradas exclusivamente no Painel Hierarquia.';
+ const published=j.panel?.channelId?'<#'+j.panel.channelId+'>':'Ainda não publicado';
+ const body=(notice?'**'+safe(notice)+'**\n\n':'')+
+  '**1. 📥 Canal de análise**\n'+
+  'Recebe os pedidos enviados pelos membros. É aqui que a equipe aprova ou recusa cada justificativa.\n'+
+  '**Configurado:** '+(j.reviewChannelId?'<#'+j.reviewChannelId+'>':'⚠️ Escolha um canal')+'\n\n'+
+  '**2. 🗂️ Canal de histórico**\n'+
+  'Guarda os registros das decisões e justificativas. Se não escolher um canal separado, o histórico usa o canal de análise.\n'+
+  '**Configurado:** '+(j.logChannelId?'<#'+j.logChannelId+'>':'Usa o canal de análise')+'\n\n'+
+  '**3. 🎨 Aparência do painel**\n'+
+  'Painel publicado: '+published+'\n'+
+  'Título: '+safe(j.panelVisual?.title||'Justificativa de ausência')+'\n'+
+  'Descrição: '+safe(j.panelVisual?.description||'Solicite a análise de uma ausência pela Central de Horas.')+'\n\n'+
+  '-# Selecione um canal em cada campo abaixo. Os dois são independentes; não precisa configurar um canal de histórico separado. As alterações são salvas neste servidor.';
  return v2('📋 JUSTIFICATIVAS · CONFIGURAÇÕES',body,
-  [channelSelect('save:just-review:all'),channelSelect('save:just-log:all'),
+  [channelSelect('save:just-review:all','1/2 • Canal que recebe os pedidos'),
+   channelSelect('save:just-log:all','2/2 • Canal do histórico das decisões'),
    row(button('cfg:just-visual','Editar aparência',ButtonStyle.Secondary,'🎨'),button('just:home','Voltar ao painel público',ButtonStyle.Secondary,'↩️'))],true,'purple');
 }
 function notificationsConfig(s){const n=s.notifications;

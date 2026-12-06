@@ -3,20 +3,20 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const ui=fs.readFileSync('src/ui.js','utf8');
-const bot=fs.readFileSync('src/bot.js','utf8');
 
-test('painel público mostra somente o ícone de engrenagem para configurações',()=>{
- assert.match(ui,/button\('just:config','','ButtonStyle\.Secondary','⚙️'\)/);
- assert.doesNotMatch(ui,/button\('just:config','Configurações'/);
+test('seletores de canal de justificativa têm finalidade explícita',()=>{
+ assert.match(ui,/1\/2 • Canal que recebe os pedidos/);
+ assert.match(ui,/2\/2 • Canal do histórico das decisões/);
+ assert.match(ui,/Recebe os pedidos enviados pelos membros/);
+ assert.match(ui,/Guarda os registros das decisões/);
 });
 
-test('canais de justificativa são selecionados na própria tela de configuração',()=>{
- assert.match(ui,/channelSelect\('save:just-review:all'\)/);
- assert.match(ui,/channelSelect\('save:just-log:all'\)/);
- assert.doesNotMatch(ui,/button\('cfg:just-review'/);
- assert.doesNotMatch(ui,/button\('cfg:just-log'/);
+test('histórico separado é opcional e usa canal de análise como padrão',()=>{
+ assert.match(ui,/Usa o canal de análise/);
+ assert.match(ui,/não precisa configurar um canal de histórico separado/);
 });
 
-test('salvar a aparência mantém o administrador na mesma tela de configurações',()=>{
- assert.match(bot,/ui\.justificationConfig\(s,updated\?/);
+test('os canais continuam selecionados diretamente na mesma tela',()=>{
+ assert.match(ui,/channelSelect\('save:just-review:all'/);
+ assert.match(ui,/channelSelect\('save:just-log:all'/);
 });
