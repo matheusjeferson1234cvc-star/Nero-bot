@@ -16,7 +16,7 @@ async function request(guildId,method='GET',body){
  if(!r.ok)throw Error(data.error||'Falha ao sincronizar Metas (HTTP '+r.status+').');
  return data;
 }
-const row=(...components)=>new ActionRowBuilder().addComponents(...components);
+const row=(...components)=>new ActionRowBuilder().addComponents(...components);\nconst panelCache=new Map();
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
 function panel(config={}){
@@ -48,11 +48,11 @@ function settingsModal(config={}){
  for(const [id,label,value,style,max] of fields){const input=new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setMaxLength(max).setRequired(id!=='bannerUrl');if(value)input.setValue(String(value).slice(0,max));m.addComponents(row(input));}
  return m;
 }
-async function publish(i){
+async function refreshPanel(guild,config){\n const ref=config.panel;if(!ref?.channelId||!ref?.messageId)return;\n const fingerprint=JSON.stringify({bannerUrl:config.bannerUrl||'',panel:ref});if(panelCache.get(guild.id)===fingerprint)return;\n const channel=await guild.channels.fetch(ref.channelId);if(!channel?.isTextBased())throw Error('Canal do painel de Metas inválido.');\n const message=await channel.messages.fetch(ref.messageId);await message.edit(panel(config));panelCache.set(guild.id,fingerprint);\n}\nasync function publish(i){
  const config=(await request(i.guildId)).config||{};
  const channel=i.channel;if(!channel?.send)throw Error('Não encontrei um canal válido para publicar.');
  const message=await channel.send(panel(config));
- await request(i.guildId,'POST',{action:'panel',channelId:channel.id,messageId:message.id,actorId:i.user.id});
+ const saved=await request(i.guildId,'POST',{action:'panel',channelId:channel.id,messageId:message.id,actorId:i.user.id});panelCache.set(i.guildId,JSON.stringify({bannerUrl:(saved.config||{}).bannerUrl||'',panel:{channelId:channel.id,messageId:message.id}}));
  return i.reply({content:'✅ Painel de Metas publicado neste canal.',ephemeral:true});
 }
 async function handle(i,client){
@@ -90,7 +90,7 @@ async function handle(i,client){
   const review=await i.guild.channels.fetch(config.reviewChannelId).catch(()=>null);
   if(review?.isTextBased()){
    const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\n**Nome:** '+safe(name)+'\n**ID RP:** '+safe(rpId)+'\n**Descrição:** '+safe(description)).setImage(attachment.url).setFooter({text:'Meta diária • '+dayAt()});
-   await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});
+   const reviewPost=await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});\n   await request(i.guildId,'POST',{action:'review-message',submissionId:saved.id,channelId:review.id,messageId:reviewPost.id});
   }
   return i.followUp({content:'✅ Meta enviada para análise. O comprovante foi registrado.',ephemeral:true});
  }
@@ -100,22 +100,22 @@ async function handle(i,client){
   const m=await i.guild.members.fetch(i.user.id);
   if(!m.permissions.has(PermissionFlagsBits.Administrator)&&!(cfg.reviewerRoles||[]).some(r=>m.roles.cache.has(r)))return i.reply({content:'Você não tem permissão para analisar metas.',ephemeral:true});
   if(action==='reject'){
-   const modal=new ModalBuilder().setCustomId('metas:reject:'+submissionId).setTitle('Motivo da reprovação').addComponents(row(new TextInputBuilder().setCustomId('reason').setLabel('Motivo').setStyle(TextInputStyle.Paragraph).setMinLength(3).setMaxLength(500).setRequired(true)));
+   const modal=new ModalBuilder().setCustomId('metas:reject:'+submissionId+':'+i.channelId+':'+i.message.id).setTitle('Motivo da reprovação').addComponents(row(new TextInputBuilder().setCustomId('reason').setLabel('Motivo').setStyle(TextInputStyle.Paragraph).setMinLength(3).setMaxLength(500).setRequired(true)));
    await i.showModal(modal);return true;
   }
   await i.deferReply({ephemeral:true});
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'approved',reviewerId:i.user.id});
   await client.users.send(result.userId,'✅ Sua meta diária foi aprovada no servidor **'+safe(i.guild.name)+'**.').catch(()=>{});
-  await i.message.edit({components:[]});
+  if(i.message.embeds[0])await i.message.edit({embeds:[EmbedBuilder.from(i.message.embeds[0]).setTitle('✅ META APROVADA').setColor(0x22c55e)],components:[]});
   await i.editReply('✅ Meta aprovada e membro notificado.');return true;
  }
  if(i.isModalSubmit()&&i.customId.startsWith('metas:reject:')){
-  const submissionId=i.customId.split(':')[2],cfg=(await request(i.guildId)).config||{},m=await i.guild.members.fetch(i.user.id);
+  const parts=i.customId.split(':'),submissionId=parts[2],reviewChannelId=parts[3],reviewMessageId=parts[4],cfg=(await request(i.guildId)).config||{},m=await i.guild.members.fetch(i.user.id);
   if(!m.permissions.has(PermissionFlagsBits.Administrator)&&!(cfg.reviewerRoles||[]).some(r=>m.roles.cache.has(r)))return i.reply({content:'Sem permissão.',ephemeral:true});
   const reason=i.fields.getTextInputValue('reason').trim();
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'rejected',reviewerId:i.user.id,reason});
   await client.users.send(result.userId,'❌ Sua meta diária foi reprovada. Motivo: '+safe(reason)).catch(()=>{});
-  await i.reply({content:'Reprovação registrada e membro notificado.',ephemeral:true});return true;
+  if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}\n  await i.reply({content:'Reprovação registrada e membro notificado.',ephemeral:true});return true;
  }
  return false;
 }
