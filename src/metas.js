@@ -90,7 +90,6 @@ function settingsPayload(config){
  c.addActionRowComponents(new ActionRowBuilder().addComponents(
   new RoleSelectMenuBuilder().setCustomId('metas:cfg:reviewers').setPlaceholder('Selecionar cargos avaliadores (opcional)').setMinValues(0).setMaxValues(25)
  ));
- c.addSeparatorComponents(new SeparatorBuilder());
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 2. Canais'));
  const channelSelect=(customId,placeholder)=>new ChannelSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1);
  c.addActionRowComponents(new ActionRowBuilder().addComponents(channelSelect('metas:cfg:autolog','Selecionar canal de autolog')));
