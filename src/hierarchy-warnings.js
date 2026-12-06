@@ -39,12 +39,21 @@ async function target(i,m,id){
  assert(m.id===i.guild.ownerId||m.roles.highest.comparePositionTo(t.roles.highest)>0,'Seu cargo deve estar acima do integrante.');
  return t;
 }
-function validRole(g,id){
- const r=g.roles.cache.get(id),root=store.get(g.id);
- const hierarchy=root.hierarchy||{};
- return r&&id!==g.id&&!r.managed&&r.editable&&r.permissions.bitfield===0n&&
- !hierarchy.roles?.includes(id)&&!hierarchy.managerRoles?.includes(id)&&!data(g).managerRoles.includes(id);
+function roleProblem(g,id,slot=-1){
+ const r=g.roles.cache.get(id),root=store.get(g.id),hierarchy=root.hierarchy||{},s=data(g);
+ if(!r)return 'O cargo selecionado não foi encontrado. Atualize a lista de cargos e tente novamente.';
+ if(id===g.id)return 'O cargo @everyone não pode ser usado como advertência.';
+ if(r.managed)return 'Esse cargo é gerenciado por uma integração do Discord e não pode ser usado.';
+ if(!r.editable)return 'O cargo está acima do cargo mais alto do Nero. Mova o cargo do Nero para cima na hierarquia do servidor.';
+ if(r.permissions.bitfield!==0n)return 'Esse cargo possui permissões próprias. Para advertências, use um cargo sem permissões.';
+ if(hierarchy.roles?.includes(id))return 'Esse cargo já está cadastrado como patente na Hierarquia. Escolha um cargo diferente para advertência.';
+ if(hierarchy.managerRoles?.includes(id))return 'Esse cargo já está cadastrado como cargo de autorização da Hierarquia. Escolha outro cargo.';
+ if(s.managerRoles?.includes(id))return 'Esse cargo já está cadastrado como autorizador das advertências. Escolha outro cargo.';
+ const duplicate=s.roleIds.findIndex((role,index)=>role===id&&index!==slot);
+ if(duplicate!==-1)return 'Esse cargo já está selecionado na '+(duplicate+1)+'ª advertência. Cada nível precisa de um cargo diferente.';
+ return null;
 }
+function validRole(g,id,slot=-1){return !roleProblem(g,id,slot);}
 function ready(g,s){return s.roleIds.every(id=>validRole(g,id))&&new Set(s.roleIds).size===3;}
 function privateV2(i){return i.isMessageComponent()&&i.message?.flags?.has(F.Ephemeral)&&i.message.flags.has(F.IsComponentsV2);}
 async function show(i,c){
@@ -153,7 +162,9 @@ async function handle(i){
    else{
     assert(!Object.keys(s.pending).length&&!s.cards.some(c=>c.type!=='verbal'&&L.active(c)),'Não altere os cargos enquanto houver cartões escritos/graves ativos ou sincronização pendente.');
     const n=Number(a.split(':')[1]),id=i.values[0];
-    assert([0,1,2].includes(n)&&validRole(g,id)&&!s.roleIds.some((r,j)=>r===id&&j!==n),'Cargo inválido, repetido ou usado por outro sistema.');
+    assert([0,1,2].includes(n),'Posição de advertência inválida.');
+    const problem=roleProblem(g,id,n);
+    assert(!problem,problem||'Não foi possível validar o cargo.');
     s.roleIds[n]=id;
    }
    store.save();
