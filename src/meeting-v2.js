@@ -42,7 +42,7 @@ function audit(x,action,actor,extra={}){x.audit.push({action,actor,at:Date.now()
 function classify(x){const result={present:[],absent:[],justified:[],pending:[]};for(const u of x.roster||[]){if(Object.hasOwn(x.present,u))result.present.push(u);else if(x.justifications[u]?.status==='approved')result.justified.push(u);else if(x.justifications[u]?.status==='pending')result.pending.push(u);else result.absent.push(u);}return result;}
 async function eligible(guild,x,user){if(x.roster)return x.roster.includes(user);const m=await guild.members.fetch(user).catch(()=>null);return !!m&&!m.user.bot&&roleMatches(x,m.roles.cache);}
 async function refresh(guild,x){try{const c=await guild.channels.fetch(x.channelId),m=await c.messages.fetch(x.messageId);if(m.author.id!==guild.client.user.id)throw Error('Aviso não pertence ao Nero.');await m.edit({...notice(x),attachments:[]});return true;}catch(e){console.warn('[Reuniões] atualizar aviso:',e.message);return false;}}
-async function getLog(guild,s,k){const c=await guild.channels.fetch(s.logs.report||'').catch(()=>null);if(!c||c.guildId!==guild.id||c.type!==D.ChannelType.GuildText||!c.send)throw Error('Configure o canal único de logs de reuniões.');return c;}
+async function getLog(guild,s,k){const settings=store.get(guild.id).settings||{};const channelId=s.logs.report||settings.justifications?.reviewChannelId||'';const c=await guild.channels.fetch(channelId).catch(()=>null);if(!c||c.guildId!==guild.id||c.type!==D.ChannelType.GuildText||!c.send)throw Error('Configure o canal de análise em Justificativas ou o canal de logs de reuniões.');return c;}
 async function writeLog(guild,s,k,content){try{await (await getLog(guild,s,k)).send({content,allowedMentions:{parse:[]}});return true;}catch(e){console.warn('[Reuniões]',e.message);return false;}}
 async function setupLogs(i,s){
  requireAdmin(i);await defer(i);const key=i.guildId+':setup';if(locks.has(key))throw Error('Configuração em andamento.');locks.add(key);
@@ -79,8 +79,38 @@ async function handle(i){
  if(action==='config'){requireAdmin(i);const p=config(s);await i.reply({...p,flags:p.flags|E});}
  else if(action==='noticeChannel'&&i.isChannelSelectMenu()){requireAdmin(i);const ch=await i.guild.channels.fetch(i.values[0]);if(!ch?.send||ch.guildId!==i.guildId||ch.type!==D.ChannelType.GuildText)throw Error('Canal inválido.');s.panel={...s.panel,channelId:ch.id};store.save();await i.update(config(s));}
  else if(action==='refreshNotices'){requireAdmin(i);await defer(i);let ok=0;const items=Object.values(s.items).filter(x=>x.messageId&&x.channelId).slice(-50);for(const y of items)if(await refresh(i.guild,y))ok++;await reply(i,'Avisos atualizados: '+ok+'/'+items.length+'.');}
- else if(action==='chooseType'){await i.reply({content:'Qual tipo de ausência deseja justificar?',components:[row(b('shift','Falta no turno',B.Primary),b('chooseMeeting','Falta em reunião',B.Primary))],flags:E});}
- else if(action==='shift'){const m=new D.ModalBuilder().setCustomId('just:submit').setTitle('Justificar ausência no turno');for(const [key,label,max,para] of [['day','Início (DD/MM/AAAA)',10,false],['days','Dias de serviço (1 a 60)',2,false],['reason','Motivo (não inclua dados sensíveis)',500,true]])m.addComponents(row(new D.TextInputBuilder().setCustomId(key).setLabel(label).setMaxLength(max).setRequired(true).setStyle(para?D.TextInputStyle.Paragraph:D.TextInputStyle.Short)));await i.showModal(m);}
+ else if(action==='chooseType'){
+  const typeMenu=new D.StringSelectMenuBuilder().setCustomId('type').setPlaceholder('Selecione o tipo de ausência').setMinValues(1).setMaxValues(1).addOptions(
+   {label:'Falta no turno',value:'shift',description:'Justificar ausência em um turno de serviço'},
+   {label:'Falta em reunião',value:'meeting',description:'Justificar ausência em uma reunião convocada'}
+  );
+  const m=new D.ModalBuilder().setCustomId('m42:type').setTitle('Nova justificativa')
+   .addLabelComponents(new D.LabelBuilder().setLabel('Tipo de ausência').setStringSelectMenuComponent(typeMenu));
+  await i.showModal(m);
+ }
+ else if(action==='type'&&i.isModalSubmit()){
+  const selected=i.fields.getStringSelectValues('type')[0];
+  if(selected==='shift'){
+   const m=new D.ModalBuilder().setCustomId('just:submit').setTitle('Justificar ausência no turno');
+   for(const [key,label,max,para] of [['day','Início (DD/MM/AAAA)',10,false],['days','Dias de serviço (1 a 60)',2,false],['reason','Motivo (não inclua dados sensíveis)',500,true]])
+    m.addComponents(row(new D.TextInputBuilder().setCustomId(key).setLabel(label).setMaxLength(max).setRequired(true).setStyle(para?D.TextInputStyle.Paragraph:D.TextInputStyle.Short)));
+   await i.showModal(m);
+  }else if(selected==='meeting'){
+   const candidates=Object.values(s.items).filter(y=>['scheduled','started'].includes(y.status)).sort((a,b)=>b.when-a.when);
+   const available=[],member=await i.guild.members.fetch(i.user.id);
+   for(const y of candidates){if(!member.user.bot&&(y.roster?y.roster.includes(i.user.id):roleMatches(y,member.roles.cache)))available.push(y);if(available.length>=25)break;}
+   if(!available.length)throw Error('Não há reuniões disponíveis para justificar.');
+   const menu=new D.StringSelectMenuBuilder().setCustomId('m42:selectMeeting').setPlaceholder('Selecione a reunião')
+    .addOptions(available.map(y=>({label:safe(y.title).slice(0,90),value:y.id,description:new Date(y.when).toISOString().slice(0,10)})));
+   await i.reply({content:'Escolha a reunião que deseja justificar.',components:[row(menu)],flags:E});
+  }else throw Error('Selecione um tipo de ausência válido.');
+ }
+ else if(action==='shift'){
+  const m=new D.ModalBuilder().setCustomId('just:submit').setTitle('Justificar ausência no turno');
+  for(const [key,label,max,para] of [['day','Início (DD/MM/AAAA)',10,false],['days','Dias de serviço (1 a 60)',2,false],['reason','Motivo (não inclua dados sensíveis)',500,true]])
+   m.addComponents(row(new D.TextInputBuilder().setCustomId(key).setLabel(label).setMaxLength(max).setRequired(true).setStyle(para?D.TextInputStyle.Paragraph:D.TextInputStyle.Short)));
+  await i.showModal(m);
+ }
  else if(action==='self'){if(!x||x.status!=='started'||!x.roster?.includes(i.user.id))throw Error('Reunião encerrada ou você não foi convocado.');if(Object.hasOwn(x.present,i.user.id))throw Error('Sua presença já foi registrada.');x.present[i.user.id]={at:Date.now(),actor:i.user.id};audit(x,'self_presence',i.user.id);await reply(i,'✅ Presença confirmada.');}
  else if(action==='logs')await setupLogs(i,s);
  else if(action==='new'){requireAdmin(i);await i.showModal(meetingModal(D.ComponentType,D.TextInputStyle,D.ChannelType));}
