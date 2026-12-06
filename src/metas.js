@@ -4,6 +4,7 @@ const {
  ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder
 }=require('discord.js');
 const path=require('node:path');
+const sharp=require('sharp');
 const command=new SlashCommandBuilder().setName('painelmetas').setDescription('Publicar o painel diário de metas')
  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 const id=v=>/^\d{15,25}$/.test(String(v||''));
@@ -22,12 +23,14 @@ const panelCache=new Map();
 const closing=new Set();
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
-function panel(config={}){
+async function panel(config={}){
  const embed=new EmbedBuilder().setColor(0xe32d4d).setTitle('🎯 SISTEMA DE METAS DIÁRIAS')
   .setDescription('Registre sua meta do dia com seu nome, ID RP, descrição e uma imagem obrigatória como comprovante.\n\n**Período:** começa às **00:00** e termina às **00:00** do dia seguinte, no horário de Brasília.\n\nA administração analisa os comprovantes. Ao fechar o dia, o Nero publica automaticamente quem cumpriu e quem não cumpriu a meta.')
   .setFooter({text:'NERO BOT • METAS DIÁRIAS'});
- if(config.bannerUrl)embed.setImage(config.bannerUrl);else embed.setImage('attachment://metas-banner.svg');
- return {embeds:[embed],components:[row(btn('metas:register','Registrar meta',ButtonStyle.Success,'📝'),btn('metas:settings','Configurações',ButtonStyle.Secondary,'⚙️'))],...(config.bannerUrl?{}:{files:[new AttachmentBuilder(path.join(__dirname,'..','assets','metas-banner.svg'),{name:'metas-banner.svg'})]})};
+ let files=[];
+ if(config.bannerUrl)embed.setImage(config.bannerUrl);
+ else{const png=await sharp(path.join(__dirname,'..','assets','metas-banner.svg')).png().toBuffer();embed.setImage('attachment://metas-banner.png');files=[new AttachmentBuilder(png,{name:'metas-banner.png'})];}
+ return {embeds:[embed],components:[row(btn('metas:register','Registrar meta',ButtonStyle.Success,'📝'),btn('metas:settings','Configurações',ButtonStyle.Secondary,'⚙️'))],...(files.length?{files}:{})};
 }
 function registerModal(){
  const m=new ModalBuilder().setCustomId('metas:submit').setTitle('Registrar meta diária');
@@ -58,14 +61,14 @@ async function refreshPanel(guild,config){
  const channel=await guild.channels.fetch(ref.channelId);
  if(!channel?.isTextBased())throw Error('Canal do painel de Metas inválido.');
  const message=await channel.messages.fetch(ref.messageId);
- await message.edit(panel(config));
+ await message.edit(await panel(config));
  panelCache.set(guild.id,fingerprint);
 }
 async function publish(i){
  await i.deferReply({ephemeral:true});
  const config=(await request(i.guildId)).config||{};
  const channel=i.channel;if(!channel?.send)throw Error('Não encontrei um canal válido para publicar.');
- const message=await channel.send(panel(config));
+ const message=await channel.send(await panel(config));
  const saved=await request(i.guildId,'POST',{action:'panel',channelId:channel.id,messageId:message.id,actorId:i.user.id});panelCache.set(i.guildId,JSON.stringify({bannerUrl:(saved.config||{}).bannerUrl||'',panel:{channelId:channel.id,messageId:message.id}}));
  return i.editReply({content:'✅ Painel de Metas publicado neste canal.'});
 }
