@@ -62,23 +62,24 @@ async function refreshPanel(guild,config){
  panelCache.set(guild.id,fingerprint);
 }
 async function publish(i){
+ await i.deferReply({ephemeral:true});
  const config=(await request(i.guildId)).config||{};
  const channel=i.channel;if(!channel?.send)throw Error('Não encontrei um canal válido para publicar.');
  const message=await channel.send(panel(config));
  const saved=await request(i.guildId,'POST',{action:'panel',channelId:channel.id,messageId:message.id,actorId:i.user.id});panelCache.set(i.guildId,JSON.stringify({bannerUrl:(saved.config||{}).bannerUrl||'',panel:{channelId:channel.id,messageId:message.id}}));
- return i.reply({content:'✅ Painel de Metas publicado neste canal.',ephemeral:true});
+ return i.editReply({content:'✅ Painel de Metas publicado neste canal.'});
 }
 async function handle(i,client){
  if(!i.inGuild())return false;
  if(i.isChatInputCommand()&&i.commandName==='painelmetas'){await publish(i);return true;}
  if(i.isButton()&&i.customId==='metas:register'){await i.showModal(registerModal());return true;}
  if(i.isButton()&&i.customId==='metas:settings'){
-  const cfg=(await request(i.guildId)).config||{};
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as Metas.',ephemeral:true});
-  await i.showModal(settingsModal(cfg));return true;
+  await i.showModal(settingsModal({}));return true;
  }
  if(i.isModalSubmit()&&i.customId==='metas:save-settings'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',ephemeral:true});
+  await i.deferReply({ephemeral:true});
   const get=k=>i.fields.getTextInputValue(k).trim();
   const ids=k=>get(k).split(/[\s,;]+/).filter(Boolean);
   const config={participantRoles:ids('participantRoles'),reviewerRoles:ids('reviewerRoles'),resultChannelId:get('resultChannelId'),reviewChannelId:get('reviewChannelId'),bannerUrl:get('bannerUrl')};
@@ -87,7 +88,7 @@ async function handle(i,client){
   if(config.bannerUrl){const u=new URL(config.bannerUrl);if(u.protocol!=='https:'||!/^https:\/\//.test(config.bannerUrl))throw Error('O banner precisa usar HTTPS.');}
   const saved=await request(i.guildId,'POST',{action:'settings',config,actorId:i.user.id});
   await refreshPanel(i.guild,saved.config||config).catch(e=>console.warn('[Metas] Não foi possível atualizar o painel:',e.message));
-  return i.reply({content:'✅ Configurações salvas. O site e o Discord usam a mesma configuração.',ephemeral:true});
+  return i.editReply({content:'✅ Configurações salvas. O site e o Discord usam a mesma configuração.'});
  }
  if(i.isModalSubmit()&&i.customId==='metas:submit'){
   await i.deferReply({ephemeral:true});
@@ -129,7 +130,8 @@ async function handle(i,client){
   const reason=i.fields.getTextInputValue('reason').trim();
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'rejected',reviewerId:i.user.id,reason});
     if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}
-  await i.reply({content:'Reprovação registrada e membro notificado.',ephemeral:true});return true;
+  await i.deferReply({ephemeral:true});
+  await i.editReply({content:'Reprovação registrada. A notificação ao membro foi solicitada.'});return true;
  }
  return false;
 }
