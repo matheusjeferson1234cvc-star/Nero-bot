@@ -120,8 +120,7 @@ async function handle(i,client){
   }
   await i.deferReply({ephemeral:true});
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'approved',reviewerId:i.user.id});
-  await client.users.send(result.userId,'✅ Sua meta diária foi aprovada no servidor **'+safe(i.guild.name)+'**.').catch(()=>{});
-  if(i.message.embeds[0])await i.message.edit({embeds:[EmbedBuilder.from(i.message.embeds[0]).setTitle('✅ META APROVADA').setColor(0x22c55e)],components:[]});
+    if(i.message.embeds[0])await i.message.edit({embeds:[EmbedBuilder.from(i.message.embeds[0]).setTitle('✅ META APROVADA').setColor(0x22c55e)],components:[]});
   await i.editReply('✅ Meta aprovada e membro notificado.');return true;
  }
  if(i.isModalSubmit()&&i.customId.startsWith('metas:reject:')){
@@ -129,8 +128,7 @@ async function handle(i,client){
   if(!m.permissions.has(PermissionFlagsBits.Administrator)&&!(cfg.reviewerRoles||[]).some(r=>m.roles.cache.has(r)))return i.reply({content:'Sem permissão.',ephemeral:true});
   const reason=i.fields.getTextInputValue('reason').trim();
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'rejected',reviewerId:i.user.id,reason});
-  await client.users.send(result.userId,'❌ Sua meta diária foi reprovada. Motivo: '+safe(reason)).catch(()=>{});
-  if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}
+    if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}
   await i.reply({content:'Reprovação registrada e membro notificado.',ephemeral:true});return true;
  }
  return false;
