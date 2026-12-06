@@ -1,8 +1,9 @@
 'use strict';
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
- ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder
+ ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder
 }=require('discord.js');
+const path=require('node:path');
 const command=new SlashCommandBuilder().setName('painelmetas').setDescription('Publicar o painel diário de metas')
  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 const id=v=>/^\d{15,25}$/.test(String(v||''));
@@ -16,15 +17,16 @@ async function request(guildId,method='GET',body){
  if(!r.ok)throw Error(data.error||'Falha ao sincronizar Metas (HTTP '+r.status+').');
  return data;
 }
-const row=(...components)=>new ActionRowBuilder().addComponents(...components);\nconst panelCache=new Map();
+const row=(...components)=>new ActionRowBuilder().addComponents(...components);
+const panelCache=new Map();
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
 function panel(config={}){
  const embed=new EmbedBuilder().setColor(0xe32d4d).setTitle('🎯 SISTEMA DE METAS DIÁRIAS')
   .setDescription('Registre sua meta do dia com seu nome, ID RP, descrição e uma imagem obrigatória como comprovante.\n\n**Período:** começa às **00:00** e termina às **00:00** do dia seguinte, no horário de Brasília.\n\nA administração analisa os comprovantes. Ao fechar o dia, o Nero publica automaticamente quem cumpriu e quem não cumpriu a meta.')
   .setFooter({text:'NERO BOT • METAS DIÁRIAS'});
- if(config.bannerUrl)embed.setImage(config.bannerUrl);
- return {embeds:[embed],components:[row(btn('metas:register','Registrar meta',ButtonStyle.Success,'📝'),btn('metas:settings','Configurações',ButtonStyle.Secondary,'⚙️'))]};
+ if(config.bannerUrl)embed.setImage(config.bannerUrl);else embed.setImage('attachment://metas-banner.svg');
+ return {embeds:[embed],components:[row(btn('metas:register','Registrar meta',ButtonStyle.Success,'📝'),btn('metas:settings','Configurações',ButtonStyle.Secondary,'⚙️'))],...(config.bannerUrl?{}:{files:[new AttachmentBuilder(path.join(__dirname,'..','assets','metas-banner.svg'),{name:'metas-banner.svg'})]})};
 }
 function registerModal(){
  const m=new ModalBuilder().setCustomId('metas:submit').setTitle('Registrar meta diária');
@@ -48,7 +50,18 @@ function settingsModal(config={}){
  for(const [id,label,value,style,max] of fields){const input=new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(style).setMaxLength(max).setRequired(id!=='bannerUrl');if(value)input.setValue(String(value).slice(0,max));m.addComponents(row(input));}
  return m;
 }
-async function refreshPanel(guild,config){\n const ref=config.panel;if(!ref?.channelId||!ref?.messageId)return;\n const fingerprint=JSON.stringify({bannerUrl:config.bannerUrl||'',panel:ref});if(panelCache.get(guild.id)===fingerprint)return;\n const channel=await guild.channels.fetch(ref.channelId);if(!channel?.isTextBased())throw Error('Canal do painel de Metas inválido.');\n const message=await channel.messages.fetch(ref.messageId);await message.edit(panel(config));panelCache.set(guild.id,fingerprint);\n}\nasync function publish(i){
+async function refreshPanel(guild,config){
+ const ref=config.panel;
+ if(!ref?.channelId||!ref?.messageId)return;
+ const fingerprint=JSON.stringify({bannerUrl:config.bannerUrl||'',panel:ref});
+ if(panelCache.get(guild.id)===fingerprint)return;
+ const channel=await guild.channels.fetch(ref.channelId);
+ if(!channel?.isTextBased())throw Error('Canal do painel de Metas inválido.');
+ const message=await channel.messages.fetch(ref.messageId);
+ await message.edit(panel(config));
+ panelCache.set(guild.id,fingerprint);
+}
+async function publish(i){
  const config=(await request(i.guildId)).config||{};
  const channel=i.channel;if(!channel?.send)throw Error('Não encontrei um canal válido para publicar.');
  const message=await channel.send(panel(config));
@@ -72,7 +85,8 @@ async function handle(i,client){
   if(!config.participantRoles.length||!config.participantRoles.every(id)||!config.reviewerRoles.every(id))throw Error('Informe IDs de cargos Discord válidos.');
   if(!id(config.resultChannelId)||!id(config.reviewChannelId))throw Error('Informe IDs válidos para os dois canais.');
   if(config.bannerUrl){const u=new URL(config.bannerUrl);if(u.protocol!=='https:'||!/^https:\/\//.test(config.bannerUrl))throw Error('O banner precisa usar HTTPS.');}
-  await request(i.guildId,'POST',{action:'settings',config,actorId:i.user.id});
+  const saved=await request(i.guildId,'POST',{action:'settings',config,actorId:i.user.id});
+  await refreshPanel(i.guild,saved.config||config).catch(e=>console.warn('[Metas] Não foi possível atualizar o painel:',e.message));
   return i.reply({content:'✅ Configurações salvas. O site e o Discord usam a mesma configuração.',ephemeral:true});
  }
  if(i.isModalSubmit()&&i.customId==='metas:submit'){
@@ -90,7 +104,8 @@ async function handle(i,client){
   const review=await i.guild.channels.fetch(config.reviewChannelId).catch(()=>null);
   if(review?.isTextBased()){
    const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\n**Nome:** '+safe(name)+'\n**ID RP:** '+safe(rpId)+'\n**Descrição:** '+safe(description)).setImage(attachment.url).setFooter({text:'Meta diária • '+dayAt()});
-   const reviewPost=await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});\n   await request(i.guildId,'POST',{action:'review-message',submissionId:saved.id,channelId:review.id,messageId:reviewPost.id});
+   const reviewPost=await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});
+   await request(i.guildId,'POST',{action:'review-message',submissionId:saved.id,channelId:review.id,messageId:reviewPost.id});
   }
   return i.followUp({content:'✅ Meta enviada para análise. O comprovante foi registrado.',ephemeral:true});
  }
@@ -115,7 +130,8 @@ async function handle(i,client){
   const reason=i.fields.getTextInputValue('reason').trim();
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'rejected',reviewerId:i.user.id,reason});
   await client.users.send(result.userId,'❌ Sua meta diária foi reprovada. Motivo: '+safe(reason)).catch(()=>{});
-  if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}\n  await i.reply({content:'Reprovação registrada e membro notificado.',ephemeral:true});return true;
+  if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}
+  await i.reply({content:'Reprovação registrada e membro notificado.',ephemeral:true});return true;
  }
  return false;
 }
@@ -123,6 +139,7 @@ async function closeDaily(client){
  for(const guild of client.guilds.cache.values()){
   try{
    const data=await request(guild.id),cfg=data.config||{},day=yesterday();
+   await refreshPanel(guild,cfg).catch(e=>console.warn('[Metas] Atualização do painel:',e.message));
    if(!cfg.resultChannelId||cfg.lastClosedDay===day)continue;
    const roster=await guild.members.fetch();
    const participants=[...roster.values()].filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
