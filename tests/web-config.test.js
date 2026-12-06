@@ -39,3 +39,19 @@ test('advertências antigas são migradas para fluxo manual e removidas da confi
  assert.equal(normalized.justifications.warningChannelId,null);
  assert.deepEqual(normalized.justifications.warningRoles,[null,null,null]);
 });
+
+test('configuração parcial de justificativas pelo site preserva os demais ajustes do servidor',()=>{
+ const g=core.defaultGuild();
+ g.settings.serviceRoleId='111111111111111111';
+ g.settings.shifts.noite.roleIds=['222222222222222222'];
+ g.settings.panel.title='Painel original';
+ const before={serviceRoleId:g.settings.serviceRoleId,roles:[...g.settings.shifts.noite.roleIds],panel:g.settings.panel.title};
+ const result=web.apply(g,{justifications:{reviewChannelId:'333333333333333333',logChannelId:'444444444444444444',panelVisual:{title:'Justificativa do servidor',description:'Envie sua justificativa.',customGif:null}}},2);
+ assert.equal(result.changed,true);
+ assert.equal(g.settings.justifications.reviewChannelId,'333333333333333333');
+ assert.equal(g.settings.justifications.logChannelId,'444444444444444444');
+ assert.equal(g.settings.justifications.panelVisual.title,'Justificativa do servidor');
+ assert.equal(g.settings.serviceRoleId,before.serviceRoleId);
+ assert.deepEqual(g.settings.shifts.noite.roleIds,before.roles);
+ assert.equal(g.settings.panel.title,before.panel);
+});
