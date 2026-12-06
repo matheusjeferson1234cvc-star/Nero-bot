@@ -352,7 +352,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
  if(prefix==='justify'){
   if(!['approve','reject'].includes(verb))return fail(i,'Ação inválida.');
   const j=g.justifications[arg];if(!j||j.status!=='pending')return fail(i,'Justificativa já analisada ou inexistente.');
-  if(!(await isSupervisor(i,guild,j.shift)))return fail(i,'Somente responsáveis podem analisar justificativas.');
+  if(!(await isAdmin(i,guild)))return fail(i,'Somente administradores podem analisar justificativas.');
   await defer(i);
   if(j.status!=='pending')return fail(i,'Justificativa já analisada.');
   j.status=verb==='approve'?'approved':'rejected';j.reviewerId=i.user.id;j.decidedAt=Date.now();store.save();
@@ -517,11 +517,24 @@ async function onSelect(i){const [prefix,verb,arg]=i.customId.split(':');const g
   else if(verb==='service')s.serviceRoleId=val[0]||null;
   else if(verb==='audit')s.auditChannelId=val[0]||null;
    else if(verb==='presence'){s.presenceLogChannelId=val[0]||null;g.attendance.presenceReportStartedAt=Date.now();}
-  else if(verb==='just-review')s.justifications.reviewChannelId=val[0]||null;
-  else if(verb==='just-log')s.justifications.logChannelId=val[0]||null;
+  else if(verb==='just-review'){
+   const selected=val[0]||null;
+   if(selected&&!guild.channels.cache.has(selected))return fail(i,'O canal selecionado não pertence mais a este servidor. Selecione novamente.');
+   s.justifications.reviewChannelId=selected;
+  }
+  else if(verb==='just-log'){
+   const selected=val[0]||null;
+   if(selected&&!guild.channels.cache.has(selected))return fail(i,'O canal selecionado não pertence mais a este servidor. Selecione novamente.');
+   s.justifications.logChannelId=selected;
+  }
   else return fail(i,'Campo desconhecido.');
   store.save();siteSync.requestUpdate(client);
-  return present(i,verb==='roles'||verb==='super'||verb==='log'?ui.shiftConfig(s,arg):verb==='presence'?ui.presenceConfig(s):verb.startsWith('just-')?ui.justificationConfig(s):ui.config(s));
+  if(verb==='just-review'||verb==='just-log'){
+   const saved=verb==='just-review'?s.justifications.reviewChannelId:s.justifications.logChannelId;
+   console.info(`[Justificativas] ${verb} salvo no servidor ${guild.id}: ${saved||'limpo'}`);
+   return present(i,ui.justificationConfig(s,verb==='just-review'?(saved?'Canal de análise salvo com sucesso.':'Canal de análise removido.'):(saved?'Canal de histórico salvo com sucesso.':'Histórico configurado para usar o canal de análise.')));
+  }
+  return present(i,verb==='roles'||verb==='super'||verb==='log'?ui.shiftConfig(s,arg):verb==='presence'?ui.presenceConfig(s):ui.config(s));
  }
  return fail(i,'Seleção desconhecida.');
 }
@@ -540,12 +553,12 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   const today=attend.localDay(Date.now(),s.timezone),oldest=attend.plusDays(today,-45);
   if(day>attend.plusDays(today,60)||day<oldest)return fail(i,'Data inicial deve estar entre 45 dias atrás e 60 dias à frente.');
   if(reason.length<10)return fail(i,'Explique a ausência com pelo menos 10 caracteres.');
-  const actor=await member(guild,i.user.id);const shifts=Object.keys(core.SHIFTS).filter(k=>s.shifts[k].roleIds.some(id=>actor.roles.cache.has(id)));
-  if(shifts.length!==1)return fail(i,shifts.length?'Seu perfil possui vários turnos. Peça ao responsável para ajustar seu cargo.':'Você precisa de um cargo de turno para justificar.');
-  const shift=shifts[0];
-   const dates=attend.requestedDates(day,count,g.siteOff?.data,shift);
+  const shift='geral';
+   // Justificativas são um módulo independente: não consultam cargos, turnos,
+   // modo individual/equipe ou escalas do bate-ponto.
+   const dates=attend.requestedDates(day,count,null,null);
    if(dates.at(-1)>attend.plusDays(today,120))return fail(i,'O período solicitado é muito longo.');
-  if(Object.values(g.justifications).some(j=>j.userId===i.user.id&&j.shift===shift&&j.status!=='rejected'&&dates.some(d=>j.date===d||j.dates?.includes(d))))return fail(i,'Já existe justificativa pendente ou aprovada em alguma data solicitada.');
+  if(Object.values(g.justifications).some(j=>j.userId===i.user.id&&j.status!=='rejected'&&dates.some(d=>j.date===d||j.dates?.includes(d))))return fail(i,'Já existe justificativa pendente ou aprovada em alguma data solicitada.');
   const id=`JST-${String(g.nextJustification).padStart(6,'0')}`;
   const j={id,userId:i.user.id,date:dates[0],startDate:day,days:count,dates,shift,reason,status:'pending',at:Date.now(),reviewerId:null,decidedAt:null};
   let channel;
