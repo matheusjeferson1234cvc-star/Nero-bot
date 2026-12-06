@@ -81,7 +81,7 @@ function settingsPayload(config){
   '**🧾 Autolog:** '+channelText(config.autoLogChannelId)+'\n' +
   '**📊 Resultado diário:** '+channelText(config.resultChannelId)+'\n' +
   '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
-  '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')+'\\n' +
+  '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')+'\n' +
   '**💾 Salvamento:** '+(config.saveStatus||'As alterações serão salvas automaticamente.')
  ));
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 1. Cargos'));
@@ -98,7 +98,6 @@ function settingsPayload(config){
  c.addActionRowComponents(new ActionRowBuilder().addComponents(channelSelect('metas:cfg:review','Selecionar canal de análise')));
  c.addSeparatorComponents(new SeparatorBuilder());
  c.addActionRowComponents(row(
-  btn('metas:cfg:save','Salvar configurações',ButtonStyle.Success,'💾'),
   btn('metas:cfg:banner','Alterar banner',ButtonStyle.Secondary,'🖼️'),
   btn('metas:cfg:cancel','Fechar',ButtonStyle.Secondary,'✖️')
  ));
