@@ -58,7 +58,7 @@ async function publish(i){
 async function handle(i,client){
  if(!i.inGuild())return false;
  if(i.isChatInputCommand()&&i.commandName==='painelmetas'){await publish(i);return true;}
- if(i.isButton()&&i.customId==='metas:register'){return i.showModal(registerModal()),true;}
+ if(i.isButton()&&i.customId==='metas:register'){await i.showModal(registerModal());return true;}
  if(i.isButton()&&i.customId==='metas:settings'){
   const cfg=(await request(i.guildId)).config||{};
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as Metas.',ephemeral:true});
