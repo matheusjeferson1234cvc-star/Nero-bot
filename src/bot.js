@@ -445,8 +445,8 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
    s.notifications.receiptImage=false;store.save();return present(i,ui.notificationsConfig(s));
   }
   if(['just-review','just-log'].includes(verb))return present(i,ui.v2(
-   verb==='just-review'?'📥 CANAL DE ANÁLISE':'🗂️ CANAL DE HISTÓRICO',
-   verb==='just-review'?'Selecione o canal em que os pedidos aguardam aprovação ou recusa.':'Selecione onde serão guardados os registros das decisões. Se ficar vazio, o canal de análise será usado.',
+   verb==='just-review'?'📥 CANAL DE ANÁLISE':'🧾 LOG DE APROVAÇÃO E REPROVAÇÃO',
+   verb==='just-review'?'Selecione o canal em que os pedidos aguardam aprovação ou recusa.':'Selecione onde serão publicadas somente as decisões de aprovação e reprovação. Se ficar vazio, as decisões serão registradas no canal de análise.',
    [ui.channelSelect('save:'+verb+':all'),ui.row(ui.button('cfg:just','Voltar às configurações',ButtonStyle.Secondary))]));
  }
  if(prefix==='card'&&verb==='cancel'){const c=g.cards[arg];return c?showCancel(i,c):fail(i,'Cartão não encontrado.');}
@@ -519,16 +519,17 @@ async function onSelect(i){const [prefix,verb,arg]=i.customId.split(':');const g
    else if(verb==='presence'){s.presenceLogChannelId=val[0]||null;g.attendance.presenceReportStartedAt=Date.now();}
   else if(verb==='just-review'){
    const selected=val[0]||null;
-   if(selected&&!guild.channels.cache.has(selected))return fail(i,'O canal selecionado não pertence mais a este servidor. Selecione novamente.');
+   if(selected){const channel=await guild.channels.fetch(selected).catch(()=>null);if(!channel||!channel.isTextBased())return fail(i,'Não consegui validar o canal selecionado. Escolha um canal de texto deste servidor.');}
    s.justifications.reviewChannelId=selected;
   }
   else if(verb==='just-log'){
    const selected=val[0]||null;
-   if(selected&&!guild.channels.cache.has(selected))return fail(i,'O canal selecionado não pertence mais a este servidor. Selecione novamente.');
+   if(selected){const channel=await guild.channels.fetch(selected).catch(()=>null);if(!channel||!channel.isTextBased())return fail(i,'Não consegui validar o canal de log. Escolha um canal de texto deste servidor.');}
    s.justifications.logChannelId=selected;
   }
   else return fail(i,'Campo desconhecido.');
-  store.save();siteSync.requestUpdate(client);
+  try{store.save();}catch(err){console.error('[Justificativas] Falha ao salvar configuração:',err);return fail(i,'Não foi possível gravar a configuração no armazenamento do bot. Confira os logs da aplicação.');}
+  siteSync.requestUpdate(client);
   if(verb==='just-review'||verb==='just-log'){
    const saved=verb==='just-review'?s.justifications.reviewChannelId:s.justifications.logChannelId;
    console.info(`[Justificativas] ${verb} salvo no servidor ${guild.id}: ${saved||'limpo'}`);
