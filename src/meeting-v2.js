@@ -42,7 +42,7 @@ function audit(x,action,actor,extra={}){x.audit.push({action,actor,at:Date.now()
 function classify(x){const result={present:[],absent:[],justified:[],pending:[]};for(const u of x.roster||[]){if(Object.hasOwn(x.present,u))result.present.push(u);else if(x.justifications[u]?.status==='approved')result.justified.push(u);else if(x.justifications[u]?.status==='pending')result.pending.push(u);else result.absent.push(u);}return result;}
 async function eligible(guild,x,user){if(x.roster)return x.roster.includes(user);const m=await guild.members.fetch(user).catch(()=>null);return !!m&&!m.user.bot&&roleMatches(x,m.roles.cache);}
 async function refresh(guild,x){try{const c=await guild.channels.fetch(x.channelId),m=await c.messages.fetch(x.messageId);if(m.author.id!==guild.client.user.id)throw Error('Aviso não pertence ao Nero.');await m.edit({...notice(x),attachments:[]});return true;}catch(e){console.warn('[Reuniões] atualizar aviso:',e.message);return false;}}
-async function getLog(guild,s,k){const settings=store.get(guild.id).settings||{};const channelId=s.logs.report||settings.justifications?.reviewChannelId||'';const c=await guild.channels.fetch(channelId).catch(()=>null);if(!c||c.guildId!==guild.id||c.type!==D.ChannelType.GuildText||!c.send)throw Error('Configure o canal de análise em Justificativas ou o canal de logs de reuniões.');return c;}
+async function getLog(guild,s,k){const settings=store.get(guild.id).settings||{};const candidates=[s.logs.report,settings.justifications?.reviewChannelId].filter((v,i,a)=>v&&a.indexOf(v)===i);for(const channelId of candidates){const c=await guild.channels.fetch(channelId).catch(()=>null);if(c&&c.guildId===guild.id&&c.type===D.ChannelType.GuildText&&c.send)return c;}throw Error('Configure o canal de análise em Justificativas ou o canal de logs de reuniões.');}
 async function writeLog(guild,s,k,content){try{await (await getLog(guild,s,k)).send({content,allowedMentions:{parse:[]}});return true;}catch(e){console.warn('[Reuniões]',e.message);return false;}}
 async function setupLogs(i,s){
  requireAdmin(i);await defer(i);const key=i.guildId+':setup';if(locks.has(key))throw Error('Configuração em andamento.');locks.add(key);
@@ -64,7 +64,7 @@ async function showJustify(i,s,x){
  if(!['scheduled','started'].includes(x.status))throw Error('Prazo de justificativa encerrado.');
  if(Object.hasOwn(x.present,i.user.id))throw Error('Sua presença já está registrada.');
  if(['pending','approved'].includes(x.justifications[i.user.id]?.status))throw Error('Já existe uma justificativa para esta reunião.');
- return i.showModal(modal('reason:'+x.id,'Justificar falta à reunião',[['reason','Motivo (não inclua dados sensíveis)',500]]));
+ return i.showModal(modal('m42:reason:'+x.id,'Justificar falta à reunião',[['reason','Motivo (não inclua dados sensíveis)',500]]));
 }
 async function handle(i){
  const custom=i.customId||'',slash=i.isChatInputCommand()&&i.commandName==='painelreuniao',presence=i.isChatInputCommand()&&i.commandName==='presenca';
