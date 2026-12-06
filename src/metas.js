@@ -75,13 +75,14 @@ function settingsPayload(config){
  const channelText=id=>id?'<#'+id+'>':'Não configurado';
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent(
   '# ⚙️ CONFIGURAÇÕES • METAS\n' +
-  'Selecione os cargos e canais diretamente nas listas abaixo. Depois, clique em **Salvar configurações**.\n\n' +
+  'Selecione os cargos e canais. Cada alteração é salva automaticamente.\n\n' +
   '**👥 Participantes:** '+roleText(config.participantRoles)+'\n' +
   '**🛡️ Avaliadores:** '+roleText(config.reviewerRoles)+'\n' +
   '**🧾 Autolog:** '+channelText(config.autoLogChannelId)+'\n' +
   '**📊 Resultado diário:** '+channelText(config.resultChannelId)+'\n' +
   '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
-  '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')
+  '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')+'\\n' +
+  '**💾 Salvamento:** '+(config.saveStatus||'As alterações serão salvas automaticamente.')
  ));
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 1. Cargos'));
  c.addActionRowComponents(new ActionRowBuilder().addComponents(
@@ -99,7 +100,7 @@ function settingsPayload(config){
  c.addActionRowComponents(row(
   btn('metas:cfg:save','Salvar configurações',ButtonStyle.Success,'💾'),
   btn('metas:cfg:banner','Alterar banner',ButtonStyle.Secondary,'🖼️'),
-  btn('metas:cfg:cancel','Cancelar',ButtonStyle.Danger,'✖️')
+  btn('metas:cfg:cancel','Fechar',ButtonStyle.Secondary,'✖️')
  ));
  return {components:[c],flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral,allowedMentions:{parse:[]}};
 }
@@ -145,9 +146,12 @@ async function handle(i,client){
  if(i.isRoleSelectMenu()&&['metas:cfg:participants','metas:cfg:reviewers'].includes(i.customId)){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
   const draft=settingsDrafts.get(draftKey(i))||{};
-  draft[i.customId.endsWith('participants')?'participantRoles':'reviewerRoles']=i.values;
-  settingsDrafts.set(draftKey(i),draft);
-  return i.update({components:settingsPayload(draft).components,allowedMentions:{parse:[]}});
+  const field=i.customId.endsWith('participants')?'participantRoles':'reviewerRoles';
+  draft[field]=i.values;settingsDrafts.set(draftKey(i),draft);
+  await i.deferUpdate();
+  try{await request(i.guildId,'POST',{action:'settings',config:{[field]:i.values}});draft.saveStatus='✅ Alteração salva automaticamente.';}
+  catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
+  return i.editReply(settingsPayload(draft));
  }
  if(i.isChannelSelectMenu()&&i.customId.startsWith('metas:cfg:')){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
@@ -155,7 +159,10 @@ async function handle(i,client){
   const key={autolog:'autoLogChannelId',result:'resultChannelId',review:'reviewChannelId'}[i.customId.split(':').at(-1)];
   if(!key)return i.reply({content:'Seletor inválido.',flags:MessageFlags.Ephemeral});
   draft[key]=i.values[0];settingsDrafts.set(draftKey(i),draft);
-  return i.update({components:settingsPayload(draft).components,allowedMentions:{parse:[]}});
+  await i.deferUpdate();
+  try{await request(i.guildId,'POST',{action:'settings',config:{[key]:i.values[0]}});draft.saveStatus='✅ Alteração salva automaticamente.';}
+  catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
+  return i.editReply(settingsPayload(draft));
  }
  if(i.isButton()&&i.customId==='metas:cfg:banner'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
@@ -167,11 +174,13 @@ async function handle(i,client){
   const value=i.fields.getTextInputValue('bannerUrl').trim();
   if(value){try{const u=new URL(value);if(u.protocol!=='https:')throw Error();}catch{return i.reply({content:'Informe uma URL HTTPS válida para o banner.',flags:MessageFlags.Ephemeral});}}
   draft.bannerUrl=value;settingsDrafts.set(draftKey(i),draft);
+  try{await request(i.guildId,'POST',{action:'settings',config:{bannerUrl:value}});draft.saveStatus='✅ Banner salvo automaticamente.';}
+  catch(e){draft.saveStatus='⚠️ Banner não foi salvo: '+safe(e.message);}
   return i.reply(settingsPayload(draft));
  }
  if(i.isButton()&&i.customId==='metas:cfg:cancel'){
   settingsDrafts.delete(draftKey(i));
-  const c=new ContainerBuilder().setAccentColor(0x64748b).addTextDisplayComponents(new TextDisplayBuilder().setContent('## Configuração cancelada\nNenhuma alteração foi salva.'));
+  const c=new ContainerBuilder().setAccentColor(0x64748b).addTextDisplayComponents(new TextDisplayBuilder().setContent('## Configurações atualizadas\nAs alterações escolhidas foram salvas automaticamente.'));
   return i.update({components:[c],allowedMentions:{parse:[]}});
  }
  if(i.isButton()&&i.customId==='metas:cfg:save'){
