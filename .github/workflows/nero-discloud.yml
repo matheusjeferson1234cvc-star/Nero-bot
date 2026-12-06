@@ -33,6 +33,10 @@ jobs:
       - name: Verificar código do Nero
         run: |
           npm run check
+          node --check src/boletins.js
+          node --check src/boletins-data.js
+          node --check src/boletins-ui.js
+          node --test tests/boletins.test.js
           node --check src/hierarchy.js
           node --check src/hierarchy-warnings.js
           node --check src/official-status.js
