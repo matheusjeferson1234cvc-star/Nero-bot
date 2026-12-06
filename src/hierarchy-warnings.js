@@ -18,10 +18,13 @@ function data(g){
  const s=root.hierarchy.discipline??={enabled:false,managerRoles:[],roleIds:[null,null,null],cards:[],pending:{},publicationChannelId:null};
  s.roleIds=Array.isArray(s.roleIds)?s.roleIds:[null,null,null];
  while(s.roleIds.length<3)s.roleIds.push(null);
- // Migra os três cargos e o canal que antes ficavam nas configurações de justificativa.
- // Os dados antigos são preservados no banco para compatibilidade, mas não ativam automações.
- for(let n=0;n<3;n++)if(!s.roleIds[n]&&legacy.warningRoles?.[n])s.roleIds[n]=legacy.warningRoles[n];
- if(!s.publicationChannelId&&legacy.warningChannelId)s.publicationChannelId=legacy.warningChannelId;
+ if(!s.legacyJustificationsMigrated){
+  // Migra os cargos e o canal antigos para a hierarquia antes de a API limpar os campos legados.
+  for(let n=0;n<3;n++)if(!s.roleIds[n]&&legacy.warningRoles?.[n])s.roleIds[n]=legacy.warningRoles[n];
+  if(!s.publicationChannelId&&legacy.warningChannelId)s.publicationChannelId=legacy.warningChannelId;
+  s.legacyJustificationsMigrated=true;
+  store.save();
+ }
  return s;
 }
 function admin(i){return i.memberPermissions?.has(P.Administrator);}
