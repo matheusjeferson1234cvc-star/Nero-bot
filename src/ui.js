@@ -401,7 +401,7 @@ function justificationCard(j,opts={}){
  const line=()=>c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  add('## '+title+'\n**Protocolo:** '+safe(j.id)+'\n**Situação:** '+status);
  line();
- add('### 👤 Identificação\n**Membro:** <@'+j.userId+'>\n**Tipo:** '+(meeting?'Ausência em reunião':'Ausência no turno')+(opts.guildName?'\n**Servidor:** '+safe(opts.guildName):'')+(meeting?'\n**Reunião:** '+safe(opts.meeting.title):'\n**Turno:** '+shiftLabel(j.shift)));
+ add('### 👤 Identificação\n**Membro:** <@'+j.userId+'>\n**Tipo:** '+(meeting?'Ausência em reunião':j.shift==='geral'?'Ausência geral':'Ausência no turno')+(opts.guildName?'\n**Servidor:** '+safe(opts.guildName):'')+(meeting?'\n**Reunião:** '+safe(opts.meeting.title):j.shift==='geral'?'':'\n**Turno:** '+shiftLabel(j.shift)));
  line();
  if(meeting)add('### 📅 Reunião\n**Data e horário:** '+timestamp(opts.meeting.when));
  else{const p=justificationPeriod(j);add('### 📅 Período da ausência\n**Início:** '+p.start+'\n**Fim:** '+p.end+'\n**Dias de serviço:** '+p.count+'\n-# Folgas e dias sem serviço não estão incluídos na contagem.');}
