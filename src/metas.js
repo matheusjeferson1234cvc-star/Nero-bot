@@ -117,11 +117,20 @@ async function refreshPanel(guild,config){
 }
 async function publish(i){
  await i.deferReply({ephemeral:true});
- const config=(await request(i.guildId)).config||{};
+ if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.editReply({content:'Somente administradores podem publicar o painel de Metas.'});
  const channel=i.channel;if(!channel?.send)throw Error('Não encontrei um canal válido para publicar.');
+ // A publicação visual não depende da API: a falha de sincronização não deve bloquear o painel.
+ let config={};
+ try{config=(await request(i.guildId)).config||{};}catch(e){console.warn('[Metas] Publicando painel sem sincronização prévia:',e.message);}
  const message=await channel.send(await panel(config));
- const saved=await request(i.guildId,'POST',{action:'panel',channelId:channel.id,messageId:message.id,actorId:i.user.id});panelCache.set(i.guildId,JSON.stringify({bannerUrl:(saved.config||{}).bannerUrl||'',panel:{channelId:channel.id,messageId:message.id}}));
- return i.editReply({content:'✅ Painel de Metas publicado neste canal.'});
+ try{
+  const saved=await request(i.guildId,'POST',{action:'panel',channelId:channel.id,messageId:message.id,actorId:i.user.id});
+  panelCache.set(i.guildId,JSON.stringify({bannerUrl:(saved.config||{}).bannerUrl||'',panel:{channelId:channel.id,messageId:message.id}}));
+  return i.editReply({content:'✅ Painel de Metas publicado neste canal.'});
+ }catch(e){
+  console.error('[Metas] Painel publicado, mas não foi possível sincronizar o registro:',e.message);
+  return i.editReply({content:'✅ O painel visual foi publicado no Discord. ⚠️ A sincronização com o site ainda falhou; por isso, as configurações e os registros ainda precisam da conexão com a API. Erro: '+safe(e.message)});
+ }
 }
 async function handle(i,client){
  if(!i.inGuild())return false;
