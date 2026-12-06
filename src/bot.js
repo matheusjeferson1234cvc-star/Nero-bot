@@ -24,6 +24,7 @@ const welcome=require('./welcome');
 const hierarchy=require('./hierarchy');
 const officialStatus=require('./official-status');
 const boletins=require('./boletins');
+const metas=require('./metas');
 const inbox=require('./invite-inbox');
 const token=process.env.DISCORD_TOKEN;
 if(!token){console.error('❌ Defina DISCORD_TOKEN nas variáveis privadas ou no arquivo .env.');process.exit(1);}
@@ -668,6 +669,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return neroModules.handleRating(i);
   if(!i.inGuild())return;
   if(await officialStatus.handle(i))return;
+  if(await metas.handle(i,client))return;
   if(await competitions.handle(i))return;
   if(await exams.handle(i))return;
   if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
@@ -714,6 +716,7 @@ neroModules.install(client);
 competitions.install(client);
 exams.install(client);
 siteSync.install(client);
+metas.install(client);
 attendRuntime.install(client);
 presenceReports.install(client);
 setInterval(()=>autoCloseAll().catch(err=>console.error('Ponto automático:',err.message)),15000).unref?.();
