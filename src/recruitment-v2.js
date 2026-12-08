@@ -419,7 +419,7 @@ function welcomePrompt(app) {
     'Quando estiver pronto(a), clique em **Iniciar prova** para exibir a primeira pergunta.'
   ));
   card.addSeparatorComponents(separator());
-  card.addActionRowComponents(row(button('start:' + app.id, '▶️ Iniciar prova', B.Success)));
+  card.addActionRowComponents(row(button('start:' + app.id, '▶️ Iniciar', B.Success)));
   return { components: [card], flags: V2, allowedMentions: { parse: [] } };
 }
 
