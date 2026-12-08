@@ -143,7 +143,7 @@ function settingsMenu(s) {
   return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
 }
 
-function defineSettings(s) {
+function defineSettings(s, pending = null) {
   const c = new D.ContainerBuilder().setAccentColor(0x3978c7);
   c.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
   c.addSeparatorComponents(separator());
@@ -174,7 +174,7 @@ function defineSettings(s) {
   c.addActionRowComponents(row(channelTarget));
   const channelPicker = new D.ChannelSelectMenuBuilder()
     .setCustomId('recruit:channelPick')
-    .setPlaceholder('Selecione a categoria ou o canal')
+    .setPlaceholder(pending?.kind === 'channel' && pending.target === 'category' ? '📁 Selecione a categoria' : pending?.kind === 'channel' && pending.target === 'reports' ? '📄 Selecione o canal de relatórios' : pending?.kind === 'channel' && pending.target === 'announcements' ? '📢 Selecione o canal de anúncios' : 'Selecione a categoria ou o canal')
     .setMinValues(1)
     .setMaxValues(1)
     .setChannelTypes(D.ChannelType.GuildCategory, D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement);
@@ -193,9 +193,9 @@ function defineSettings(s) {
   c.addActionRowComponents(row(roleTarget));
   const rolePicker = new D.RoleSelectMenuBuilder()
     .setCustomId('recruit:rolePick')
-    .setPlaceholder('🎖️ Selecione o(s) cargo(s)')
+    .setPlaceholder(pending?.kind === 'role' && pending.target === 'approved' ? '🎖️ Selecione os cargos de aprovado' : pending?.kind === 'role' && pending.target === 'remove' ? '🗑️ Selecione os cargos a remover' : pending?.kind === 'role' && pending.target === 'recruiter' ? '🛡️ Selecione o cargo de recrutador' : '🎖️ Selecione o(s) cargo(s)')
     .setMinValues(1)
-    .setMaxValues(20);
+    .setMaxValues(pending?.kind === 'role' && pending.target === 'recruiter' ? 1 : 20);
   c.addActionRowComponents(row(rolePicker));
   c.addSeparatorComponents(separator());
   c.addActionRowComponents(row(
@@ -270,7 +270,7 @@ function candidateModal(s) {
       .setMinValues(1)
       .setMaxValues(1)
       .setRequired(true)
-      .setFileTypes('image/png', 'image/jpeg', 'image/webp', 'image/gif');
+      .setFileTypes('image');
     m.addLabelComponents(
       new D.LabelBuilder()
         .setLabel('🖼️ Imagem fictícia de identificação do personagem')
@@ -614,7 +614,7 @@ async function handle(i, client) {
       return true;
     }
     selectionTargets.set(selectionKey(i), { kind: 'channel', target });
-    await i.reply({ content: 'Agora selecione o canal ou categoria no seletor abaixo.', flags: EPHEMERAL });
+    await i.update(defineSettings(s, { kind: 'channel', target }));
     return true;
   }
 
@@ -651,7 +651,7 @@ async function handle(i, client) {
       return true;
     }
     selectionTargets.set(selectionKey(i), { kind: 'role', target });
-    await i.reply({ content: 'Agora selecione o(s) cargo(s) no seletor abaixo.', flags: EPHEMERAL });
+    await i.update(defineSettings(s, { kind: 'role', target }));
     return true;
   }
 
