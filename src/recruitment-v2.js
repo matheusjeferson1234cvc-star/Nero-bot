@@ -150,22 +150,18 @@ function settingsMenu(s) {
 }
 
 function defineSettings(s, pending = null) {
-  const c = new D.ContainerBuilder().setAccentColor(0x3978c7);
-  c.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
-  c.addSeparatorComponents(separator());
-  c.addTextDisplayComponents(text(
-    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\n\n' +
-    '**📁 Categoria dos recrutamentos**\n' + mentionChannel(s.categoryId) + '\n\n' +
-    '**📄 Canal de relatórios**\n' + mentionChannel(s.reportChannelId) + '\n\n' +
-    '**📢 Canal de anúncios**\n' + mentionChannel(s.announcementChannelId) + '\n\n' +
-    '**🎖️ Cargo de aprovado**\n' + (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\n\n' +
-    '**🕸️ Cargos removidos ao aprovar**\n' + (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\n\n' +
-    '**🛡️ Equipe de Recrutamento**\n' + mentionRole(s.recruiterRoleId) + '\n\n' +
-    '**🖼️ Exigência de imagem no formulário**\n' +
-    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\n' +
-    'Quando ativa, o candidato precisa enviar a imagem pelo FileUpload do modal.'
+  // Dois Containers na mesma mensagem V2. O limite de ActionRows continua sendo
+  // cinco por mensagem, independentemente da quantidade de Containers.
+  const channels = new D.ContainerBuilder().setAccentColor(0x3978c7);
+  channels.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
+  channels.addSeparatorComponents(separator());
+  channels.addTextDisplayComponents(text(
+    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\\n\\n' +
+    '**📁 Categoria dos recrutamentos**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
+    '**📄 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
+    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId)
   ));
-  c.addSeparatorComponents(separator());
+
   const channelTarget = new D.StringSelectMenuBuilder()
     .setCustomId('recruit:channelTarget')
     .setPlaceholder('📁 Escolha o campo de canal para configurar')
@@ -177,15 +173,40 @@ function defineSettings(s, pending = null) {
       { label: '🧹 Limpar canal de relatórios', value: 'clear:reports' },
       { label: '🧹 Limpar canal de anúncios', value: 'clear:announcements' }
     );
-  c.addActionRowComponents(row(channelTarget));
+  channels.addActionRowComponents(row(channelTarget));
+
   const channelPicker = new D.ChannelSelectMenuBuilder()
     .setCustomId('recruit:channelPick')
-    .setPlaceholder(pending?.kind === 'channel' && pending.target === 'category' ? '📁 Selecione a categoria' : pending?.kind === 'channel' && pending.target === 'reports' ? '📄 Selecione o canal de relatórios' : pending?.kind === 'channel' && pending.target === 'announcements' ? '📢 Selecione o canal de anúncios' : 'Selecione a categoria ou o canal')
+    .setPlaceholder(
+      pending?.kind === 'channel' && pending.target === 'category' ? '📁 Selecione a categoria' :
+      pending?.kind === 'channel' && pending.target === 'reports' ? '📄 Selecione o canal de relatórios' :
+      pending?.kind === 'channel' && pending.target === 'announcements' ? '📢 Selecione o canal de anúncios' :
+      'Selecione primeiro o campo de canal'
+    )
     .setMinValues(1)
     .setMaxValues(1)
-    .setChannelTypes(...(pending?.kind === 'channel' && pending.target === 'category' ? [D.ChannelType.GuildCategory] : [D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement]))
+    .setChannelTypes(...(
+      pending?.kind === 'channel' && pending.target === 'category'
+        ? [D.ChannelType.GuildCategory]
+        : [D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement]
+    ))
     .setDisabled(pending?.kind !== 'channel');
-  c.addActionRowComponents(row(channelPicker));
+  channels.addActionRowComponents(row(channelPicker));
+
+  const roles = new D.ContainerBuilder().setAccentColor(0x7161b5);
+  roles.addTextDisplayComponents(text('## 🎖️ Cargos e exigência de imagem'));
+  roles.addSeparatorComponents(separator());
+  roles.addTextDisplayComponents(text(
+    '**🎖️ Cargo de aprovado**\\n' +
+    (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
+    '**🕸️ Cargos removidos ao aprovar**\\n' +
+    (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
+    '**🛡️ Equipe de Recrutamento**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
+    '**🖼️ Exigência de imagem no formulário**\\n' +
+    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\\n' +
+    'Quando ativa, o candidato precisa enviar a imagem pelo FileUpload do modal.'
+  ));
+
   const roleTarget = new D.StringSelectMenuBuilder()
     .setCustomId('recruit:roleTarget')
     .setPlaceholder('🎖️ Escolha o campo de cargo para configurar')
@@ -197,20 +218,32 @@ function defineSettings(s, pending = null) {
       { label: '🧹 Limpar cargos a remover', value: 'clear:remove' },
       { label: '🧹 Limpar equipe de recrutamento', value: 'clear:recruiter' }
     );
-  c.addActionRowComponents(row(roleTarget));
+  roles.addActionRowComponents(row(roleTarget));
+
   const rolePicker = new D.RoleSelectMenuBuilder()
     .setCustomId('recruit:rolePick')
-    .setPlaceholder(pending?.kind === 'role' && pending.target === 'approved' ? '🎖️ Selecione os cargos de aprovado' : pending?.kind === 'role' && pending.target === 'remove' ? '🗑️ Selecione os cargos a remover' : pending?.kind === 'role' && pending.target === 'recruiter' ? '🛡️ Selecione o cargo de recrutador' : '🎖️ Selecione o(s) cargo(s)')
+    .setPlaceholder(
+      pending?.kind === 'role' && pending.target === 'approved' ? '🎖️ Selecione os cargos de aprovado' :
+      pending?.kind === 'role' && pending.target === 'remove' ? '🗑️ Selecione os cargos a remover' :
+      pending?.kind === 'role' && pending.target === 'recruiter' ? '🛡️ Selecione o cargo de recrutador' :
+      'Selecione primeiro o campo de cargo'
+    )
     .setMinValues(1)
     .setMaxValues(pending?.kind === 'role' && pending.target === 'recruiter' ? 1 : 20)
     .setDisabled(pending?.kind !== 'role');
-  c.addActionRowComponents(row(rolePicker));
-  c.addSeparatorComponents(separator());
-  c.addActionRowComponents(row(
+  roles.addActionRowComponents(row(rolePicker));
+
+  roles.addSeparatorComponents(separator());
+  roles.addActionRowComponents(row(
     button('imageToggle', s.requireImage ? '🖼️ Desativar exigência' : '🖼️ Ativar exigência', s.requireImage ? B.Danger : B.Success),
     button('settings', '↩️ Voltar', B.Secondary)
   ));
-  return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
+
+  return {
+    components: [channels, roles],
+    flags: V2 | EPHEMERAL,
+    allowedMentions: { parse: [] }
+  };
 }
 
 function statusView(s) {
