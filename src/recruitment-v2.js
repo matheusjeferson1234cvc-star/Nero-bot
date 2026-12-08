@@ -35,7 +35,6 @@ const QUESTIONS = [
 ];
 
 const timers = new Map();
-const selectionTargets = new Map();
 
 function state(guildId) {
   const root = store.get(guildId);
@@ -149,106 +148,98 @@ function settingsMenu(s) {
   return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
 }
 
-function defineSettings(s, pending = null) {
-  // A API do Discord limita a quantidade de ActionRows. Por isso, cada bloco
-  // usa um seletor de campo e um seletor nativo de canal/cargo, sem exceder
-  // cinco ActionRows no total da mensagem.
+function defineSettings(s, page = 'channels') {
+  // O Discord permite no máximo cinco Action Rows por mensagem.
+  // Os seis seletores nativos ficam em duas telas da mesma mensagem efêmera:
+  // canais (3 seletores) e cargos (3 seletores + botões na segunda tela).
+  if (page === 'roles') {
+    const roles = new D.ContainerBuilder().setAccentColor(0x7161b5);
+    roles.addTextDisplayComponents(text('## 🎖️ Cargos e opções'));
+    roles.addSeparatorComponents(separator());
+    roles.addTextDisplayComponents(text(
+      '**🎖️ Cargo de aprovado**\\n' +
+      (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
+      '**🕸️ Cargos removidos ao aprovar**\\n' +
+      (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
+      '**🛡️ Equipe de Recrutamento**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
+      '**🖼️ Exigência de imagem no formulário**\\n' +
+      (s.requireImage ? '🟢 Ativada' : '🔴 Desativada') + '\\n' +
+      'Quando ativa, o candidato precisa enviar uma imagem pelo campo FileUpload do modal de inscrição.'
+    ));
+
+    const approvedPicker = new D.RoleSelectMenuBuilder()
+      .setCustomId('recruit:pick:approved')
+      .setPlaceholder('🎖️ Selecione os cargos de aprovado')
+      .setMinValues(0)
+      .setMaxValues(20);
+    const removePicker = new D.RoleSelectMenuBuilder()
+      .setCustomId('recruit:pick:remove')
+      .setPlaceholder('🗑️ Selecione os cargos a remover')
+      .setMinValues(0)
+      .setMaxValues(20);
+    const recruiterPicker = new D.RoleSelectMenuBuilder()
+      .setCustomId('recruit:pick:recruiter')
+      .setPlaceholder('🛡️ Selecione o cargo de recrutador')
+      .setMinValues(0)
+      .setMaxValues(1);
+
+    roles.addActionRowComponents(row(approvedPicker));
+    roles.addActionRowComponents(row(removePicker));
+    roles.addActionRowComponents(row(recruiterPicker));
+    roles.addSeparatorComponents(separator());
+    roles.addActionRowComponents(row(
+      button('imageToggle', s.requireImage ? '🖼️ Desativar exigência' : '🖼️ Ativar exigência', s.requireImage ? B.Danger : B.Success),
+      button('define:channels', '📁 Canais', B.Secondary),
+      button('settings', '↩️ Voltar', B.Secondary)
+    ));
+
+    return {
+      components: [roles],
+      flags: V2 | EPHEMERAL,
+      allowedMentions: { parse: [] }
+    };
+  }
+
   const channels = new D.ContainerBuilder().setAccentColor(0x3978c7);
   channels.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
   channels.addSeparatorComponents(separator());
   channels.addTextDisplayComponents(text(
-    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\n\n' +
-    '**📁 Categoria dos recrutamentos**\n' + mentionChannel(s.categoryId) + '\n\n' +
-    '**📄 Canal de relatórios**\n' + mentionChannel(s.reportChannelId) + '\n\n' +
-    '**📢 Canal de anúncios**\n' + mentionChannel(s.announcementChannelId)
+    'Configure os canais utilizados pelo sistema de recrutamento.\\n\\n' +
+    '**📁 Categoria dos recrutamentos**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
+    '**📄 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
+    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId)
   ));
 
-  const channelTarget = new D.StringSelectMenuBuilder()
-    .setCustomId('recruit:channelTarget')
-    .setPlaceholder('📁 Selecione o campo de canal')
-    .setMinValues(1)
+  const categoryPicker = new D.ChannelSelectMenuBuilder()
+    .setCustomId('recruit:pick:category')
+    .setPlaceholder('📁 Selecione a categoria')
+    .setMinValues(0)
     .setMaxValues(1)
-    .addOptions(
-      { label: '📁 Selecione a categoria', value: 'category', description: 'Definir a categoria dos recrutamentos' },
-      { label: '📄 Selecione o canal de relatórios', value: 'reports', description: 'Definir onde as fichas serão enviadas' },
-      { label: '📢 Selecione o canal de anúncios', value: 'announcements', description: 'Definir onde os resultados serão anunciados' },
-      { label: '🧹 Limpar categoria', value: 'clear:category' },
-      { label: '🧹 Limpar canal de relatórios', value: 'clear:reports' },
-      { label: '🧹 Limpar canal de anúncios', value: 'clear:announcements' }
-    );
-  channels.addActionRowComponents(row(channelTarget));
-
-  const channelPicker = new D.ChannelSelectMenuBuilder()
-    .setCustomId('recruit:channelPick')
-    .setPlaceholder(
-      pending?.kind === 'channel' && pending.target === 'category' ? '📁 Selecione a categoria' :
-      pending?.kind === 'channel' && pending.target === 'reports' ? '📄 Selecione o canal de relatórios' :
-      pending?.kind === 'channel' && pending.target === 'announcements' ? '📢 Selecione o canal de anúncios' :
-      'Selecione um campo acima para habilitar este seletor'
-    )
-    .setMinValues(1)
+    .setChannelTypes(D.ChannelType.GuildCategory);
+  const reportPicker = new D.ChannelSelectMenuBuilder()
+    .setCustomId('recruit:pick:reports')
+    .setPlaceholder('📄 Selecione o canal de relatórios')
+    .setMinValues(0)
     .setMaxValues(1)
-    .setChannelTypes(
-      pending?.kind === 'channel' && pending.target === 'category'
-        ? [D.ChannelType.GuildCategory]
-        : [D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement]
-    )
-    .setDisabled(pending?.kind !== 'channel');
-  channels.addActionRowComponents(row(channelPicker));
-
-  const roles = new D.ContainerBuilder().setAccentColor(0x7161b5);
-  roles.addTextDisplayComponents(text('## 🎖️ Cargos e opções'));
-  roles.addSeparatorComponents(separator());
-  roles.addTextDisplayComponents(text(
-    '**🎖️ Cargo de aprovado**\n' +
-    (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\n\n' +
-    '**🕸️ Cargos removidos ao aprovar**\n' +
-    (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\n\n' +
-    '**🛡️ Equipe de Recrutamento**\n' + mentionRole(s.recruiterRoleId) + '\n\n' +
-    '**🖼️ Exigência de imagem no formulário**\n' +
-    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\n' +
-    'Quando ativa, o candidato precisa enviar a imagem pelo FileUpload do modal.'
-  ));
-
-  const roleTarget = new D.StringSelectMenuBuilder()
-    .setCustomId('recruit:roleTarget')
-    .setPlaceholder('🎖️ Selecione o campo de cargo')
-    .setMinValues(1)
+    .setChannelTypes(D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement);
+  const announcementPicker = new D.ChannelSelectMenuBuilder()
+    .setCustomId('recruit:pick:announcements')
+    .setPlaceholder('📢 Selecione o canal de anúncios')
+    .setMinValues(0)
     .setMaxValues(1)
-    .addOptions(
-      { label: '🎖️ Selecione os cargos de aprovado', value: 'approved', description: 'Cargos adicionados quando o candidato for aprovado' },
-      { label: '🗑️ Selecione os cargos a remover', value: 'remove', description: 'Cargos removidos quando o candidato for aprovado' },
-      { label: '🛡️ Selecione o cargo de recrutador', value: 'recruiter', description: 'Cargo autorizado a avaliar inscrições' },
-      { label: '🧹 Limpar cargos de aprovado', value: 'clear:approved' },
-      { label: '🧹 Limpar cargos a remover', value: 'clear:remove' },
-      { label: '🧹 Limpar equipe de recrutamento', value: 'clear:recruiter' }
-    );
-  roles.addActionRowComponents(row(roleTarget));
+    .setChannelTypes(D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement);
 
-  const rolePicker = new D.RoleSelectMenuBuilder()
-    .setCustomId('recruit:rolePick')
-    .setPlaceholder(
-      pending?.kind === 'role' && pending.target === 'approved' ? '🎖️ Selecione os cargos de aprovado' :
-      pending?.kind === 'role' && pending.target === 'remove' ? '🗑️ Selecione os cargos a remover' :
-      pending?.kind === 'role' && pending.target === 'recruiter' ? '🛡️ Selecione o cargo de recrutador' :
-      'Selecione um campo acima para habilitar este seletor'
-    )
-    .setMinValues(1)
-    .setMaxValues(pending?.kind === 'role' && pending.target === 'recruiter' ? 1 : 20)
-    .setDisabled(pending?.kind !== 'role');
-  roles.addActionRowComponents(row(rolePicker));
-
-  roles.addSeparatorComponents(separator());
-  roles.addTextDisplayComponents(text(
-    'A exigência de imagem controla o campo FileUpload exibido no modal de inscrição.'
-  ));
-  roles.addActionRowComponents(row(
-    button('imageToggle', s.requireImage ? '🖼️ Desativar exigência' : '🖼️ Ativar exigência', s.requireImage ? B.Danger : B.Success),
-    button('settings', '↩️ Voltar', B.Secondary)
+  channels.addActionRowComponents(row(categoryPicker));
+  channels.addActionRowComponents(row(reportPicker));
+  channels.addActionRowComponents(row(announcementPicker));
+  channels.addSeparatorComponents(separator());
+  channels.addActionRowComponents(row(
+    button('settings', '↩️ Voltar', B.Secondary),
+    button('define:roles', '🎖️ Cargos e opções', B.Primary)
   ));
 
   return {
-    components: [channels, roles],
+    components: [channels],
     flags: V2 | EPHEMERAL,
     allowedMentions: { parse: [] }
   };
@@ -662,88 +653,57 @@ async function handle(i, client) {
     return true;
   }
 
-  if (action === 'channelTarget' && i.isStringSelectMenu()) {
+  if (action === 'define:channels' || action === 'define:roles') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    const target = i.values[0];
-    const validTargets = ['category', 'reports', 'announcements', 'clear:category', 'clear:reports', 'clear:announcements'];
-    if (!validTargets.includes(target)) {
-      await i.reply({ content: 'Campo de configuração inválido.', flags: EPHEMERAL });
-      return true;
-    }
-    if (target.startsWith('clear:')) {
-      const field = target.slice(6);
-      if (field === 'category') s.categoryId = null;
-      if (field === 'reports') s.reportChannelId = null;
-      if (field === 'announcements') s.announcementChannelId = null;
-      selectionTargets.delete(selectionKey(i));
+    await updateView(i, defineSettings(s, action === 'define:roles' ? 'roles' : 'channels'));
+    return true;
+  }
+
+  if (action.startsWith('pick:') && (i.isChannelSelectMenu() || i.isRoleSelectMenu())) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const target = action.slice('pick:'.length);
+    const selectedId = i.values[0] || null;
+
+    if (['category', 'reports', 'announcements'].includes(target)) {
+      if (!i.isChannelSelectMenu()) {
+        await i.reply({ content: 'Seletor de canal inválido.', flags: EPHEMERAL });
+        return true;
+      }
+      if (selectedId) {
+        const channel = await i.guild.channels.fetch(selectedId);
+        if (!channel) throw new Error('O canal selecionado não foi encontrado.');
+        if (target === 'category' && channel.type !== D.ChannelType.GuildCategory) {
+          throw new Error('Selecione uma categoria válida.');
+        }
+        if (target !== 'category' && !channel.isTextBased()) {
+          throw new Error('Selecione um canal de texto válido.');
+        }
+      }
+      if (target === 'category') s.categoryId = selectedId;
+      if (target === 'reports') s.reportChannelId = selectedId;
+      if (target === 'announcements') s.announcementChannelId = selectedId;
       store.save();
-      await updateView(i, defineSettings(s));
+      await updateView(i, defineSettings(s, 'channels'));
       return true;
     }
-    selectionTargets.set(selectionKey(i), { kind: 'channel', target });
-    await updateView(i, defineSettings(s, { kind: 'channel', target }));
-    return true;
-  }
 
-  if (action === 'channelPick' && i.isChannelSelectMenu()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    const pending = selectionTargets.get(selectionKey(i));
-    if (!pending || pending.kind !== 'channel') {
-      await i.reply({ content: 'Escolha primeiro o campo que deseja configurar.', flags: EPHEMERAL });
-      return true;
-    }
-    const channelId = i.values[0];
-    const channel = await i.guild.channels.fetch(channelId);
-    if (pending.target === 'category' && channel.type !== D.ChannelType.GuildCategory) throw new Error('Selecione uma categoria.');
-    if (pending.target !== 'category' && !channel.isTextBased()) throw new Error('Selecione um canal de texto.');
-    if (pending.target === 'category') s.categoryId = channelId;
-    if (pending.target === 'reports') s.reportChannelId = channelId;
-    if (pending.target === 'announcements') s.announcementChannelId = channelId;
-    selectionTargets.delete(selectionKey(i));
-    store.save();
-    await updateView(i, defineSettings(s));
-    return true;
-  }
-
-  if (action === 'roleTarget' && i.isStringSelectMenu()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    const target = i.values[0];
-    const validTargets = ['approved', 'remove', 'recruiter', 'clear:approved', 'clear:remove', 'clear:recruiter'];
-    if (!validTargets.includes(target)) {
-      await i.reply({ content: 'Campo de configuração inválido.', flags: EPHEMERAL });
-      return true;
-    }
-    if (target.startsWith('clear:')) {
-      const field = target.slice(6);
-      if (field === 'approved') s.approvedRoleIds = [];
-      if (field === 'remove') s.removeRoleIds = [];
-      if (field === 'recruiter') s.recruiterRoleId = null;
-      selectionTargets.delete(selectionKey(i));
+    if (['approved', 'remove', 'recruiter'].includes(target)) {
+      if (!i.isRoleSelectMenu()) {
+        await i.reply({ content: 'Seletor de cargo inválido.', flags: EPHEMERAL });
+        return true;
+      }
+      const ids = [...i.values];
+      if (target === 'approved') s.approvedRoleIds = ids;
+      if (target === 'remove') s.removeRoleIds = ids;
+      if (target === 'recruiter') s.recruiterRoleId = ids[0] || null;
+      if (s.recruiterRoleId) s.removeRoleIds = s.removeRoleIds.filter(id => id !== s.recruiterRoleId);
+      s.removeRoleIds = s.removeRoleIds.filter(id => !s.approvedRoleIds.includes(id));
       store.save();
-      await updateView(i, defineSettings(s));
+      await updateView(i, defineSettings(s, 'roles'));
       return true;
     }
-    selectionTargets.set(selectionKey(i), { kind: 'role', target });
-    await updateView(i, defineSettings(s, { kind: 'role', target }));
-    return true;
-  }
 
-  if (action === 'rolePick' && i.isRoleSelectMenu()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    const pending = selectionTargets.get(selectionKey(i));
-    if (!pending || pending.kind !== 'role') {
-      await i.reply({ content: 'Escolha primeiro o campo de cargo que deseja configurar.', flags: EPHEMERAL });
-      return true;
-    }
-    const ids = [...i.values];
-    if (pending.target === 'approved') s.approvedRoleIds = ids;
-    if (pending.target === 'remove') s.removeRoleIds = ids;
-    if (pending.target === 'recruiter') s.recruiterRoleId = ids[0] || null;
-    if (s.recruiterRoleId) s.removeRoleIds = s.removeRoleIds.filter(id => id !== s.recruiterRoleId);
-    s.removeRoleIds = s.removeRoleIds.filter(id => !s.approvedRoleIds.includes(id));
-    selectionTargets.delete(selectionKey(i));
-    store.save();
-    await updateView(i, defineSettings(s));
+    await i.reply({ content: 'Campo de configuração inválido.', flags: EPHEMERAL });
     return true;
   }
 
