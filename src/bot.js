@@ -750,6 +750,7 @@ client.on(Events.InteractionCreate,async i=>{
  }catch(e){console.error('Erro na interação:',e);try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
 });
 client.on(Events.MessageCreate,m=>recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e)));
+recruitment.install(client);
 client.on(Events.Error,e=>console.error('Erro do Discord:',e));
 process.on('unhandledRejection',e=>console.error('Rejeição inesperada:',e));
 process.on('uncaughtException',e=>console.error('Erro crítico:',e));
