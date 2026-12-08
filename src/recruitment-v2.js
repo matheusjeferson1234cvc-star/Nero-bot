@@ -157,13 +157,13 @@ function defineSettings(s, page = 'channels') {
     roles.addTextDisplayComponents(text('## 🎖️ Cargos e opções'));
     roles.addSeparatorComponents(separator());
     roles.addTextDisplayComponents(text(
-      '**🎖️ Cargo de aprovado**\\n' +
-      (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
-      '**🕸️ Cargos removidos ao aprovar**\\n' +
-      (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
-      '**🛡️ Equipe de Recrutamento**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
-      '**🖼️ Exigência de imagem no formulário**\\n' +
-      (s.requireImage ? '🟢 Ativada' : '🔴 Desativada') + '\\n' +
+      '**🎖️ Cargo de aprovado**\n' +
+      (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\n\n' +
+      '**🕸️ Cargos removidos ao aprovar**\n' +
+      (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\n\n' +
+      '**🛡️ Equipe de Recrutamento**\n' + mentionRole(s.recruiterRoleId) + '\n\n' +
+      '**🖼️ Exigência de imagem no formulário**\n' +
+      (s.requireImage ? '🟢 Ativada' : '🔴 Desativada') + '\n' +
       'Quando ativa, o candidato precisa enviar uma imagem pelo campo FileUpload do modal de inscrição.'
     ));
 
@@ -204,10 +204,10 @@ function defineSettings(s, page = 'channels') {
   channels.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
   channels.addSeparatorComponents(separator());
   channels.addTextDisplayComponents(text(
-    'Configure os canais utilizados pelo sistema de recrutamento.\\n\\n' +
-    '**📁 Categoria dos recrutamentos**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
-    '**📄 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
-    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId)
+    'Configure os canais utilizados pelo sistema de recrutamento.\n\n' +
+    '**📁 Categoria dos recrutamentos**\n' + mentionChannel(s.categoryId) + '\n\n' +
+    '**📄 Canal de relatórios**\n' + mentionChannel(s.reportChannelId) + '\n\n' +
+    '**📢 Canal de anúncios**\n' + mentionChannel(s.announcementChannelId)
   ));
 
   const categoryPicker = new D.ChannelSelectMenuBuilder()
