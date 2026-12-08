@@ -630,7 +630,7 @@ async function handle(i, client) {
       if (field === 'reports') s.reportChannelId = null;
       if (field === 'announcements') s.announcementChannelId = null;
       store.save();
-      await i.update(defineSettings(s));
+      await updateView(i, defineSettings(s));
       return true;
     }
     selectionTargets.set(selectionKey(i), { kind: 'channel', target });
@@ -654,7 +654,7 @@ async function handle(i, client) {
     if (pending.target === 'announcements') s.announcementChannelId = channelId;
     selectionTargets.delete(selectionKey(i));
     store.save();
-    await i.update(defineSettings(s));
+    await updateView(i, defineSettings(s));
     return true;
   }
 
@@ -667,7 +667,7 @@ async function handle(i, client) {
       if (field === 'remove') s.removeRoleIds = [];
       if (field === 'recruiter') s.recruiterRoleId = null;
       store.save();
-      await i.update(defineSettings(s));
+      await updateView(i, defineSettings(s));
       return true;
     }
     selectionTargets.set(selectionKey(i), { kind: 'role', target });
@@ -690,7 +690,7 @@ async function handle(i, client) {
     s.removeRoleIds = s.removeRoleIds.filter(id => !s.approvedRoleIds.includes(id));
     selectionTargets.delete(selectionKey(i));
     store.save();
-    await i.update(defineSettings(s));
+    await updateView(i, defineSettings(s));
     return true;
   }
 
