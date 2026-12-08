@@ -336,7 +336,7 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
     userId: i.user.id,
     name,
     rpId,
-    imageUrl: image?.url || null,
+    imageUrl: null,
     questions: s.questions.slice(),
     answers: [],
     status: 'answers',
@@ -364,6 +364,16 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
   s.applications[appId] = app;
   store.save();
   await ticket.send({ content: '<@' + i.user.id + '>', allowedMentions: { users: [i.user.id] } });
+  if (image) {
+    const response = await fetch(image.url);
+    if (!response.ok) throw new Error('Não foi possível receber a imagem enviada no formulário. Tente novamente.');
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > MAX_IMAGE_SIZE) throw new Error('A imagem ultrapassa o limite de 8 MB.');
+    const fileName = String(image.name || 'identificacao-rp.png').replace(/[^a-z0-9._-]/gi, '_').slice(0, 100);
+    const uploaded = await ticket.send({ files: [{ attachment: bytes, name: fileName }] });
+    app.imageUrl = uploaded.attachments.first()?.url || null;
+    store.save();
+  }
   const intro = new D.ContainerBuilder().setAccentColor(0xc83b46);
   intro.addTextDisplayComponents(text('## 📋 FORMULÁRIO RECEBIDO'));
   intro.addSeparatorComponents(separator());
@@ -684,7 +694,7 @@ async function handle(i, client) {
       return true;
     }
     const active = Object.values(s.applications).some(app =>
-      app.userId === i.user.id && ['answers', 'pending'].includes(app.status)
+      app.userId === i.user.id && ['image', 'answers', 'pending'].includes(app.status)
     );
     if (active) {
       await i.reply({ content: 'Você já possui uma inscrição em andamento neste servidor.', flags: EPHEMERAL });
@@ -749,9 +759,23 @@ async function onMessage(message) {
   const app = Object.values(s.applications).find(item =>
     item.channelId === message.channel.id &&
     item.userId === message.author.id &&
-    item.status === 'answers'
+    ['image', 'answers'].includes(item.status)
   );
   if (!app) return;
+  if (app.status === 'image') {
+    const attachment = message.attachments.find(file => (file.contentType || '').startsWith('image/') && file.size <= MAX_IMAGE_SIZE);
+    if (!attachment) {
+      await message.reply('Envie uma imagem fictícia do personagem RP com até 8 MB. Não envie RG ou documentos reais.');
+      return;
+    }
+    app.imageUrl = attachment.url;
+    app.status = 'answers';
+    app.questionIndex = 0;
+    store.save();
+    await message.channel.send('🖼️ Imagem RP recebida.\n\n**Questão 1/' + app.questions.length + '**\n' + safe(app.questions[0]));
+    startQuestionTimer(message.guild.id, app, message.channel);
+    return;
+  }
   if (!app.questionDeadline) {
     startQuestionTimer(message.guild.id, app, message.channel);
     await message.reply('⏱️ Seu prazo de 1 minuto para responder a esta pergunta começou agora.');
