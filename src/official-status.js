@@ -10,7 +10,7 @@ const labels={online:'ONLINE',offline:'OFFLINE',unknown:'NÃO VERIFICADO'};
 const stateLabels={online:'ONLINE',offline:'OFFLINE',degraded:'INSTABILIDADE',unknown:'NÃO VERIFICADO',maintenance:'MANUTENÇÃO'};
 const states={
  online:{color:0x22c55e,title:'🟢 Sistema ONLINE',description:'O Nero Bot oficial está conectado ao Discord e pronto para atender seu servidor.'},
- degraded:{color:0xeab308,title:'🟡 Instabilidade',description:'O Discord, o site oficial ou o banco de dados apresenta indisponibilidade.'},
+ degraded:{color:0xeab308,title:'🟡 Instabilidade',description:'O Discord ou o site oficial apresenta indisponibilidade.'},
  unknown:{color:0xeab308,title:'🟡 Disponibilidade parcial',description:'Não foi possível confirmar a disponibilidade de todos os serviços exibidos.'},
  offline:{color:0xef4444,title:'🔴 Sistema OFFLINE',description:'A conexão do Nero com o Discord está indisponível.'},
  maintenance:{color:0x3b82f6,title:'🔵 Em manutenção',description:'A administração ativou o aviso de manutenção.'}
@@ -51,7 +51,7 @@ function render(data,maintenance=false,{siteUrl=null,animatedEmoji=null,logoEmoj
  const c=new D.ContainerBuilder().setAccentColor(s.color);
  c.addTextDisplayComponents(txt('## '+logoEmoji+' | Nero Bot OFICIAL\n> Acompanhe em tempo real a disponibilidade do Nero.'));
  c.addSeparatorComponents(line()).addTextDisplayComponents(txt('## '+(animatedEmoji?s.title.replace(/^\S+/,animatedEmoji):s.title)+'\n> '+s.description));
- c.addSeparatorComponents(line()).addTextDisplayComponents(txt('### 📡 INFORMAÇÕES DO SERVIÇO\n**Estado:** `'+stateLabels[mode]+'`\n**Latência do Discord:** `'+(typeof data.ping==='number'&&Number.isFinite(data.ping)&&data.ping>=0?data.ping+' ms':'Não disponível')+'`'+(data.pingSource?' ('+data.pingSource+')':'')+'\n**Site oficial:** `'+labels[data.site]+'`\n**Banco de dados:** `'+labels[data.database]+'`\n**Verificação:** automática a cada 60 segundos'));
+ c.addSeparatorComponents(line()).addTextDisplayComponents(txt('### 📡 INFORMAÇÕES DO SERVIÇO\n**Estado:** `'+stateLabels[mode]+'`\n**Latência do Discord:** `'+(typeof data.ping==='number'&&Number.isFinite(data.ping)&&data.ping>=0?data.ping+' ms':'Não disponível')+'`'+(data.pingSource?' ('+data.pingSource+')':'')+'\n**Site oficial:** `'+labels[data.site]+'`\n**Verificação:** automática a cada 60 segundos'));
  if(validUrl(siteUrl))c.addActionRowComponents(new D.ActionRowBuilder().addComponents(new D.ButtonBuilder().setStyle(D.ButtonStyle.Link).setURL(siteUrl).setLabel('Site oficial').setEmoji('🌐')));
  const stamp=Math.floor(data.checkedAt/1000);
  c.addSeparatorComponents(line()).addTextDisplayComponents(txt('-# NERO BOT • Monitoramento automático\n-# Última verificação: <t:'+stamp+':R>\n-# Se o status não atualizar, consulte a equipe de suporte.'));
