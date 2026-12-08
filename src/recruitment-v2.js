@@ -373,7 +373,7 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
     userId: i.user.id,
     name,
     rpId,
-    imageUrl: null,
+    imageUrl: image?.url || null,
     questions: s.questions.slice(),
     answers: [],
     status: 'answers',
@@ -401,17 +401,7 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
   s.applications[appId] = app;
   store.save();
   await ticket.send({ content: '<@' + i.user.id + '>', allowedMentions: { users: [i.user.id] } });
-  if (image) {
-    const response = await fetch(image.url);
-    if (!response.ok) throw new Error('Não foi possível receber a imagem enviada no formulário. Tente novamente.');
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > MAX_IMAGE_SIZE) throw new Error('A imagem ultrapassa o limite de 8 MB.');
-    const fileName = String(image.name || 'identificacao-rp.png').replace(/[^a-z0-9._-]/gi, '_').slice(0, 100);
-    const uploaded = await ticket.send({ files: [{ attachment: bytes, name: fileName }] });
-    app.imageUrl = uploaded.attachments.first()?.url || null;
-    store.save();
-  }
-  await ticket.send(questionPrompt(app, 0));
+  // A imagem fica vinculada à ficha e só aparece no canal privado de análise.\n  if (image) store.save();\n  await ticket.send(questionPrompt(app, 0));
   startQuestionTimer(i.guildId, app, ticket);
   return ticket;
 }
@@ -462,47 +452,103 @@ async function applyConfiguredRoles(guild, s, app) {
   return { summary, failures, removed, added, skipped, attemptedAt: Date.now() };
 }
 
-function buildApplicationReview(app) {
-  const pages = [];
-  const pageCount = Math.ceil(app.answers.length / 5);
-  for (let start = 0; start < app.answers.length; start += 5) {
-    const pageNumber = Math.floor(start / 5) + 1;
-    const c = new D.ContainerBuilder().setAccentColor(0xc83b46);
-    c.addTextDisplayComponents(text('## 📋 FICHA DE RECRUTAMENTO — ' + pageNumber + '/' + pageCount));
+function reportFilename(app) { return 'recrutamento-' + app.id + '.txt'; }
+function reportText(app) {
+  return ['NERO BOT | RELATÓRIO DE RECRUTAMENTO','Candidato: '+app.name,'ID RP: '+app.rpId,'Discord: '+app.userId,'Inscrição: '+app.id,'Respondidas: '+app.answers.length+'/'+app.questions.length,'',...app.questions.flatMap((q,n)=>['QUESTÃO '+String(n+1).padStart(2,'0'),q,'RESPOSTA: '+(app.answers[n]||'Não respondida'),''])].join('\n');
+}
+function resultPanel(app, review = false, publicResult = false) {
+  const approved=app.status==='approved', rejected=app.status==='rejected';
+  const c=new D.ContainerBuilder().setAccentColor(approved?0x23a559:rejected?0xc63e56:0xdaa520);
+  c.addTextDisplayComponents(text('## '+(approved?'✅ CANDIDATO APROVADO':rejected?'❌ CANDIDATO REPROVADO':'📋 AVALIAÇÃO PENDENTE')+'\n-# NERO BOT • CENTRAL DE RECRUTAMENTO'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text('### '+safe(app.name)+'\n👤 **Participante:** <@'+app.userId+'>\n🪪 **ID RP:** '+safe(app.rpId)+'\n📝 **Respondidas:** '+app.answers.length+'/'+app.questions.length+(app.submittedAt?'\n📅 **Entrega:** <t:'+Math.floor(app.submittedAt/1000)+':f>':'')));
+  if(review&&app.status==='pending'){
     c.addSeparatorComponents(separator());
-    if (start === 0) {
-      c.addTextDisplayComponents(text(
-        '**Candidato:** ' + safe(app.name) + '\n' +
-        '**ID RP:** ' + safe(app.rpId) + '\n' +
-        '**Discord:** <@' + app.userId + '>'
-      ));
-    }
-    const end = Math.min(start + 5, app.answers.length);
-    for (let index = start; index < end; index++) {
-      c.addTextDisplayComponents(text(
-        '**' + (index + 1) + '. ' + safe(app.questions[index]) + '**\n' +
-        safe(app.answers[index]).slice(0, 3000)
-      ));
-    }
-    c.addSeparatorComponents(separator());
-    if (start === 0) {
-      c.addActionRowComponents(row(
-        button('grade:approve:' + app.id, '✅ Aprovar', B.Success),
-        button('grade:reject:' + app.id, '❌ Reprovar', B.Danger)
-      ));
-    }
-    pages.push({ components: [c], flags: V2, allowedMentions: { parse: [] } });
+    c.addTextDisplayComponents(text('### 📚 Correção\nConsulte as perguntas e respostas antes de registrar a nota.'));
+    c.addFileComponents(new D.FileBuilder().setURL('attachment://'+reportFilename(app)));
+    c.addActionRowComponents(row(button('review:'+app.id+':0','Ver respostas',B.Primary)));
+    c.addActionRowComponents(row(button('grade:approve:'+app.id,'✅ Aprovar',B.Success),button('grade:reject:'+app.id,'❌ Reprovar',B.Danger)));
   }
-  const imagePage = app.imageUrl ? {
-    components: [new D.ContainerBuilder().setAccentColor(0xc83b46)
-      .addTextDisplayComponents(text('## 🖼️ IMAGEM DO PERSONAGEM RP'))
-      .addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
-        new D.MediaGalleryItemBuilder().setURL(app.imageUrl).setDescription('Imagem fictícia do personagem RP')
-      ))],
-    flags: V2,
-    allowedMentions: { parse: [] }
-  } : null;
-  return { pages, imagePage };
+  if(['approved','rejected'].includes(app.status)){
+    c.addSeparatorComponents(separator());
+    c.addTextDisplayComponents(text('**Nota:** '+app.grade+'/10\n**Resultado:** '+(approved?'APROVADO':'REPROVADO')+'\n**Avaliador:** <@'+app.reviewerId+'>'+(publicResult?'':'\n**Observações:** '+safe(app.observation||'—'))+(app.roleResult&&!publicResult?'\n**Cargos:** '+safe(app.roleResult.summary||'—'):'')));
+  }
+  if(app.imageUrl&&review){
+    c.addSeparatorComponents(separator());
+    c.addTextDisplayComponents(text('### 🖼️ Imagem do personagem RP'));
+    c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(app.imageUrl).setDescription('Imagem enviada para análise da equipe')));
+  }
+  c.addTextDisplayComponents(text('-# Inscrição '+app.id));
+  const payload={components:[c],flags:V2,allowedMentions:{parse:[]}};
+  if(review&&app.status==='pending')payload.files=[new D.AttachmentBuilder(Buffer.from(reportText(app),'utf8'),{name:reportFilename(app)})];
+  return payload;
+}
+function reviewPage(app,page=0){
+  const total=app.questions.length,index=Math.max(0,Math.min(total-1,Number(page)||0)),c=new D.ContainerBuilder().setAccentColor(0x7b61b8);
+  c.addTextDisplayComponents(text('## 📖 QUESTÃO '+String(index+1).padStart(2,'0')+'/'+total+'\n-# NERO BOT • CENTRAL DE RECRUTAMENTO'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text('👤 **Candidato:** '+safe(app.name)+'\n🪪 **ID RP:** '+safe(app.rpId)+'\n\n### ❓ Pergunta\n'+safe(app.questions[index])+'\n\n### 💬 Resposta\n'+safe(app.answers[index]||'Não respondida')));
+  c.addSeparatorComponents(separator());
+  c.addActionRowComponents(row(button('review:'+app.id+':'+Math.max(0,index-1),'Anterior').setDisabled(index===0),button('review:'+app.id+':'+Math.min(total-1,index+1),'Próxima').setDisabled(index===total-1)));
+  c.addActionRowComponents(row(button('reviewBack:'+app.id,'↩️ Voltar à ficha',B.Primary)));
+  return {components:[c],flags:V2,allowedMentions:{parse:[]}};
+}
+function completionPanel(app){
+  const c=new D.ContainerBuilder().setAccentColor(0x23a559);
+  c.addTextDisplayComponents(text('## ✅ INSCRIÇÃO FINALIZADA\n-# NERO BOT • CENTRAL DE RECRUTAMENTO'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text('Parabéns! Sua prova de recrutamento foi enviada para correção.'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text('**Respostas registradas:** '+app.answers.length+'/'+app.questions.length+'\nAguarde o resultado da equipe de recrutamento.\n🍀 **Boa sorte!**\nEste ticket será fechado automaticamente em instantes.'));
+  return {components:[c],flags:V2,allowedMentions:{parse:[]}};
+}
+async function submissionNotice(guild,app){
+  if(!app.ticketClosed||!app.submissionNoticePending)return;
+  const c=new D.ContainerBuilder().setAccentColor(0x23a559);
+  c.addTextDisplayComponents(text('## ✅ INSCRIÇÃO CONCLUÍDA\n-# NERO BOT • CENTRAL DE RECRUTAMENTO'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text('### '+safe(app.name)+'\n🪪 **ID RP:** '+safe(app.rpId)+'\n📝 **Respostas registradas:** '+app.answers.length+'/'+app.questions.length+'\nSua avaliação foi encaminhada para correção e o ticket foi encerrado. Aguarde o resultado. 🍀 **Boa sorte!**'));
+  try{await (await guild.client.users.fetch(app.userId)).send({components:[c],flags:V2,allowedMentions:{parse:[]}});app.submissionNoticeSent=true;}
+  catch(error){app.submissionNoticeError=String(error.code||error.message);console.warn('[Recrutamento PV entrega]',error.code||error.message);}
+  finally{app.submissionNoticePending=false;store.save();}
+}
+async function dispatchResult(guild,s,app){
+  if(!['approved','rejected'].includes(app.status))return;
+  if(app.logMessageId&&!app.logUpdated){
+    const channel=s.reportChannelId?await guild.channels.fetch(s.reportChannelId).catch(()=>null):null;
+    const message=channel?.isTextBased()?await channel.messages.fetch(app.logMessageId).catch(()=>null):null;
+    if(message){await message.edit(resultPanel(app,false,false));app.logUpdated=true;store.save();}
+  }
+  if(s.announcementChannelId&&!app.announcementSent){
+    const channel=await guild.channels.fetch(s.announcementChannelId).catch(()=>null);
+    if(channel?.isTextBased()){await channel.send(resultPanel(app,false,true));app.announcementSent=true;store.save();}
+  }
+  if(!app.dmTried){
+    app.dmTried=true;store.save();
+    try{await (await guild.client.users.fetch(app.userId)).send(resultPanel(app,false,false));app.dmSent=true;store.save();}
+    catch(error){app.dmError=String(error.code||error.message);console.warn('[Recrutamento PV resultado]',error.code||error.message);}
+  }
+}
+function scheduleApplicationClose(guild,app){
+  const key='close:'+app.id;if(timers.has(key))return;
+  const timer=setTimeout(()=>{timers.delete(key);finishApplication(guild,state(guild.id),app).catch(e=>console.warn('[Recrutamento fechamento]',e.message));},Math.max(0,(app.closeAfter||Date.now())-Date.now()));
+  timers.set(key,timer);
+}
+async function finishApplication(guild,s,app){
+  if(!app.logMessageId){
+    const channel=s.reportChannelId?await guild.channels.fetch(s.reportChannelId).catch(()=>null):null;
+    if(!channel?.isTextBased())throw new Error('Configure um canal de relatórios válido para receber as fichas de recrutamento.');
+    const log=await channel.send(resultPanel(app,true,false));app.logMessageId=log.id;store.save();
+  }
+  if(!app.ticketClosed){
+    const ticket=app.channelId?await guild.channels.fetch(app.channelId).catch(()=>null):null;
+    if(ticket?.isTextBased()&&!app.closeAfter){await ticket.send(completionPanel(app));app.closeAfter=Date.now()+10000;store.save();}
+    if(ticket?.isTextBased()&&Date.now()<app.closeAfter){scheduleApplicationClose(guild,app);return;}
+    clearTimer('close:'+app.id);
+    if(ticket?.isTextBased())await ticket.delete('Inscrição encaminhada para avaliação');
+    app.ticketClosed=true;store.save();
+  }
+  await submissionNotice(guild,app);
 }
 async function handleResult(i, s, action, appId) {
   const app = s.applications[appId];
@@ -778,7 +824,7 @@ async function handle(i, client) {
     if (image && image.size > MAX_IMAGE_SIZE) throw new Error('A imagem ultrapassa o limite de 8 MB.');
     await i.deferReply({ flags: EPHEMERAL });
     const ticket = await createCandidateTicket(i, client, s, name, rpId, image);
-    await i.editReply('✅ Formulário recebido. Seu atendimento privado foi criado: <#' + ticket.id + '>.');
+    await i.editReply('✅ Inscrição iniciada. Seu ticket privado foi criado: <#' + ticket.id + '>.');
     return true;
   }
 
@@ -806,6 +852,21 @@ async function handle(i, client) {
     return true;
   }
 
+  if (action.startsWith('review:') && i.isButton()) {
+    if (!isReviewer(i, s)) { await i.reply({ content: 'Acesso restrito à equipe de recrutamento.', flags: EPHEMERAL }); return true; }
+    const parts = action.split(':');
+    const app = s.applications[parts[1]];
+    if (!app || !['pending','approved','rejected'].includes(app.status)) { await i.reply({ content: 'Ficha de recrutamento não encontrada.', flags: EPHEMERAL }); return true; }
+    await updateView(i, reviewPage(app, Number(parts[2])));
+    return true;
+  }
+  if (action.startsWith('reviewBack:') && i.isButton()) {
+    if (!isReviewer(i, s)) { await i.reply({ content: 'Acesso restrito à equipe de recrutamento.', flags: EPHEMERAL }); return true; }
+    const app = s.applications[action.slice('reviewBack:'.length)];
+    if (!app) { await i.reply({ content: 'Ficha de recrutamento não encontrada.', flags: EPHEMERAL }); return true; }
+    await updateView(i, resultPanel(app, true, false));
+    return true;
+  }
   if (action.startsWith('grade:') && i.isButton()) {
     if (!isReviewer(i, s)) {
       await i.reply({ content: 'Acesso restrito à equipe de recrutamento.', flags: EPHEMERAL });
@@ -838,20 +899,6 @@ async function onMessage(message) {
     ['image', 'answers'].includes(item.status)
   );
   if (!app) return;
-  if (app.status === 'image') {
-    const attachment = message.attachments.find(file => (file.contentType || '').startsWith('image/') && file.size <= MAX_IMAGE_SIZE);
-    if (!attachment) {
-      await message.reply('Envie uma imagem fictícia do personagem RP com até 8 MB. Não envie RG ou documentos reais.');
-      return;
-    }
-    app.imageUrl = attachment.url;
-    app.status = 'answers';
-    app.questionIndex = 0;
-    store.save();
-    await message.channel.send(questionPrompt(app, 0));
-    startQuestionTimer(message.guild.id, app, message.channel);
-    return;
-  }
   if (!app.questionDeadline) {
     startQuestionTimer(message.guild.id, app, message.channel);
     await message.reply('⏱️ Seu prazo de 1 minuto para responder a esta pergunta começou agora.');
@@ -885,13 +932,9 @@ async function onMessage(message) {
   app.status = 'pending';
   app.submittedAt = Date.now();
   app.questionDeadline = null;
+  app.submissionNoticePending = true;
   store.save();
-  const review = buildApplicationReview(app);
-  const reportChannel = s.reportChannelId ? await message.guild.channels.fetch(s.reportChannelId).catch(() => null) : null;
-  const destination = reportChannel?.isTextBased() ? reportChannel : message.channel;
-  if (review.imagePage) await destination.send(review.imagePage);
-  for (const page of review.pages) await destination.send(page);
-  await message.channel.send('✅ Prova concluída e encaminhada para correção manual.');
+  await finishApplication(message.guild, s, app);
 }
 
 module.exports = {
