@@ -223,7 +223,6 @@ function statusView(s) {
 function questionsView(s, showList = false, notice = '') {
   const c = new D.ContainerBuilder().setAccentColor(0x555b66);
   c.addTextDisplayComponents(text('## ❓ Gerenciar Perguntas'));
-  c.addSeparatorComponents(separator());
   let summary = 'Controle as perguntas utilizadas no formulário de recrutamento.\n\n' +
     '📋 **Perguntas: ' + s.questions.length + '/' + MAX_QUESTIONS + '**';
   if (!s.questions.length) summary += '\n\n🪫 Nenhuma pergunta cadastrada.';
@@ -386,32 +385,46 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
 }
 
 function buildApplicationReview(app) {
-  const c = new D.ContainerBuilder().setAccentColor(0xc83b46);
-  c.addTextDisplayComponents(text('## 📋 FICHA DE RECRUTAMENTO'));
-  c.addSeparatorComponents(separator());
-  c.addTextDisplayComponents(text(
-    '**Candidato:** ' + safe(app.name) + '\n' +
-    '**ID RP:** ' + safe(app.rpId) + '\n' +
-    '**Discord:** <@' + app.userId + '>'
-  ));
-  for (let index = 0; index < app.answers.length; index++) {
-    c.addTextDisplayComponents(text(
-      '**' + (index + 1) + '. ' + safe(app.questions[index]) + '**\n' +
-      safe(app.answers[index]).slice(0, 3000)
-    ));
-  }
-  if (app.imageUrl) {
+  const pages = [];
+  const pageCount = Math.ceil(app.answers.length / 5);
+  for (let start = 0; start < app.answers.length; start += 5) {
+    const pageNumber = Math.floor(start / 5) + 1;
+    const c = new D.ContainerBuilder().setAccentColor(0xc83b46);
+    c.addTextDisplayComponents(text('## 📋 FICHA DE RECRUTAMENTO — ' + pageNumber + '/' + pageCount));
     c.addSeparatorComponents(separator());
-    c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
-      new D.MediaGalleryItemBuilder().setURL(app.imageUrl).setDescription('Imagem fictícia do personagem RP')
-    ));
+    if (start === 0) {
+      c.addTextDisplayComponents(text(
+        '**Candidato:** ' + safe(app.name) + '\n' +
+        '**ID RP:** ' + safe(app.rpId) + '\n' +
+        '**Discord:** <@' + app.userId + '>'
+      ));
+    }
+    const end = Math.min(start + 5, app.answers.length);
+    for (let index = start; index < end; index++) {
+      c.addTextDisplayComponents(text(
+        '**' + (index + 1) + '. ' + safe(app.questions[index]) + '**\n' +
+        safe(app.answers[index]).slice(0, 3000)
+      ));
+    }
+    c.addSeparatorComponents(separator());
+    if (start === 0) {
+      c.addActionRowComponents(row(
+        button('grade:approve:' + app.id, '✅ Aprovar', B.Success),
+        button('grade:reject:' + app.id, '❌ Reprovar', B.Danger)
+      ));
+    }
+    pages.push({ components: [c], flags: V2, allowedMentions: { parse: [] } });
   }
-  c.addSeparatorComponents(separator());
-  c.addActionRowComponents(row(
-    button('grade:approve:' + app.id, '✅ Aprovar', B.Success),
-    button('grade:reject:' + app.id, '❌ Reprovar', B.Danger)
-  ));
-  return { components: [c], flags: V2, allowedMentions: { parse: [] } };
+  const imagePage = app.imageUrl ? {
+    components: [new D.ContainerBuilder().setAccentColor(0xc83b46)
+      .addTextDisplayComponents(text('## 🖼️ IMAGEM DO PERSONAGEM RP'))
+      .addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
+        new D.MediaGalleryItemBuilder().setURL(app.imageUrl).setDescription('Imagem fictícia do personagem RP')
+      ))],
+    flags: V2,
+    allowedMentions: { parse: [] }
+  } : null;
+  return { pages, imagePage };
 }
 async function handleResult(i, s, action, appId) {
   const app = s.applications[appId];
@@ -776,7 +789,8 @@ async function onMessage(message) {
   const review = buildApplicationReview(app);
   const reportChannel = s.reportChannelId ? await message.guild.channels.fetch(s.reportChannelId).catch(() => null) : null;
   const destination = reportChannel?.isTextBased() ? reportChannel : message.channel;
-  await destination.send(review);
+  if (review.imagePage) await destination.send(review.imagePage);
+  for (const page of review.pages) await destination.send(page);
   await message.channel.send('✅ Prova concluída e encaminhada para correção manual.');
 }
 
