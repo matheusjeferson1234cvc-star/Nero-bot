@@ -18,5 +18,6 @@ for(const feature of ['ContainerBuilder','SectionBuilder','ThumbnailBuilder','Te
 if(recruitment.includes('Selecione um campo acima para habilitar este seletor')||recruitment.includes('recruit:channelTarget')||recruitment.includes('recruit:roleTarget'))throw Error('Seletores antigos em duas etapas ainda estão ativos.');
 if(recruitment.includes('Desenvolvido por Álvaro')||recruitment.includes("arenaName:'Cetus'"))throw Error('Crédito ou nome padrão incorreto no recrutamento.');
 const commands=fs.readFileSync(path.join(root,'src/commands.js'),'utf8');if(!commands.includes('recruitment.command')||!commands.includes("'painelrecrutamento'"))throw Error('Comando /painelrecrutamento não registrado.');
-if(recruitment.includes('## 📋 FORMULÁRIO RECEBIDO'))throw Error('Painel extra de formulário ainda aparece no ticket.');\nif(recruitment.includes('limite de 20 perguntas'))throw Error('Limite antigo de perguntas ainda está ativo.');
+if(recruitment.includes('## 📋 FORMULÁRIO RECEBIDO'))throw Error('Painel extra de formulário ainda aparece no ticket.');
+if(recruitment.includes('limite de 20 perguntas'))throw Error('Limite antigo de perguntas ainda está ativo.');
 console.log('✅ Verificação estática: sintaxe, estrutura, GIF, botões, intents, comandos e recrutamento V2 com 30 perguntas.');
