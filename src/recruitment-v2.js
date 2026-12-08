@@ -297,26 +297,26 @@ function modalText(id, label, required, maxLength, paragraph = false, value = nu
   return new D.LabelBuilder().setLabel(label).setTextInputComponent(input);
 }
 
-function candidateModal(s) {
-  const m = new D.ModalBuilder().setCustomId('recruit:candidateForm').setTitle('Formulário de recrutamento');
-  m.addLabelComponents(
-    modalText('rpName', 'Nome do personagem RP', true, 70),
-    modalText('rpId', 'ID do personagem RP', true, 30)
-  );
-  if (s.requireImage) {
-    const upload = new D.FileUploadBuilder()
-      .setCustomId('rpImage')
-      .setMinValues(1)
-      .setMaxValues(1)
-      .setRequired(true)
-      .setFileTypes('image');
-    m.addLabelComponents(
-      new D.LabelBuilder()
-        .setLabel('🖼️ Imagem fictícia de identificação do personagem')
-        .setDescription('Envie somente uma imagem fictícia do personagem RP. Não envie RG, documentos ou dados pessoais reais.')
-        .setFileUploadComponent(upload)
-    );
-  }
+function candidateModal() {
+  // Modal legado com Action Rows para maior compatibilidade entre clientes Discord.
+  // Se a imagem for obrigatória, ela será enviada no canal privado após o cadastro.
+  const m = new D.ModalBuilder()
+    .setCustomId('recruit:candidateForm')
+    .setTitle('Formulário de recrutamento');
+  const rpName = new D.TextInputBuilder()
+    .setCustomId('rpName')
+    .setLabel('Nome do personagem RP')
+    .setStyle(D.TextInputStyle.Short)
+    .setRequired(true)
+    .setMinLength(2)
+    .setMaxLength(70);
+  const rpId = new D.TextInputBuilder()
+    .setCustomId('rpId')
+    .setLabel('ID do personagem RP')
+    .setStyle(D.TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(30);
+  m.addComponents(row(rpName), row(rpId));
   return m;
 }
 
@@ -378,7 +378,7 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
     imageUrl: null,
     questions: s.questions.slice(),
     answers: [],
-    status: 'answers',
+    status: s.requireImage ? 'image' : 'answers',
     questionIndex: 0,
     createdAt: Date.now(),
     questionDeadline: null
@@ -419,9 +419,10 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
   intro.addTextDisplayComponents(text(
     '**Candidato:** ' + safe(name) + '\n' +
     '**ID RP:** ' + safe(rpId) + '\n\n' +
-    (image ? '🖼️ Imagem RP recebida e anexada à ficha.\n\n' : '') +
-    'Responda cada pergunta com atenção. Você terá **1 minuto por pergunta**.\n' +
-    '**Questão 1/' + app.questions.length + '**\n' + safe(app.questions[0])
+    (s.requireImage
+      ? '🖼️ Antes de iniciar a prova, envie neste canal uma imagem fictícia do personagem RP. Não envie documentos ou dados pessoais reais.'
+      : 'Responda cada pergunta com atenção. Você terá **1 minuto por pergunta**.\n' +
+        '**Questão 1/' + app.questions.length + '**\n' + safe(app.questions[0]))
   ));
   if (image) {
     intro.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
@@ -429,7 +430,7 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
     ));
   }
   await ticket.send({ components: [intro], flags: V2, allowedMentions: { parse: [] } });
-  startQuestionTimer(i.guildId, app, ticket);
+  if (!s.requireImage) startQuestionTimer(i.guildId, app, ticket);
   return ticket;
 }
 
@@ -726,7 +727,7 @@ async function handle(i, client) {
       await i.reply({ content: 'O recrutamento ainda não está totalmente configurado. Avise a equipe.', flags: EPHEMERAL });
       return true;
     }
-    await i.showModal(candidateModal(s));
+    await i.showModal(candidateModal());
     return true;
   }
 
@@ -738,16 +739,8 @@ async function handle(i, client) {
     const name = i.fields.getTextInputValue('rpName').trim();
     const rpId = i.fields.getTextInputValue('rpId').trim();
     if (name.length < 2 || rpId.length < 1) throw new Error('Preencha o nome e o ID fictício do personagem RP.');
-    let image = null;
-    if (s.requireImage) {
-      const files = i.fields.getUploadedFiles('rpImage', true);
-      image = files?.first();
-      if (!image || !(image.contentType || '').startsWith('image/') || image.size > MAX_IMAGE_SIZE) {
-        throw new Error('Envie uma imagem válida de até 8 MB pelo campo de upload.');
-      }
-    }
     await i.deferReply({ flags: EPHEMERAL });
-    const ticket = await createCandidateTicket(i, client, s, name, rpId, image);
+    const ticket = await createCandidateTicket(i, client, s, name, rpId, null);
     await i.editReply('✅ Formulário recebido. Seu atendimento privado foi criado: <#' + ticket.id + '>.');
     return true;
   }
