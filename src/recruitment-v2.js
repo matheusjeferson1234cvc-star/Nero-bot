@@ -150,25 +150,28 @@ function settingsMenu(s) {
 }
 
 function defineSettings(s, pending = null) {
-  // Dois Containers na mesma mensagem V2. O limite de ActionRows continua sendo
-  // cinco por mensagem, independentemente da quantidade de Containers.
+  // A API do Discord limita a quantidade de ActionRows. Por isso, cada bloco
+  // usa um seletor de campo e um seletor nativo de canal/cargo, sem exceder
+  // cinco ActionRows no total da mensagem.
   const channels = new D.ContainerBuilder().setAccentColor(0x3978c7);
   channels.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
   channels.addSeparatorComponents(separator());
   channels.addTextDisplayComponents(text(
-    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\n\n' +
-    '**📁 Categoria dos recrutamentos**\n' + mentionChannel(s.categoryId) + '\n\n' +
-    '**📄 Canal de relatórios**\n' + mentionChannel(s.reportChannelId) + '\n\n' +
-    '**📢 Canal de anúncios**\n' + mentionChannel(s.announcementChannelId)
+    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\\n\\n' +
+    '**📁 Categoria dos recrutamentos**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
+    '**📄 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
+    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId)
   ));
 
   const channelTarget = new D.StringSelectMenuBuilder()
     .setCustomId('recruit:channelTarget')
-    .setPlaceholder('📁 Escolha o campo de canal para configurar')
+    .setPlaceholder('📁 Selecione o campo de canal')
+    .setMinValues(1)
+    .setMaxValues(1)
     .addOptions(
-      { label: '📁 Categoria dos recrutamentos', value: 'category' },
-      { label: '📄 Canal de relatórios', value: 'reports' },
-      { label: '📢 Canal de anúncios', value: 'announcements' },
+      { label: '📁 Selecione a categoria', value: 'category', description: 'Definir a categoria dos recrutamentos' },
+      { label: '📄 Selecione o canal de relatórios', value: 'reports', description: 'Definir onde as fichas serão enviadas' },
+      { label: '📢 Selecione o canal de anúncios', value: 'announcements', description: 'Definir onde os resultados serão anunciados' },
       { label: '🧹 Limpar categoria', value: 'clear:category' },
       { label: '🧹 Limpar canal de relatórios', value: 'clear:reports' },
       { label: '🧹 Limpar canal de anúncios', value: 'clear:announcements' }
@@ -181,39 +184,41 @@ function defineSettings(s, pending = null) {
       pending?.kind === 'channel' && pending.target === 'category' ? '📁 Selecione a categoria' :
       pending?.kind === 'channel' && pending.target === 'reports' ? '📄 Selecione o canal de relatórios' :
       pending?.kind === 'channel' && pending.target === 'announcements' ? '📢 Selecione o canal de anúncios' :
-      'Selecione primeiro o campo de canal'
+      'Selecione um campo acima para habilitar este seletor'
     )
     .setMinValues(1)
     .setMaxValues(1)
-    .setChannelTypes(...(
+    .setChannelTypes(
       pending?.kind === 'channel' && pending.target === 'category'
         ? [D.ChannelType.GuildCategory]
         : [D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement]
-    ))
+    )
     .setDisabled(pending?.kind !== 'channel');
   channels.addActionRowComponents(row(channelPicker));
 
   const roles = new D.ContainerBuilder().setAccentColor(0x7161b5);
-  roles.addTextDisplayComponents(text('## 🎖️ Cargos e exigência de imagem'));
+  roles.addTextDisplayComponents(text('## 🎖️ Cargos e opções'));
   roles.addSeparatorComponents(separator());
   roles.addTextDisplayComponents(text(
-    '**🎖️ Cargo de aprovado**\n' +
-    (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\n\n' +
-    '**🕸️ Cargos removidos ao aprovar**\n' +
-    (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\n\n' +
-    '**🛡️ Equipe de Recrutamento**\n' + mentionRole(s.recruiterRoleId) + '\n\n' +
-    '**🖼️ Exigência de imagem no formulário**\n' +
-    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\n' +
+    '**🎖️ Cargo de aprovado**\\n' +
+    (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
+    '**🕸️ Cargos removidos ao aprovar**\\n' +
+    (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
+    '**🛡️ Equipe de Recrutamento**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
+    '**🖼️ Exigência de imagem no formulário**\\n' +
+    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\\n' +
     'Quando ativa, o candidato precisa enviar a imagem pelo FileUpload do modal.'
   ));
 
   const roleTarget = new D.StringSelectMenuBuilder()
     .setCustomId('recruit:roleTarget')
-    .setPlaceholder('🎖️ Escolha o campo de cargo para configurar')
+    .setPlaceholder('🎖️ Selecione o campo de cargo')
+    .setMinValues(1)
+    .setMaxValues(1)
     .addOptions(
-      { label: '🎖️ Cargos de aprovado', value: 'approved' },
-      { label: '🕸️ Cargos removidos ao aprovar', value: 'remove' },
-      { label: '🛡️ Cargo da equipe de recrutamento', value: 'recruiter' },
+      { label: '🎖️ Selecione os cargos de aprovado', value: 'approved', description: 'Cargos adicionados quando o candidato for aprovado' },
+      { label: '🗑️ Selecione os cargos a remover', value: 'remove', description: 'Cargos removidos quando o candidato for aprovado' },
+      { label: '🛡️ Selecione o cargo de recrutador', value: 'recruiter', description: 'Cargo autorizado a avaliar inscrições' },
       { label: '🧹 Limpar cargos de aprovado', value: 'clear:approved' },
       { label: '🧹 Limpar cargos a remover', value: 'clear:remove' },
       { label: '🧹 Limpar equipe de recrutamento', value: 'clear:recruiter' }
@@ -226,7 +231,7 @@ function defineSettings(s, pending = null) {
       pending?.kind === 'role' && pending.target === 'approved' ? '🎖️ Selecione os cargos de aprovado' :
       pending?.kind === 'role' && pending.target === 'remove' ? '🗑️ Selecione os cargos a remover' :
       pending?.kind === 'role' && pending.target === 'recruiter' ? '🛡️ Selecione o cargo de recrutador' :
-      'Selecione primeiro o campo de cargo'
+      'Selecione um campo acima para habilitar este seletor'
     )
     .setMinValues(1)
     .setMaxValues(pending?.kind === 'role' && pending.target === 'recruiter' ? 1 : 20)
@@ -234,6 +239,9 @@ function defineSettings(s, pending = null) {
   roles.addActionRowComponents(row(rolePicker));
 
   roles.addSeparatorComponents(separator());
+  roles.addTextDisplayComponents(text(
+    'A exigência de imagem controla o campo FileUpload exibido no modal de inscrição.'
+  ));
   roles.addActionRowComponents(row(
     button('imageToggle', s.requireImage ? '🖼️ Desativar exigência' : '🖼️ Ativar exigência', s.requireImage ? B.Danger : B.Success),
     button('settings', '↩️ Voltar', B.Secondary)
@@ -657,11 +665,17 @@ async function handle(i, client) {
   if (action === 'channelTarget' && i.isStringSelectMenu()) {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const target = i.values[0];
+    const validTargets = ['category', 'reports', 'announcements', 'clear:category', 'clear:reports', 'clear:announcements'];
+    if (!validTargets.includes(target)) {
+      await i.reply({ content: 'Campo de configuração inválido.', flags: EPHEMERAL });
+      return true;
+    }
     if (target.startsWith('clear:')) {
       const field = target.slice(6);
       if (field === 'category') s.categoryId = null;
       if (field === 'reports') s.reportChannelId = null;
       if (field === 'announcements') s.announcementChannelId = null;
+      selectionTargets.delete(selectionKey(i));
       store.save();
       await updateView(i, defineSettings(s));
       return true;
@@ -694,11 +708,17 @@ async function handle(i, client) {
   if (action === 'roleTarget' && i.isStringSelectMenu()) {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const target = i.values[0];
+    const validTargets = ['approved', 'remove', 'recruiter', 'clear:approved', 'clear:remove', 'clear:recruiter'];
+    if (!validTargets.includes(target)) {
+      await i.reply({ content: 'Campo de configuração inválido.', flags: EPHEMERAL });
+      return true;
+    }
     if (target.startsWith('clear:')) {
       const field = target.slice(6);
       if (field === 'approved') s.approvedRoleIds = [];
       if (field === 'remove') s.removeRoleIds = [];
       if (field === 'recruiter') s.recruiterRoleId = null;
+      selectionTargets.delete(selectionKey(i));
       store.save();
       await updateView(i, defineSettings(s));
       return true;
