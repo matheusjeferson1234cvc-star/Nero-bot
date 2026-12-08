@@ -386,7 +386,7 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
   ));
   if (image) {
     intro.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
-      new D.MediaGalleryItemBuilder().setURL(image.url).setDescription('Imagem fictícia do personagem RP')
+      new D.MediaGalleryItemBuilder().setURL(app.imageUrl).setDescription('Imagem fictícia do personagem RP')
     ));
   }
   await ticket.send({ components: [intro], flags: V2, allowedMentions: { parse: [] } });
