@@ -12,11 +12,11 @@ function forGuild(id,definitions,configured=process.env.NERO_OFFICIAL_GUILD_ID){
  const normal=definitions.filter(c=>!names.includes(c.name));
  return official(id,configured)?[...normal,...commands]:normal;
 }
-function state({maintenance=false,discord,site,database='online'}){
+function state({maintenance=false,discord,site}){
  if(maintenance)return 'maintenance';
  if(discord==='offline')return 'offline';
- if([discord,site,database].some(x=>x==='offline'))return 'degraded';
- if([discord,site,database].some(x=>x!=='online'))return 'unknown';
+ if([discord,site].some(x=>x==='offline'))return 'degraded';
+ if([discord,site].some(x=>x!=='online'))return 'unknown';
  return 'online';
 }
 function dbStatus(body){
