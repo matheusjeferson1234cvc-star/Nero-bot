@@ -13,7 +13,8 @@ if(!code.includes('GatewayIntentBits.GuildMembers'))throw Error('Falta intent pa
 if(!code.includes('handleDM'))throw Error('Convites por DM ausentes.');
 const cfg=fs.readFileSync(path.join(root,'discloud.config'),'utf8');if(!cfg.includes('MAIN=index.js')||!cfg.includes('VERSION='))throw Error('Discloud config incompleto.');
 const recruitment=fs.readFileSync(path.join(root,'src/recruitment-v2.js'),'utf8');
-if(!recruitment.includes("setName('painelrecrutamento')")||!recruitment.includes('QUESTIONS=[')||!recruitment.includes('async function onMessage'))throw Error('Módulo de recrutamento incompleto.');
-for(const feature of ["'qadd'","'qeditselect'","'qremoveselect'","'qaddsubmit'",'qeditsubmit:','saveconfig','questionTimer','1 minuto','Central de Recrutamento'])if(!recruitment.includes(feature))throw Error('Recurso de recrutamento ausente: '+feature);
+if(!recruitment.includes("setName('painelrecrutamento')")||!recruitment.includes('QUESTIONS = [')||!recruitment.includes('async function onMessage'))throw Error('Módulo de recrutamento incompleto.');
+for(const feature of ['ContainerBuilder','SectionBuilder','ThumbnailBuilder','TextDisplayBuilder','SeparatorBuilder','ActionRowBuilder','IsComponentsV2','FileUploadBuilder','getUploadedFiles','channelTarget','channelPick','roleTarget','rolePick','imageToggle','MAX_QUESTIONS = 20','questionDeadline','reportChannelId','announcementChannelId','approvedRoleIds','removeRoleIds','recruiterRoleId','requireImage','Cetus','Central de Recrutamento'])if(!recruitment.includes(feature))throw Error('Recurso de recrutamento ausente: '+feature);
+if(recruitment.includes('Desenvolvido por Álvaro')||recruitment.includes("arenaName:'Cetus'"))throw Error('Crédito ou nome padrão incorreto no recrutamento.');
 const commands=fs.readFileSync(path.join(root,'src/commands.js'),'utf8');if(!commands.includes('recruitment.command')||!commands.includes("'painelrecrutamento'"))throw Error('Comando /painelrecrutamento não registrado.');
 console.log('✅ Verificação estática: sintaxe, estrutura, GIF, botões, intents, comandos e recrutamento.');
