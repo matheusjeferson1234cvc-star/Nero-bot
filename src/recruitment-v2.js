@@ -221,20 +221,33 @@ function statusView(s) {
 }
 
 function questionsView(s, showList = false, notice = '') {
-  let body = 'Controle as perguntas utilizadas no formulário de recrutamento.\\n\\n' +
-    '📋 **Perguntas: ' + s.questions.length + '/' + MAX_QUESTIONS + '**\\n';
-  if (!s.questions.length) body += '\\n🪫 Nenhuma pergunta cadastrada.';
+  const c = new D.ContainerBuilder().setAccentColor(0x555b66);
+  c.addTextDisplayComponents(text('## ❓ Gerenciar Perguntas'));
+  c.addSeparatorComponents(separator());
+  let summary = 'Controle as perguntas utilizadas no formulário de recrutamento.\\n\\n' +
+    '📋 **Perguntas: ' + s.questions.length + '/' + MAX_QUESTIONS + '**';
+  if (!s.questions.length) summary += '\\n\\n🪫 Nenhuma pergunta cadastrada.';
+  if (notice) summary += '\\n\\n' + notice;
+  c.addTextDisplayComponents(text(summary));
   if (showList && s.questions.length) {
-    body += '\\n\\n' + s.questions.map((q, index) => '**' + (index + 1) + '.** ' + safe(q)).join('\\n\\n');
+    for (let start = 0; start < s.questions.length; start += 4) {
+      const group = s.questions.slice(start, start + 4);
+      c.addTextDisplayComponents(text(group.map((q, offset) =>
+        '**' + (start + offset + 1) + '.** ' + safe(q)
+      ).join('\\n\\n')));
+    }
   }
-  if (notice) body += '\\n\\n' + notice;
-  const rows = [
-    row(button('qadd', '➕ Adicionar', B.Success), button('qremove', '➖ Remover última', B.Danger)),
-    row(button('qview', showList ? '📋 Ocultar perguntas' : '📋 Ver perguntas', B.Secondary), button('settings', '↩️ Voltar', B.Secondary))
-  ];
-  return container('❓ Gerenciar Perguntas', body, 0x555b66, rows);
+  c.addSeparatorComponents(separator());
+  c.addActionRowComponents(row(
+    button('qadd', '➕ Adicionar', B.Success),
+    button('qremove', '➖ Remover última', B.Danger)
+  ));
+  c.addActionRowComponents(row(
+    button('qview', showList ? '📋 Ocultar perguntas' : '📋 Ver perguntas', B.Secondary),
+    button('settings', '↩️ Voltar', B.Secondary)
+  ));
+  return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
 }
-
 function modalText(id, label, required, maxLength, paragraph = false, value = null) {
   const input = new D.TextInputBuilder()
     .setCustomId(id)
@@ -379,11 +392,14 @@ function buildApplicationReview(app) {
   c.addTextDisplayComponents(text(
     '**Candidato:** ' + safe(app.name) + '\\n' +
     '**ID RP:** ' + safe(app.rpId) + '\\n' +
-    '**Discord:** <@' + app.userId + '>\\n\\n' +
-    app.answers.map((answer, index) =>
-      '**' + (index + 1) + '. ' + safe(app.questions[index]) + '**\\n' + safe(answer)
-    ).join('\\n\\n').slice(0, 7000)
+    '**Discord:** <@' + app.userId + '>'
   ));
+  for (let index = 0; index < app.answers.length; index++) {
+    c.addTextDisplayComponents(text(
+      '**' + (index + 1) + '. ' + safe(app.questions[index]) + '**\\n' +
+      safe(app.answers[index]).slice(0, 3000)
+    ));
+  }
   if (app.imageUrl) {
     c.addSeparatorComponents(separator());
     c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
@@ -397,7 +413,6 @@ function buildApplicationReview(app) {
   ));
   return { components: [c], flags: V2, allowedMentions: { parse: [] } };
 }
-
 async function handleResult(i, s, action, appId) {
   const app = s.applications[appId];
   if (!app || app.status !== 'pending' || !isReviewer(i, s)) {
