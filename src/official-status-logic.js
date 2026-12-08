@@ -6,7 +6,7 @@ const commands=[
 ];
 function official(id,configured=process.env.NERO_OFFICIAL_GUILD_ID){
  const expected=String(configured||'').trim();
- return /^\\d{17,20}$/.test(expected)&&String(id||'')===expected;
+ return /^\d{17,20}$/.test(expected)&&String(id||'')===expected;
 }
 function forGuild(id,definitions,configured=process.env.NERO_OFFICIAL_GUILD_ID){
  const normal=definitions.filter(c=>!names.includes(c.name));
