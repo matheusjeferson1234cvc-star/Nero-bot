@@ -560,6 +560,7 @@ async function handleResult(i, s, action, appId) {
   const observation = i.fields.getTextInputValue('observation').trim();
   if (!Number.isFinite(grade) || grade < 0 || grade > 10) throw new Error('A nota deve ser um número entre 0 e 10.');
   if (!observation) throw new Error('Informe uma observação para registrar a avaliação.');
+
   app.status = action === 'approve' ? 'approved' : 'rejected';
   app.grade = grade;
   app.observation = observation;
@@ -567,44 +568,19 @@ async function handleResult(i, s, action, appId) {
   app.reviewedAt = Date.now();
   store.save();
 
-  let roleResult = 'Nenhuma alteração de cargo solicitada.';
   if (action === 'approve') {
-    const result = await applyConfiguredRoles(i.guild, s, app);
-    roleResult = result.summary;
-    app.roleResult = result;
-    app.roleSyncPending = result.failures.length > 0;
+    const roleResult = await applyConfiguredRoles(i.guild, s, app);
+    app.roleResult = roleResult;
+    app.roleSyncPending = roleResult.failures.length > 0;
     store.save();
   }
 
-  const report = new D.ContainerBuilder().setAccentColor(action === 'approve' ? 0x2e9d62 : 0xc83b46);
-  report.addTextDisplayComponents(text('## ' + (action === 'approve' ? '✅ CANDIDATO APROVADO' : '❌ CANDIDATO REPROVADO')));
-  report.addSeparatorComponents(separator());
-  report.addTextDisplayComponents(text(
-    '**Candidato:** ' + safe(app.name) + '\n' +
-    '**ID RP:** ' + safe(app.rpId) + '\n' +
-    '**Nota:** ' + grade + '/10\n' +
-    '**Avaliador:** <@' + i.user.id + '>\n' +
-    '**Observação:** ' + safe(observation) + '\n\n' +
-    '**Cargos:** ' + safe(roleResult)
-  ));
-  const reportChannel = s.reportChannelId ? await i.guild.channels.fetch(s.reportChannelId).catch(() => null) : null;
-  const ticket = app.channelId ? await i.guild.channels.fetch(app.channelId).catch(() => null) : null;
-  const destinations = new Set([reportChannel?.isTextBased() ? reportChannel.id : null, ticket?.isTextBased() ? ticket.id : null].filter(Boolean));
-  for (const id of destinations) {
-    const channel = await i.guild.channels.fetch(id).catch(() => null);
-    if (channel?.isTextBased()) await channel.send({ components: [report], flags: V2, allowedMentions: { parse: [] } }).catch(() => {});
+  try {
+    await dispatchResult(i.guild, s, app);
+  } catch (error) {
+    console.warn('[Recrutamento resultado pendente]', error.message);
   }
-  if (s.announcementChannelId) {
-    const announcement = await i.guild.channels.fetch(s.announcementChannelId).catch(() => null);
-    if (announcement?.isTextBased()) {
-      await announcement.send({
-        content: action === 'approve'
-          ? '🎉 Uma inscrição foi aprovada no recrutamento!'
-          : '📋 Uma inscrição foi finalizada pela equipe de recrutamento.',
-        allowedMentions: { parse: [] }
-      }).catch(() => {});
-    }
-  }
+
   if (action === 'approve' && app.roleSyncPending) {
     await i.reply({
       content: '⚠️ Resultado registrado, mas alguns cargos não foram alterados. Corrija as permissões ou a hierarquia do Nero e tente novamente.',
@@ -613,10 +589,10 @@ async function handleResult(i, s, action, appId) {
       allowedMentions: { parse: [] }
     });
   } else {
-    await i.reply({ content: action === 'approve'
-      ? '✅ Resultado registrado e cargos atualizados.'
-      : '✅ Reprovação registrada. Nenhum cargo foi alterado.',
-      flags: EPHEMERAL });
+    await i.reply({
+      content: action === 'approve' ? '✅ Resultado registrado e enviado ao candidato.' : '✅ Reprovação registrada e enviada ao candidato.',
+      flags: EPHEMERAL
+    });
   }
   return true;
 }
@@ -799,8 +775,8 @@ async function handle(i, client) {
       await i.reply({ content: 'Você já possui uma inscrição em andamento neste servidor.', flags: EPHEMERAL });
       return true;
     }
-    if (!s.categoryId) {
-      await i.reply({ content: 'O recrutamento ainda não está totalmente configurado. Avise a equipe.', flags: EPHEMERAL });
+    if (!s.categoryId || !s.reportChannelId) {
+      await i.reply({ content: 'O recrutamento ainda não está totalmente configurado. A equipe precisa definir a categoria e o canal de relatórios.', flags: EPHEMERAL });
       return true;
     }
     await i.showModal(candidateModal(s));
@@ -896,7 +872,7 @@ async function onMessage(message) {
   const app = Object.values(s.applications).find(item =>
     item.channelId === message.channel.id &&
     item.userId === message.author.id &&
-    ['image', 'answers'].includes(item.status)
+    item.status === 'answers'
   );
   if (!app) return;
   if (!app.questionDeadline) {
@@ -937,6 +913,32 @@ async function onMessage(message) {
   await finishApplication(message.guild, s, app);
 }
 
+async function install(client) {
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      for (const guild of client.guilds.cache.values()) {
+        const s = state(guild.id);
+        for (const app of Object.values(s.applications)) {
+          try {
+            if (app.status === 'pending' && !app.ticketClosed) await finishApplication(guild, s, app);
+            else if (app.status === 'pending' && app.submissionNoticePending && app.ticketClosed) await submissionNotice(guild, app);
+            else if (['approved', 'rejected'].includes(app.status)) await dispatchResult(guild, s, app);
+          } catch (error) {
+            console.warn('[Recrutamento manutenção]', error.message);
+          }
+        }
+      }
+    } finally {
+      running = false;
+    }
+  };
+  client.once(D.Events.ClientReady, tick);
+  setInterval(tick, 30000).unref?.();
+}
+
 module.exports = {
   command: new D.SlashCommandBuilder()
     .setName('painelrecrutamento')
@@ -950,6 +952,7 @@ module.exports = {
     .setDefaultMemberPermissions(P.ManageGuild),
   handle,
   onMessage,
+  install,
   QUESTIONS,
   MAX_QUESTIONS
 };
