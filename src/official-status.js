@@ -10,7 +10,7 @@ const labels={online:'ONLINE',offline:'OFFLINE',unknown:'NÃO VERIFICADO'};
 const stateLabels={online:'ONLINE',offline:'OFFLINE',degraded:'INSTABILIDADE',unknown:'NÃO VERIFICADO',maintenance:'MANUTENÇÃO'};
 const states={
  online:{color:0x22c55e,title:'🟢 Sistema ONLINE',description:'O Nero Bot oficial está conectado ao Discord e pronto para atender seu servidor.'},
- degraded:{color:0xeab308,title:'🟡 Instabilidade',description:'O Discord ou o site oficial apresenta indisponibilidade.'},
+ degraded:{color:0xeab308,title:'🟡 Instabilidade',description:'O Discord, o site oficial ou o banco de dados apresenta indisponibilidade.'},
  unknown:{color:0xeab308,title:'🟡 Disponibilidade parcial',description:'Não foi possível confirmar a disponibilidade de todos os serviços exibidos.'},
  offline:{color:0xef4444,title:'🔴 Sistema OFFLINE',description:'A conexão do Nero com o Discord está indisponível.'},
  maintenance:{color:0x3b82f6,title:'🔵 Em manutenção',description:'A administração ativou o aviso de manutenção.'}
