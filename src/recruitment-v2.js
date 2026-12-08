@@ -107,13 +107,13 @@ function publicPanel(s, guild) {
   const section = new D.SectionBuilder()
     .addTextDisplayComponents(
       text('# 📋 | Central de Recrutamento'),
-      text('**' + safe(guild.name) + '**\nBem-vindo ao **Sistema Oficial de Recrutamento**.\nSe deseja ingressar na organização, clique no botão abaixo e preencha o formulário.\n⏰ Você terá 1 minuto para responder cada pergunta.')
+      text('**' + safe(guild.name) + '**\nBem-vindo ao **Sistema Oficial de Recrutamento**.\nSe deseja ingressar na organização, clique abaixo para iniciar sua inscrição.\n⏰ Você terá 1 minuto para responder cada pergunta.')
     );
   if (icon) section.setThumbnailAccessory(new D.ThumbnailBuilder().setURL(icon).setDescription('Ícone do servidor'));
   c.addSectionComponents(section);
   c.addSeparatorComponents(separator());
   c.addActionRowComponents(row(
-    button('apply', '📝 Formulário', B.Success),
+    button('apply', '📝 Iniciar inscrição', B.Success),
     button('settings', '⚙️')
   ));
   c.addSeparatorComponents(separator());
@@ -301,7 +301,7 @@ function candidateModal(s) {
   // O modal usa Labels, formato atual do Discord para combinar campos de texto e upload.
   const m = new D.ModalBuilder()
     .setCustomId('recruit:candidateForm')
-    .setTitle('Formulário de recrutamento');
+    .setTitle('Identificação do candidato');
   const imageUpload = new D.FileUploadBuilder()
     .setCustomId('rpImage')
     .setMinValues(s.requireImage ? 1 : 0)
@@ -411,23 +411,55 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
     app.imageUrl = uploaded.attachments.first()?.url || null;
     store.save();
   }
-  const intro = new D.ContainerBuilder().setAccentColor(0xc83b46);
-  intro.addTextDisplayComponents(text('## 📋 FORMULÁRIO RECEBIDO'));
-  intro.addSeparatorComponents(separator());
-  intro.addTextDisplayComponents(text(
-    '**Candidato:** ' + safe(name) + '\n' +
-    '**ID RP:** ' + safe(rpId) + '\n\n' +
-    'Responda cada pergunta com atenção. Você terá **1 minuto por pergunta**.\n' +
-    '**Questão 1/' + app.questions.length + '**\n' + safe(app.questions[0])
-  ));
-  if (image) {
-    intro.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
-      new D.MediaGalleryItemBuilder().setURL(app.imageUrl).setDescription('Imagem fictícia do personagem RP')
-    ));
-  }
-  await ticket.send({ components: [intro], flags: V2, allowedMentions: { parse: [] } });
+  await ticket.send(questionPrompt(app, 0));
   startQuestionTimer(i.guildId, app, ticket);
   return ticket;
+}
+
+function questionPrompt(app, index) {
+  const card = new D.ContainerBuilder().setAccentColor(0xc83b46);
+  card.addTextDisplayComponents(text('## ❓ Questão ' + (index + 1) + '/' + app.questions.length));
+  card.addSeparatorComponents(separator());
+  card.addTextDisplayComponents(text(safe(app.questions[index]) + '\n\n⏱️ Você tem **1 minuto** para responder.'));
+  return { components: [card], flags: V2, allowedMentions: { parse: [] } };
+}
+
+async function applyConfiguredRoles(guild, s, app) {
+  const failures = [], removed = [], added = [], skipped = [];
+  const member = await guild.members.fetch(app.userId).catch(() => null);
+  if (!member) failures.push('O candidato não está mais no servidor; não foi possível alterar os cargos.');
+  const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
+  if (!botMember) failures.push('Não consegui identificar o membro do Nero no servidor.');
+  if (botMember && !botMember.permissions.has(P.ManageRoles)) failures.push('Falta ao Nero a permissão Gerenciar Cargos (Manage Roles).');
+  if (!member || !botMember || !botMember.permissions.has(P.ManageRoles)) {
+    return { summary: failures.join('\n'), failures, removed, added, skipped, attemptedAt: Date.now() };
+  }
+  const highest = botMember.roles.highest?.position ?? -1;
+  const applyOne = async (roleId, operation) => {
+    const role = guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null);
+    if (!role) { failures.push('Cargo ' + roleId + ': não encontrado.'); return; }
+    if (role.id === guild.id || role.managed) { failures.push('Cargo ' + safe(role.name) + ': @everyone ou cargo gerenciado não pode ser alterado pelo bot.'); return; }
+    if (role.position >= highest) { failures.push('Cargo ' + safe(role.name) + ': está acima ou no mesmo nível do cargo mais alto do Nero. Mova o cargo do Nero para cima.'); return; }
+    const hasRole = member.roles.cache.has(roleId);
+    if (operation === 'remove') {
+      if (!hasRole) { skipped.push('Já não possuía: ' + role.name); return; }
+      try { await member.roles.remove(roleId, 'Aprovado no recrutamento'); removed.push(role.name); }
+      catch (error) { failures.push('Falha ao remover ' + safe(role.name) + ': ' + (error.message || error)); }
+    } else {
+      if (hasRole) { skipped.push('Já possuía: ' + role.name); return; }
+      try { await member.roles.add(roleId, 'Aprovado no recrutamento'); added.push(role.name); }
+      catch (error) { failures.push('Falha ao adicionar ' + safe(role.name) + ': ' + (error.message || error)); }
+    }
+  };
+  for (const roleId of s.removeRoleIds) await applyOne(roleId, 'remove');
+  for (const roleId of s.approvedRoleIds) await applyOne(roleId, 'add');
+  const summary = [
+    added.length ? 'Adicionados: ' + added.join(', ') : '',
+    removed.length ? 'Removidos: ' + removed.join(', ') : '',
+    skipped.length ? 'Sem alteração: ' + skipped.join(', ') : '',
+    failures.length ? 'Falhas: ' + failures.join(' | ') : ''
+  ].filter(Boolean).join('\n') || 'Nenhuma alteração de cargo solicitada.';
+  return { summary, failures, removed, added, skipped, attemptedAt: Date.now() };
 }
 
 function buildApplicationReview(app) {
@@ -491,21 +523,11 @@ async function handleResult(i, s, action, appId) {
 
   let roleResult = 'Nenhuma alteração de cargo solicitada.';
   if (action === 'approve') {
-    const member = await i.guild.members.fetch(app.userId).catch(() => null);
-    if (member) {
-      const failures = [];
-      if (s.removeRoleIds.length) {
-        try { await member.roles.remove(s.removeRoleIds, 'Aprovado no recrutamento'); }
-        catch (error) { failures.push('Não foi possível remover todos os cargos: ' + error.message); }
-      }
-      if (s.approvedRoleIds.length) {
-        try { await member.roles.add(s.approvedRoleIds, 'Aprovado no recrutamento'); }
-        catch (error) { failures.push('Não foi possível adicionar todos os cargos: ' + error.message); }
-      }
-      roleResult = failures.length ? failures.join('\n') : 'Cargos atualizados conforme a configuração.';
-    } else {
-      roleResult = 'O candidato não está mais no servidor; os cargos não foram alterados.';
-    }
+    const result = await applyConfiguredRoles(i.guild, s, app);
+    roleResult = result.summary;
+    app.roleResult = result;
+    app.roleSyncPending = result.failures.length > 0;
+    store.save();
   }
 
   const report = new D.ContainerBuilder().setAccentColor(action === 'approve' ? 0x2e9d62 : 0xc83b46);
@@ -537,7 +559,19 @@ async function handleResult(i, s, action, appId) {
       }).catch(() => {});
     }
   }
-  await i.reply({ content: '✅ Resultado registrado e configurações de cargos processadas.', flags: EPHEMERAL });
+  if (action === 'approve' && app.roleSyncPending) {
+    await i.reply({
+      content: '⚠️ Resultado registrado, mas alguns cargos não foram alterados. Corrija as permissões ou a hierarquia do Nero e tente novamente.',
+      components: [row(button('rolesRetry:' + app.id, '🔄 Tentar cargos novamente', B.Primary))],
+      flags: EPHEMERAL,
+      allowedMentions: { parse: [] }
+    });
+  } else {
+    await i.reply({ content: action === 'approve'
+      ? '✅ Resultado registrado e cargos atualizados.'
+      : '✅ Reprovação registrada. Nenhum cargo foi alterado.',
+      flags: EPHEMERAL });
+  }
   return true;
 }
 
@@ -748,6 +782,30 @@ async function handle(i, client) {
     return true;
   }
 
+  if (action.startsWith('rolesRetry:') && i.isButton()) {
+    if (!isReviewer(i, s)) {
+      await i.reply({ content: 'Acesso restrito à equipe de recrutamento.', flags: EPHEMERAL });
+      return true;
+    }
+    const appId = action.slice('rolesRetry:'.length);
+    const app = s.applications[appId];
+    if (!app || app.status !== 'approved') {
+      await i.reply({ content: 'Inscrição aprovada não encontrada para nova tentativa.', flags: EPHEMERAL });
+      return true;
+    }
+    await i.deferReply({ flags: EPHEMERAL });
+    const result = await applyConfiguredRoles(i.guild, s, app);
+    app.roleResult = result;
+    app.roleSyncPending = result.failures.length > 0;
+    store.save();
+    await i.editReply({
+      content: (app.roleSyncPending ? '⚠️ Ainda há cargos pendentes. ' : '✅ Nova tentativa concluída. ') + result.summary,
+      components: app.roleSyncPending ? [row(button('rolesRetry:' + app.id, '🔄 Tentar novamente', B.Primary))] : [],
+      allowedMentions: { parse: [] }
+    });
+    return true;
+  }
+
   if (action.startsWith('grade:') && i.isButton()) {
     if (!isReviewer(i, s)) {
       await i.reply({ content: 'Acesso restrito à equipe de recrutamento.', flags: EPHEMERAL });
@@ -790,7 +848,7 @@ async function onMessage(message) {
     app.status = 'answers';
     app.questionIndex = 0;
     store.save();
-    await message.channel.send('🖼️ Imagem RP recebida.\n\n**Questão 1/' + app.questions.length + '**\n' + safe(app.questions[0]));
+    await message.channel.send(questionPrompt(app, 0));
     startQuestionTimer(message.guild.id, app, message.channel);
     return;
   }
@@ -819,7 +877,7 @@ async function onMessage(message) {
   store.save();
 
   if (app.answers.length < app.questions.length) {
-    await message.channel.send('**Questão ' + (app.answers.length + 1) + '/' + app.questions.length + '**\n' + safe(app.questions[app.answers.length]));
+    await message.channel.send(questionPrompt(app, app.answers.length));
     startQuestionTimer(message.guild.id, app, message.channel);
     return;
   }
