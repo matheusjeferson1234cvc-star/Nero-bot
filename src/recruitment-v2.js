@@ -316,7 +316,7 @@ function candidateModal() {
     .setStyle(D.TextInputStyle.Short)
     .setRequired(true)
     .setMaxLength(30);
-  m.addComponents(row(rpName), row(rpId));
+  m.addActionRowComponents(row(rpName), row(rpId));
   return m;
 }
 
