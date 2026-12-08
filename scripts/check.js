@@ -20,5 +20,8 @@ if(recruitment.includes('Selecione um campo acima para habilitar este seletor')|
 if(recruitment.includes('Desenvolvido por Álvaro')||recruitment.includes("arenaName:'Cetus'"))throw Error('Crédito ou nome padrão incorreto no recrutamento.');
 const commands=fs.readFileSync(path.join(root,'src/commands.js'),'utf8');if(!commands.includes('recruitment.command')||!commands.includes("'painelrecrutamento'"))throw Error('Comando /painelrecrutamento não registrado.');
 if(recruitment.includes('## 📋 FORMULÁRIO RECEBIDO'))throw Error('Painel extra de formulário ainda aparece no ticket.');
+for(const feature of ['function reviewPage(app,page=0)','function completionPanel(app)','async function submissionNotice(guild,app)','async function dispatchResult(guild,s,app)','async function finishApplication(guild,s,app)','recruitment.install(client)']){const source=feature==='recruitment.install(client)'?fs.readFileSync(path.join(root,'src/bot.js'),'utf8'):recruitment;if(!source.includes(feature))throw Error('Fluxo de recrutamento ausente: '+feature);}
+if(recruitment.includes('await ticket.send({ files:'))throw Error('A imagem do candidato não deve ser enviada no ticket das perguntas.');
+if(recruitment.includes('buildApplicationReview(app)'))throw Error('Modelo antigo de ficha paginada ainda está ativo.');
 if(recruitment.includes('limite de 20 perguntas'))throw Error('Limite antigo de perguntas ainda está ativo.');
 console.log('✅ Verificação estática: sintaxe, estrutura, GIF, botões, intents, comandos e recrutamento V2 com 30 perguntas.');
