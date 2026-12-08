@@ -20,23 +20,25 @@ function config(g){return store.get(g.id).officialStatus??={maintenance:false,ch
 function validUrl(value){
  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u:null;}catch{return null;}
 }
+function siteAddress(){
+ const configured=validUrl(process.env.CENTRAL_API_URL)||validUrl(process.env.NERO_STATUS_SITE_URL);
+ return (configured||new URL('https://central-de-horas1.vercel.app')).origin;
+}
 async function inspectWeb(){
- const siteUrl=validUrl(process.env.CENTRAL_API_URL);
- if(!siteUrl)return {site:'unknown',database:'unknown'};
- const base=siteUrl.origin+siteUrl.pathname.replace(/\/$/,'');
+ const base=siteAddress();
  let site='unknown',database='unknown';
  try{
-  const response=await fetch(base,{method:'GET',redirect:'follow',signal:AbortSignal.timeout(5000)});
-  site=response.ok?'online':response.status>=500?'offline':'unknown';
-  await response.body?.cancel().catch(()=>{});
- }catch{site='offline';}
- try{
-  const response=await fetch(base+'/api/health',{headers:{Accept:'application/json'},signal:AbortSignal.timeout(5000)});
+  // Health é uma rota explícita da Vercel e verifica a API sem depender do HTML da página.
+  const response=await fetch(base+'/api/health?check=database',{headers:{Accept:'application/json'},cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(7000)});
   if(response.headers.get('content-type')?.includes('application/json')){
    const data=await response.json();
+   site=response.ok&&data?.ok===true?'online':response.status>=500?'offline':'unknown';
    database=L.dbStatus(data);
-  }else await response.body?.cancel().catch(()=>{});
- }catch{/* Falha do health não prova que o banco caiu. */}
+  }else{
+   await response.body?.cancel().catch(()=>{});
+   site=response.status>=500?'offline':'unknown';
+  }
+ }catch{site='offline';}
  return {site,database};
 }
 async function snapshot(client){
@@ -77,7 +79,7 @@ async function refresh(g,{channelId=null,create=false}={}){
   const data=await snapshot(g.client);
   const animatedEmoji=await statusEmoji(g,L.state({discord:data.discord,site:data.site,maintenance:cfg.maintenance}));
   const logoEmoji=await brandEmoji(g);
-  const payload=render(data,cfg.maintenance,{animatedEmoji,logoEmoji,siteUrl:process.env.CENTRAL_API_URL});
+  const payload=render(data,cfg.maintenance,{animatedEmoji,logoEmoji,siteUrl:siteAddress()});
   let old=null;
   if(cfg.messageId){
    try{old=await ch.messages.fetch({message:cfg.messageId,force:true});}
