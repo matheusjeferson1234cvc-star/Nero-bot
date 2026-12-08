@@ -8,7 +8,7 @@ const P = D.PermissionFlagsBits;
 const B = D.ButtonStyle;
 const V2 = D.MessageFlags.IsComponentsV2;
 const EPHEMERAL = D.MessageFlags.Ephemeral;
-const MAX_QUESTIONS = 20;
+const MAX_QUESTIONS = 30;
 const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
 
 const QUESTIONS = [
@@ -86,6 +86,12 @@ function container(title, body, accent = 0x3978c7, rows = []) {
   c.addTextDisplayComponents(text(body));
   for (const r of rows) c.addActionRowComponents(r);
   return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
+}
+
+
+function updateView(i, payload) {
+  const { flags, ...rest } = payload;
+  return i.update({ ...rest, flags: V2 });
 }
 
 function publicPanel(s, guild) {
@@ -177,7 +183,8 @@ function defineSettings(s, pending = null) {
     .setPlaceholder(pending?.kind === 'channel' && pending.target === 'category' ? '📁 Selecione a categoria' : pending?.kind === 'channel' && pending.target === 'reports' ? '📄 Selecione o canal de relatórios' : pending?.kind === 'channel' && pending.target === 'announcements' ? '📢 Selecione o canal de anúncios' : 'Selecione a categoria ou o canal')
     .setMinValues(1)
     .setMaxValues(1)
-    .setChannelTypes(D.ChannelType.GuildCategory, D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement);
+    .setChannelTypes(...(pending?.kind === 'channel' && pending.target === 'category' ? [D.ChannelType.GuildCategory] : [D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement]))
+    .setDisabled(pending?.kind !== 'channel');
   c.addActionRowComponents(row(channelPicker));
   const roleTarget = new D.StringSelectMenuBuilder()
     .setCustomId('recruit:roleTarget')
@@ -195,7 +202,8 @@ function defineSettings(s, pending = null) {
     .setCustomId('recruit:rolePick')
     .setPlaceholder(pending?.kind === 'role' && pending.target === 'approved' ? '🎖️ Selecione os cargos de aprovado' : pending?.kind === 'role' && pending.target === 'remove' ? '🗑️ Selecione os cargos a remover' : pending?.kind === 'role' && pending.target === 'recruiter' ? '🛡️ Selecione o cargo de recrutador' : '🎖️ Selecione o(s) cargo(s)')
     .setMinValues(1)
-    .setMaxValues(pending?.kind === 'role' && pending.target === 'recruiter' ? 1 : 20);
+    .setMaxValues(pending?.kind === 'role' && pending.target === 'recruiter' ? 1 : 20)
+    .setDisabled(pending?.kind !== 'role');
   c.addActionRowComponents(row(rolePicker));
   c.addSeparatorComponents(separator());
   c.addActionRowComponents(row(
@@ -242,7 +250,7 @@ function questionsView(s, showList = false, notice = '') {
     button('qremove', '➖ Remover última', B.Danger)
   ));
   c.addActionRowComponents(row(
-    button('qview', showList ? '📋 Ocultar perguntas' : '📋 Ver perguntas', B.Secondary),
+    button(showList ? 'qview:hide' : 'qview:show', showList ? '📋 Ocultar perguntas' : '📋 Ver perguntas', B.Secondary),
     button('settings', '↩️ Voltar', B.Secondary)
   ));
   return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
@@ -539,13 +547,13 @@ async function handle(i, client) {
 
   if (action === 'status') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    await i.update(statusView(s));
+    await updateView(i, statusView(s));
     return true;
   }
 
   if (action === 'define') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    await i.update(defineSettings(s));
+    await updateView(i, defineSettings(s));
     return true;
   }
 
@@ -553,7 +561,7 @@ async function handle(i, client) {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     s.open = !s.open;
     store.save();
-    await i.update(settingsMenu(s));
+    await updateView(i, settingsMenu(s));
     return true;
   }
 
@@ -561,27 +569,27 @@ async function handle(i, client) {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     s.requireImage = !s.requireImage;
     store.save();
-    await i.update(defineSettings(s));
+    await updateView(i, defineSettings(s));
     return true;
   }
 
   if (action === 'questions') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    await i.update(questionsView(s));
+    await updateView(i, questionsView(s));
     return true;
   }
 
-  if (action === 'qview') {
+  if (action === 'qview:show' || action === 'qview:hide') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    const show = !Boolean(i.message.components?.[0]?.components?.some(component => component.type === D.ComponentType.TextDisplay && String(component.content || '').includes('1.')));
-    await i.update(questionsView(s, show));
+    const show = action === 'qview:show';
+    await updateView(i, questionsView(s, show));
     return true;
   }
 
   if (action === 'qadd') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     if (s.questions.length >= MAX_QUESTIONS) {
-      await i.reply({ content: 'O limite de 20 perguntas foi atingido.', flags: EPHEMERAL });
+      await i.reply({ content: 'O limite de 30 perguntas foi atingido.', flags: EPHEMERAL });
       return true;
     }
     await i.showModal(questionModal());
@@ -591,12 +599,12 @@ async function handle(i, client) {
   if (action === 'qremove') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     if (!s.questions.length) {
-      await i.update(questionsView(s, false, '🪫 Nenhuma pergunta cadastrada.'));
+      await updateView(i, questionsView(s, false, '🪫 Nenhuma pergunta cadastrada.'));
       return true;
     }
     const removed = s.questions.pop();
     store.save();
-    await i.update(questionsView(s, false, '➖ Última pergunta removida: ' + safe(removed)));
+    await updateView(i, questionsView(s, false, '➖ Última pergunta removida: ' + safe(removed)));
     return true;
   }
 
@@ -604,10 +612,12 @@ async function handle(i, client) {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const question = i.fields.getTextInputValue('question').trim();
     if (question.length < 5) throw new Error('A pergunta precisa ter pelo menos 5 caracteres.');
-    if (s.questions.length >= MAX_QUESTIONS) throw new Error('O limite de 20 perguntas foi atingido.');
+    if (s.questions.length >= MAX_QUESTIONS) throw new Error('O limite de 30 perguntas foi atingido.');
     s.questions.push(question);
     store.save();
-    await i.reply(questionsView(s, false, '✅ Pergunta adicionada e salva automaticamente.'));
+    const updated = questionsView(s, false, '✅ Pergunta adicionada e salva automaticamente.');
+    if (i.isFromMessage?.()) await updateView(i, updated);
+    else await i.reply(updated);
     return true;
   }
 
@@ -624,7 +634,7 @@ async function handle(i, client) {
       return true;
     }
     selectionTargets.set(selectionKey(i), { kind: 'channel', target });
-    await i.update(defineSettings(s, { kind: 'channel', target }));
+    await updateView(i, defineSettings(s, { kind: 'channel', target }));
     return true;
   }
 
@@ -661,7 +671,7 @@ async function handle(i, client) {
       return true;
     }
     selectionTargets.set(selectionKey(i), { kind: 'role', target });
-    await i.update(defineSettings(s, { kind: 'role', target }));
+    await updateView(i, defineSettings(s, { kind: 'role', target }));
     return true;
   }
 
