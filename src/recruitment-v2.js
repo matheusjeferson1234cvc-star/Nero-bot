@@ -156,10 +156,10 @@ function defineSettings(s, pending = null) {
   channels.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
   channels.addSeparatorComponents(separator());
   channels.addTextDisplayComponents(text(
-    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\\n\\n' +
-    '**📁 Categoria dos recrutamentos**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
-    '**📄 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
-    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId)
+    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\n\n' +
+    '**📁 Categoria dos recrutamentos**\n' + mentionChannel(s.categoryId) + '\n\n' +
+    '**📄 Canal de relatórios**\n' + mentionChannel(s.reportChannelId) + '\n\n' +
+    '**📢 Canal de anúncios**\n' + mentionChannel(s.announcementChannelId)
   ));
 
   const channelTarget = new D.StringSelectMenuBuilder()
@@ -197,13 +197,13 @@ function defineSettings(s, pending = null) {
   roles.addTextDisplayComponents(text('## 🎖️ Cargos e exigência de imagem'));
   roles.addSeparatorComponents(separator());
   roles.addTextDisplayComponents(text(
-    '**🎖️ Cargo de aprovado**\\n' +
-    (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
-    '**🕸️ Cargos removidos ao aprovar**\\n' +
-    (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
-    '**🛡️ Equipe de Recrutamento**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
-    '**🖼️ Exigência de imagem no formulário**\\n' +
-    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\\n' +
+    '**🎖️ Cargo de aprovado**\n' +
+    (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\n\n' +
+    '**🕸️ Cargos removidos ao aprovar**\n' +
+    (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\n\n' +
+    '**🛡️ Equipe de Recrutamento**\n' + mentionRole(s.recruiterRoleId) + '\n\n' +
+    '**🖼️ Exigência de imagem no formulário**\n' +
+    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\n' +
     'Quando ativa, o candidato precisa enviar a imagem pelo FileUpload do modal.'
   ));
 
