@@ -22,6 +22,8 @@ test('estado não confunde falta de verificação com online',()=>{
  assert.equal(L.dbStatus({ok:true}),'unknown');
  assert.equal(L.dbStatus({supabase:{status:'operational'}}),'online');
  assert.equal(L.dbStatus({database:{ok:false}}),'offline');
+ assert.equal(L.dbStatus({database:{ready:true}}),'online');
+ assert.equal(L.dbStatus({database:{ready:false}}),'offline');
 });
 test('painel V2 mostra a última verificação e estado de manutenção',()=>{
  const {render}=require('../src/official-status');
