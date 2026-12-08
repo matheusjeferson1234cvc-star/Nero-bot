@@ -376,7 +376,7 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
     imageUrl: image?.url || null,
     questions: s.questions.slice(),
     answers: [],
-    status: 'answers',
+    status: 'ready',
     questionIndex: 0,
     createdAt: Date.now(),
     questionDeadline: null
@@ -401,9 +401,26 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
   s.applications[appId] = app;
   store.save();
   await ticket.send({ content: '<@' + i.user.id + '>', allowedMentions: { users: [i.user.id] } });
-  // A imagem fica vinculada à ficha e só aparece no canal privado de análise.\n  if (image) store.save();\n  await ticket.send(questionPrompt(app, 0));
-  startQuestionTimer(i.guildId, app, ticket);
+  // A imagem fica vinculada à ficha e só aparece no canal privado de análise.
+  if (image) store.save();
+  await ticket.send(welcomePrompt(app));
   return ticket;
+}
+
+function welcomePrompt(app) {
+  const card = new D.ContainerBuilder().setAccentColor(0xc83b46);
+  card.addTextDisplayComponents(text('## 👋 Bem-vindo(a) à prova de recrutamento!'));
+  card.addSeparatorComponents(separator());
+  card.addTextDisplayComponents(text(
+    '**' + safe(app.name) + '**, sua inscrição foi iniciada com sucesso.\n\n' +
+    '📋 Você responderá **' + app.questions.length + ' perguntas**, uma por vez.\n' +
+    '⏱️ Você terá **1 minuto para cada pergunta**.\n' +
+    '✍️ Envie sua resposta diretamente neste ticket.\n\n' +
+    'Quando estiver pronto(a), clique em **Iniciar prova** para exibir a primeira pergunta.'
+  ));
+  card.addSeparatorComponents(separator());
+  card.addActionRowComponents(row(button('start:' + app.id, '▶️ Iniciar prova', B.Success)));
+  return { components: [card], flags: V2, allowedMentions: { parse: [] } };
 }
 
 function questionPrompt(app, index) {
@@ -759,6 +776,22 @@ async function handle(i, client) {
     return true;
   }
 
+  if (action.startsWith('start:') && i.isButton()) {
+    const appId = action.slice('start:'.length);
+    const app = s.applications[appId];
+    if (!app || app.status !== 'ready' || app.userId !== i.user.id) {
+      await i.reply({ content: 'Esta prova não está disponível para sua conta ou já foi iniciada.', flags: EPHEMERAL });
+      return true;
+    }
+    app.status = 'answers';
+    app.questionIndex = 0;
+    store.save();
+    await updateView(i, questionPrompt(app, 0));
+    const channel = await i.guild.channels.fetch(app.channelId).catch(() => null);
+    if (channel?.isTextBased()) startQuestionTimer(i.guildId, app, channel);
+    return true;
+  }
+
   if (action === 'apply') {
     if (!s.open) {
       await i.reply({ content: '🔴 O formulário de recrutamento está fechado no momento.', flags: EPHEMERAL });
@@ -769,7 +802,7 @@ async function handle(i, client) {
       return true;
     }
     const active = Object.values(s.applications).some(app =>
-      app.userId === i.user.id && ['image', 'answers', 'pending'].includes(app.status)
+      app.userId === i.user.id && ['image', 'ready', 'answers', 'pending'].includes(app.status)
     );
     if (active) {
       await i.reply({ content: 'Você já possui uma inscrição em andamento neste servidor.', flags: EPHEMERAL });
