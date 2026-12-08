@@ -601,7 +601,7 @@ async function handle(i, client) {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     s.requireImage = !s.requireImage;
     store.save();
-    await updateView(i, defineSettings(s));
+    await updateView(i, defineSettings(s, 'roles'));
     return true;
   }
 
