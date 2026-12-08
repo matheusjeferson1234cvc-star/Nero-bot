@@ -833,7 +833,9 @@ async function handle(i, client) {
     const parts = action.split(':');
     const app = s.applications[parts[1]];
     if (!app || !['pending','approved','rejected'].includes(app.status)) { await i.reply({ content: 'Ficha de recrutamento não encontrada.', flags: EPHEMERAL }); return true; }
-    await updateView(i, reviewPage(app, Number(parts[2])));
+    const page = reviewPage(app, Number(parts[2]));
+    if (i.message?.flags?.has(EPHEMERAL)) await updateView(i, page);
+    else await i.reply({ ...page, flags: V2 | EPHEMERAL });
     return true;
   }
   if (action.startsWith('reviewBack:') && i.isButton()) {
