@@ -1,39 +1,783 @@
 'use strict';
-const D=require('discord.js'),store=require('./store'),path=require('node:path');
-const P=D.PermissionFlagsBits,B=D.ButtonStyle,V=D.MessageFlags.IsComponentsV2,E=D.MessageFlags.Ephemeral;
-const QUESTIONS=[
-'Explique a diferença entre IC e OOC e dê um exemplo de cada.','O que caracteriza RDM?','O que caracteriza VDM?','Explique metagaming e como evitá-lo.','O que é powergaming?','O que significa valorizar a própria vida (Fear RP)?','O que é amor à vida no RP?','O que é combat logging?','O que é dark RP e quais limites devem ser respeitados?','O que é revenge kill (RK)?','O que caracteriza fail RP?','O que é anti-RP?','Como deve ocorrer uma abordagem com contexto de RP?','Como agir diante de uma interação que parece violar as regras?','Por que separar conflitos OOC das situações IC?','O que é safe zone?','Como usar corretamente /me e /do?','Por que manter coerência com a história do personagem?','Como proceder ao perceber que cometeu uma infração?','Por que conhecer as regras é essencial para um RP justo?'
+
+const D = require('discord.js');
+const store = require('./store');
+const path = require('node:path');
+
+const P = D.PermissionFlagsBits;
+const B = D.ButtonStyle;
+const V2 = D.MessageFlags.IsComponentsV2;
+const EPHEMERAL = D.MessageFlags.Ephemeral;
+const MAX_QUESTIONS = 20;
+const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
+
+const QUESTIONS = [
+  'Explique a diferença entre IC e OOC e dê um exemplo de cada.',
+  'O que caracteriza RDM?',
+  'O que caracteriza VDM?',
+  'Explique metagaming e como evitá-lo.',
+  'O que é powergaming?',
+  'O que significa valorizar a própria vida (Fear RP)?',
+  'O que é amor à vida no RP?',
+  'O que é combat logging?',
+  'O que é dark RP e quais limites devem ser respeitados?',
+  'O que é revenge kill (RK)?',
+  'O que caracteriza fail RP?',
+  'O que é anti-RP?',
+  'Como deve ocorrer uma abordagem com contexto de RP?',
+  'Como agir diante de uma interação que parece violar as regras?',
+  'Por que separar conflitos OOC das situações IC?',
+  'O que é safe zone?',
+  'Como usar corretamente /me e /do?',
+  'Por que manter coerência com a história do personagem?',
+  'Como proceder ao perceber que cometeu uma infração?',
+  'Por que conhecer as regras é essencial para um RP justo?'
 ];
-const timers=new Map();
-const state=g=>{const x=store.get(g);return x.recruitmentV2??={open:true,arenaName:'Cetus',categoryId:null,logChannelId:null,reviewRoles:[],panel:null,applications:{},questions:QUESTIONS.slice()};};
-const validId=x=>/^\d{15,25}$/.test(String(x||'')),safe=x=>String(x??'').replace(/@/g,'@​').replace(/[<>]/g,'').slice(0,1200);
-const row=(...c)=>new D.ActionRowBuilder().addComponents(...c),button=(id,label,style=B.Secondary)=>new D.ButtonBuilder().setCustomId('recruit:'+id).setLabel(label).setStyle(style);
-const panel=(s,guild)=>{const c=new D.ContainerBuilder().setAccentColor(0xc83b46);const items=[new D.MediaGalleryItemBuilder().setURL('attachment://org-recrutamento-banner.gif').setDescription('Banner animado da Central de Recrutamento')];const icon=guild?.iconURL?.({extension:'png',size:256});if(icon)items.push(new D.MediaGalleryItemBuilder().setURL(icon).setDescription('Imagem do servidor '+(guild?.name||'')));c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(...items));c.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('# <:18:1570201036805640213> | CENTRAL DE RECRUTAMENTO\n**'+safe(guild?.name||s.arenaName||'Organização')+'**\nBem-vindo ao **Sistema Oficial de Recrutamento**.\nEstamos em busca de pessoas comprometidas e preparadas para fazer parte da nossa equipe. Para iniciar sua inscrição, utilize o botão abaixo e siga as instruções no ticket privado.\n> ⏱️ Você terá **1 minuto** para responder cada pergunta.'));c.addActionRowComponents(row(button('apply','🚀 Iniciar recrutamento',B.Success),button('settings','⚙️')));c.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay\n-# ✦ **Desenvolvido por Cetus**'));return {components:[c],files:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','banners','org-recrutamento.gif'),{name:'org-recrutamento-banner.gif'})],flags:V,allowedMentions:{parse:[]}};};
-const card=(title,body,rows=[],ephemeral=true)=>{const c=new D.ContainerBuilder().setAccentColor(0xc83b46).addTextDisplayComponents(new D.TextDisplayBuilder().setContent('## '+title+'\n'+body));rows.forEach(r=>c.addActionRowComponents(r));return {components:[c],flags:V|(ephemeral?E:0),allowedMentions:{parse:[]}};};
-const admin=i=>i.memberPermissions?.has(P.Administrator)||i.memberPermissions?.has(P.ManageGuild);
-const reviewer=(i,s)=>admin(i)||s.reviewRoles.some(id=>i.member?.roles?.cache?.has(id));
-const modal=(id,title,fields)=>{const m=new D.ModalBuilder().setCustomId('recruit:'+id).setTitle(title);for(const f of fields){const t=new D.TextInputBuilder().setCustomId(f[0]).setLabel(f[1]).setRequired(f[2]!==false).setMaxLength(f[3]||100).setStyle(f[4]?D.TextInputStyle.Paragraph:D.TextInputStyle.Short);if(f[5])t.setValue(String(f[5]).slice(0,f[3]||100));m.addComponents(row(t));}return m;};
-const clearTimer=id=>{const t=timers.get(id);if(t)clearTimeout(t);timers.delete(id);};
-function questionTimer(guildId,a,channel){clearTimer(a.id);const deadline=a.questionDeadline=Date.now()+60000;const t=setTimeout(async()=>{const s=state(guildId),live=s.applications[a.id];if(!live||live.status!=='answers'||live.questionDeadline!==deadline)return;live.status='expired';store.save();await channel.send('⌛ O tempo de 1 minuto para responder à pergunta terminou. Sua inscrição foi encerrada. Procure a equipe de recrutamento se precisar de orientação.').catch(()=>{});timers.delete(a.id);},60000);timers.set(a.id,t);}
-function questionsView(s,message='Selecione uma ação para gerenciar as perguntas.'){const rows=[];if(s.questions.length){const opts=s.questions.slice(0,25).map((q,n)=>({label:(n+1)+'. '+q.slice(0,75),value:String(n)}));rows.push(row(new D.StringSelectMenuBuilder().setCustomId('recruit:qeditselect').setPlaceholder('✏️ Selecione uma pergunta para editar').addOptions(opts)));rows.push(row(new D.StringSelectMenuBuilder().setCustomId('recruit:qremoveselect').setPlaceholder('🗑️ Selecione uma pergunta para remover').addOptions(opts)));}rows.push(row(button('qadd','➕ Adicionar pergunta',B.Success),button('settings','⬅️ Voltar')));return card('❓ GERENCIAR PERGUNTAS','**Total cadastrado:** '+s.questions.length+'\n\n'+(s.questions.length?s.questions.map((q,n)=>'**'+(n+1)+'.** '+safe(q)).join('\n').slice(0,3000):'Nenhuma pergunta cadastrada.')+'\n\n'+message,rows);}
-async function handle(i,client){if(!i.inGuild())return false;const s=state(i.guildId);
-if(i.isChatInputCommand()&&i.commandName==='painelrecrutamento'){if(!admin(i)){await i.reply({content:'Somente administradores podem publicar o painel.',flags:E});return true;}await i.deferReply({flags:E});const ch=i.options.getChannel('canal')||i.channel;if(!ch?.isTextBased())throw Error('Canal inválido.');const m=await ch.send(panel(s,i.guild));s.panel={channelId:ch.id,messageId:m.id};store.save();await i.editReply('✅ Painel publicado em <#'+ch.id+'>.');return true;}
-if(!i.isButton()&&!i.isModalSubmit()&&!i.isStringSelectMenu())return false;if(!i.customId.startsWith('recruit:'))return false;const k=i.customId.slice(8);
-if(k==='settings'){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito aos responsáveis.',flags:E});return true;}await i.reply(card('⚙️ CENTRAL DE CONFIGURAÇÕES — '+safe(s.arenaName||'Cetus'),'Tudo do recrutamento fica reunido nesta única janela.\n\n**Status:** '+(s.open?'🟢 Aberto':'🔴 Fechado')+'\n**Nome da arena:** '+safe(s.arenaName||'Cetus')+'\n**Categoria dos tickets:** '+(s.categoryId?'<#'+s.categoryId+'>':'Não configurada')+'\n**Canal de avaliações:** '+(s.logChannelId?'<#'+s.logChannelId+'>':'Não configurado')+'\n**Cargo(s) responsável(is):** '+(s.reviewRoles.length?s.reviewRoles.map(x=>'<@&'+x+'>').join(', '):'Administradores do servidor')+'\n**Perguntas cadastradas:** '+s.questions.length,[row(button('config','🛠️ Editar todas as configurações',B.Primary)),row(button('questions','❓ Gerenciar perguntas'),button('toggle',s.open?'🔴 Fechar recrutamento':'🟢 Abrir recrutamento',s.open?B.Danger:B.Success))]));return true;}if(k==='toggle'){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito.',flags:E});return true;}s.open=!s.open;store.save();await i.update(card('⚙️ RECRUTAMENTO','Status atualizado: '+(s.open?'🟢 Aberto':'🔴 Fechado'),[row(button('settings','⬅️ Voltar'))]));return true;}
-if(k==='questions'){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito.',flags:E});return true;}await i.reply(questionsView(s));return true;}
-if(k==='qadd'){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito.',flags:E});return true;}if(s.questions.length>=25){await i.reply({content:'Limite de 25 perguntas atingido. Remova uma pergunta antes de adicionar outra.',flags:E});return true;}await i.showModal(modal('qaddsubmit','Adicionar pergunta',[['question','Texto da pergunta',true,900,true]]));return true;}
-if(k==='qeditselect'||k==='qremoveselect'){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito.',flags:E});return true;}const n=Number(i.values[0]);if(!Number.isInteger(n)||!s.questions[n]){await i.reply({content:'Pergunta não encontrada.',flags:E});return true;}if(k==='qeditselect'){await i.showModal(modal('qeditsubmit:'+n,'Editar pergunta '+(n+1),[['question','Novo texto da pergunta',true,900,true,s.questions[n]]]));return true;}s.questions.splice(n,1);store.save();await i.update(questionsView(s,'🗑️ Pergunta removida e alterações salvas.'));return true;}
-if(k==='qaddsubmit'&&i.isModalSubmit()){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito.',flags:E});return true;}const q=i.fields.getTextInputValue('question').trim();if(q.length<5)throw Error('A pergunta precisa ter pelo menos 5 caracteres.');if(s.questions.length>=25)throw Error('Limite de 25 perguntas atingido.');s.questions.push(q);store.save();await i.reply(questionsView(s,'✅ Pergunta adicionada e salva.'));return true;}
-if(k.startsWith('qeditsubmit:')&&i.isModalSubmit()){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito.',flags:E});return true;}const n=Number(k.split(':')[1]),q=i.fields.getTextInputValue('question').trim();if(!Number.isInteger(n)||!s.questions[n])throw Error('Pergunta não encontrada.');if(q.length<5)throw Error('A pergunta precisa ter pelo menos 5 caracteres.');s.questions[n]=q;store.save();await i.reply(questionsView(s,'✅ Pergunta editada e salva.'));return true;}
-if(k==='config'){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito.',flags:E});return true;}await i.showModal(modal('saveconfig','Configurações do recrutamento',[['arena','Nome da arena / organização',true,45,false,s.arenaName||'Cetus'],['category','ID da categoria dos tickets',false,25,false,s.categoryId||''],['logs','ID do canal de avaliações',false,25,false,s.logChannelId||''],['roles','ID(s) do(s) cargo(s) responsável(is), separados por vírgula',false,300,true,s.reviewRoles.join(', ')]]));return true;}
-if(k==='apply'){if(!s.open){await i.reply({content:'Recrutamento fechado.',flags:E});return true;}if(!s.questions.length){await i.reply({content:'A prova ainda não possui perguntas cadastradas. Avise a administração.',flags:E});return true;}if(Object.values(s.applications).some(a=>a.userId===i.user.id&&['image','answers','pending'].includes(a.status))){await i.reply({content:'Você já possui uma inscrição em andamento.',flags:E});return true;}await i.showModal(modal('form','Formulário de recrutamento',[['name','Nome do personagem RP',true,70],['rpId','ID do personagem RP',true,30]]));return true;}
-if(k==='saveconfig'&&i.isModalSubmit()){if(!reviewer(i,s)){await i.reply({content:'Acesso restrito.',flags:E});return true;}const arena=i.fields.getTextInputValue('arena').trim(),cat=i.fields.getTextInputValue('category').trim(),logs=i.fields.getTextInputValue('logs').trim(),roles=i.fields.getTextInputValue('roles').split(/[\s,;]+/).filter(Boolean);if(!arena)throw Error('Informe o nome da arena ou organização.');if((cat&&!validId(cat))||(logs&&!validId(logs))||roles.some(x=>!validId(x)))throw Error('IDs inválidos. Confira os campos e tente novamente.');if(cat&&(await i.guild.channels.fetch(cat))?.type!==D.ChannelType.GuildCategory)throw Error('A categoria informada não existe neste servidor.');if(logs&&!(await i.guild.channels.fetch(logs))?.isTextBased())throw Error('O canal de avaliações não existe ou não é um canal de texto.');for(const id of roles)if(!await i.guild.roles.fetch(id))throw Error('Um dos cargos responsáveis não existe neste servidor.');s.arenaName=arena;s.categoryId=cat||null;s.logChannelId=logs||null;s.reviewRoles=[...new Set(roles)];store.save();await i.reply(card('✅ CONFIGURAÇÕES SALVAS','As configurações de **'+safe(arena)+'** foram salvas juntas para este servidor.',[row(button('settings','⬅️ Voltar à janela única'))]));return true;}
-if(k==='form'&&i.isModalSubmit()){const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim();if(!s.categoryId)throw Error('A administração ainda não configurou a categoria de tickets.');const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),a={id,userId:i.user.id,name,rpId,questions:s.questions.slice(),answers:[],status:'image',createdAt:Date.now(),imageUrl:null};await i.deferReply({flags:E});const perms=[{id:i.guild.id,deny:[P.ViewChannel]},{id:client.user.id,allow:[P.ViewChannel,P.SendMessages,P.SendMessagesInThreads,P.ReadMessageHistory,P.ManageChannels]},{id:i.user.id,allow:[P.ViewChannel,P.SendMessages,P.ReadMessageHistory]}];for(const rid of s.reviewRoles)perms.push({id:rid,allow:[P.ViewChannel,P.SendMessages,P.ReadMessageHistory]});const ch=await i.guild.channels.create({name:'recrutamento-'+rpId.replace(/[^a-z0-9-]/gi,'').slice(0,30),type:D.ChannelType.GuildText,parent:s.categoryId,permissionOverwrites:perms});a.channelId=ch.id;s.applications[id]=a;store.save();await ch.send({content:'<@'+i.user.id+'>',allowedMentions:{users:[i.user.id]}});await ch.send(card('📋 FORMULÁRIO RECEBIDO','**Candidato:** '+safe(name)+'\n**ID RP:** '+safe(rpId)+'\n\nEnvie uma **imagem fictícia de identificação do personagem RP** (não envie RG ou documento real). Depois do envio, a prova discursiva começará neste ticket.',[],false));await i.editReply('✅ Formulário recebido. Ticket privado: <#'+ch.id+'>.');return true;}
-if(k.startsWith('grade:')){const p=k.split(':'),a=s.applications[p[2]];if(!a||a.status!=='pending'||!reviewer(i,s)){await i.reply({content:'Ficha indisponível ou sem permissão.',flags:E});return true;}await i.showModal(modal('result:'+p[1]+':'+p[2],p[1]==='approve'?'Aprovar candidato':'Reprovar candidato',[['grade','Nota de 0 a 10',true,5],['observation','Observação',true,500,true]]));return true;}
-if(k.startsWith('result:')&&i.isModalSubmit()){const p=k.split(':'),a=s.applications[p[2]];if(!a||a.status!=='pending'||!reviewer(i,s)){await i.reply({content:'Ficha indisponível ou sem permissão.',flags:E});return true;}const grade=Number(i.fields.getTextInputValue('grade').replace(',','.')),obs=i.fields.getTextInputValue('observation');if(!Number.isFinite(grade)||grade<0||grade>10)throw Error('Nota deve ser de 0 a 10.');a.status=p[1]==='approve'?'approved':'rejected';a.grade=grade;a.observation=obs;a.reviewer=i.user.id;store.save();await i.reply({content:'Resultado registrado.',flags:E});const ch=await i.guild.channels.fetch(a.channelId).catch(()=>null);if(ch)await ch.send(card('📊 RESULTADO', '**'+(a.status==='approved'?'APROVADO':'REPROVADO')+'**\nNota: '+grade+'/10\nObservação: '+safe(obs),[],false));return true;}
-return false;}
-async function onMessage(m){if(!m.guild||m.author.bot)return;const s=state(m.guild.id),a=Object.values(s.applications).find(x=>x.channelId===m.channel.id&&x.userId===m.author.id&&['image','answers'].includes(x.status));if(!a)return;
-if(a.status==='image'){const att=m.attachments.find(x=>(x.contentType||'').startsWith('image/')&&x.size<=8*1024*1024);if(!att){await m.reply('Envie uma imagem do personagem RP em PNG, JPG, WEBP ou GIF (até 8 MB). Não envie documentos reais.');return;}a.imageUrl=att.url;a.status='answers';a.questionIndex=0;store.save();await m.channel.send('🖼️ Imagem RP recebida. Ela será incluída na ficha de avaliação.\n\n**Questão 1/'+a.questions.length+'**\n'+a.questions[0]);questionTimer(m.guild.id,a,m.channel);return;}
-if(!a.questionDeadline){questionTimer(m.guild.id,a,m.channel);await m.reply('⏱️ Seu prazo de 1 minuto para esta pergunta começou novamente.');return;}if(Date.now()>a.questionDeadline){clearTimer(a.id);a.status='expired';store.save();await m.reply('⌛ O prazo de 1 minuto terminou. A inscrição foi encerrada.');return;}
-const v=m.content.trim();if(!v||v.length>1800){await m.reply('Envie uma resposta de texto com até 1.800 caracteres.');return;}clearTimer(a.id);a.answers.push(v);a.questionIndex=a.answers.length;store.save();if(a.answers.length<a.questions.length){await m.channel.send('**Questão '+(a.answers.length+1)+'/'+a.questions.length+'**\n'+a.questions[a.answers.length]);questionTimer(m.guild.id,a,m.channel);return;}a.status='pending';a.submittedAt=Date.now();store.save();const c=new D.ContainerBuilder().setAccentColor(0xc83b46);if(a.imageUrl)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(a.imageUrl).setDescription('Imagem fictícia do personagem RP')));c.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('## 📋 FICHA DE RECRUTAMENTO\n**Candidato:** '+safe(a.name)+'\n**ID RP:** '+safe(a.rpId)+'\n\n'+a.answers.map((x,n)=>'**'+(n+1)+'. '+safe(a.questions[n])+'**\n'+safe(x)).join('\n\n').slice(0,3500)));c.addActionRowComponents(row(button('grade:approve:'+a.id,'Aprovar',B.Success),button('grade:reject:'+a.id,'Reprovar',B.Danger)));const target=s.logChannelId?await m.guild.channels.fetch(s.logChannelId).catch(()=>null):null;await (target?.isTextBased()?target:m.channel).send({components:[c],flags:V,allowedMentions:{parse:[]}});await m.channel.send('✅ Prova concluída e encaminhada para correção manual.');}
-module.exports={command:new D.SlashCommandBuilder().setName('painelrecrutamento').setDescription('Publicar o painel de recrutamento Nero').addChannelOption(o=>o.setName('canal').setDescription('Canal de publicação').addChannelTypes(D.ChannelType.GuildText).setRequired(false)).setDefaultMemberPermissions(P.ManageGuild),handle,onMessage,QUESTIONS};
+
+const timers = new Map();
+const selectionTargets = new Map();
+
+function state(guildId) {
+  const root = store.get(guildId);
+  if (!root.recruitmentV2) {
+    root.recruitmentV2 = {
+      open: true,
+      categoryId: null,
+      reportChannelId: null,
+      announcementChannelId: null,
+      approvedRoleIds: [],
+      removeRoleIds: [],
+      recruiterRoleId: null,
+      requireImage: false,
+      questions: QUESTIONS.slice(),
+      panel: null,
+      applications: {}
+    };
+    store.save();
+  }
+  const s = root.recruitmentV2;
+  if (typeof s.open !== 'boolean') s.open = true;
+  s.categoryId = s.categoryId || null;
+  s.reportChannelId = s.reportChannelId || s.logChannelId || null;
+  s.announcementChannelId = s.announcementChannelId || null;
+  s.approvedRoleIds = Array.isArray(s.approvedRoleIds) ? s.approvedRoleIds : [];
+  s.removeRoleIds = Array.isArray(s.removeRoleIds) ? s.removeRoleIds : [];
+  s.recruiterRoleId = s.recruiterRoleId || (Array.isArray(s.reviewRoles) ? s.reviewRoles[0] : null) || null;
+  s.requireImage = Boolean(s.requireImage);
+  s.questions = Array.isArray(s.questions) ? s.questions.slice(0, MAX_QUESTIONS) : QUESTIONS.slice();
+  s.applications = s.applications && typeof s.applications === 'object' ? s.applications : {};
+  return s;
+}
+
+const validId = value => /^\d{15,25}$/.test(String(value || ''));
+const safe = value => String(value ?? '').replace(/@/g, '@​').replace(/[<>]/g, '').slice(0, 1800);
+const mentionRole = id => id ? '<@&' + id + '>' : 'Não definido';
+const mentionChannel = id => id ? '<#' + id + '>' : 'Não definido';
+const row = (...components) => new D.ActionRowBuilder().addComponents(...components);
+const text = content => new D.TextDisplayBuilder().setContent(content);
+const separator = () => new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small);
+const button = (id, label, style = B.Secondary, disabled = false) =>
+  new D.ButtonBuilder().setCustomId('recruit:' + id).setLabel(label).setStyle(style).setDisabled(disabled);
+
+function container(title, body, accent = 0x3978c7, rows = []) {
+  const c = new D.ContainerBuilder().setAccentColor(accent);
+  c.addTextDisplayComponents(text('## ' + title));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text(body));
+  for (const r of rows) c.addActionRowComponents(r);
+  return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
+}
+
+function publicPanel(s, guild) {
+  const c = new D.ContainerBuilder().setAccentColor(0xc83b46);
+  const bannerPath = path.join(__dirname, '..', 'assets', 'banners', 'org-recrutamento.gif');
+  c.addMediaGalleryComponents(
+    new D.MediaGalleryBuilder().addItems(
+      new D.MediaGalleryItemBuilder()
+        .setURL('attachment://org-recrutamento-banner.gif')
+        .setDescription('Banner RECRUTAMENTO')
+    )
+  );
+  const icon = guild.iconURL({ extension: 'png', size: 256 });
+  const section = new D.SectionBuilder()
+    .addTextDisplayComponents(
+      text('# 📋 | Central de Recrutamento'),
+      text('**' + safe(guild.name) + '**\\nBem-vindo ao **Sistema Oficial de Recrutamento**.\\nSe deseja ingressar na organização, clique no botão abaixo e preencha o formulário.\\n⏰ Você terá 1 minuto para responder cada pergunta.')
+    );
+  if (icon) section.setThumbnailAccessory(new D.ThumbnailBuilder().setURL(icon).setDescription('Ícone do servidor'));
+  c.addSectionComponents(section);
+  c.addSeparatorComponents(separator());
+  c.addActionRowComponents(row(
+    button('apply', '📝 Formulário', B.Success),
+    button('settings', '⚙️')
+  ));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text('-# 🤖 Organizações • Roleplay | Cetus'));
+  return {
+    components: [c],
+    files: [new D.AttachmentBuilder(bannerPath, { name: 'org-recrutamento-banner.gif' })],
+    flags: V2,
+    allowedMentions: { parse: [] }
+  };
+}
+
+function settingsMenu(s) {
+  const c = new D.ContainerBuilder().setAccentColor(0x7b61b8);
+  c.addTextDisplayComponents(text('## ⚙️ Configuração do Recrutamento'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text(
+    'Gerencie o sistema de recrutamento através das opções abaixo.\\n\\n' +
+    '**Status atual:** ' + (s.open ? '🟢 Formulário aberto' : '🔴 Formulário fechado') + '\\n' +
+    '**Perguntas:** ' + s.questions.length + '/' + MAX_QUESTIONS
+  ));
+  c.addActionRowComponents(row(button('status', '⚙️ Configuração', B.Secondary)));
+  c.addActionRowComponents(row(button('define', '🛠️ Definir configurações', B.Primary)));
+  c.addActionRowComponents(row(button('questions', '❓ Gerenciar perguntas', B.Secondary)));
+  c.addActionRowComponents(row(button('toggle', s.open ? 'Fechar recrutamento' : 'Reabrir recrutamento', s.open ? B.Danger : B.Success)));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text(
+    '⚙️ Configuração — visualize o status atual.\\n' +
+    '❓ Perguntas — gerencie as perguntas.\\n' +
+    '🛠️ Definir configurações — altere os canais e cargos do sistema.'
+  ));
+  return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
+}
+
+function defineSettings(s) {
+  const c = new D.ContainerBuilder().setAccentColor(0x3978c7);
+  c.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text(
+    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\\n\\n' +
+    '**📁 Categoria dos recrutamentos**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
+    '**📄 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
+    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId) + '\\n\\n' +
+    '**🎖️ Cargo de aprovado**\\n' + (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
+    '**🕸️ Cargos removidos ao aprovar**\\n' + (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
+    '**🛡️ Equipe de Recrutamento**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
+    '**🖼️ Exigência de imagem no formulário**\\n' +
+    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\\n' +
+    'Quando ativa, o candidato precisa enviar a imagem pelo FileUpload do modal.'
+  ));
+  c.addSeparatorComponents(separator());
+  const channelTarget = new D.StringSelectMenuBuilder()
+    .setCustomId('recruit:channelTarget')
+    .setPlaceholder('📁 Escolha o campo de canal para configurar')
+    .addOptions(
+      { label: '📁 Categoria dos recrutamentos', value: 'category' },
+      { label: '📄 Canal de relatórios', value: 'reports' },
+      { label: '📢 Canal de anúncios', value: 'announcements' },
+      { label: '🧹 Limpar categoria', value: 'clear:category' },
+      { label: '🧹 Limpar canal de relatórios', value: 'clear:reports' },
+      { label: '🧹 Limpar canal de anúncios', value: 'clear:announcements' }
+    );
+  c.addActionRowComponents(row(channelTarget));
+  const channelPicker = new D.ChannelSelectMenuBuilder()
+    .setCustomId('recruit:channelPick')
+    .setPlaceholder('Selecione a categoria ou o canal')
+    .setMinValues(1)
+    .setMaxValues(1)
+    .setChannelTypes(D.ChannelType.GuildCategory, D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement);
+  c.addActionRowComponents(row(channelPicker));
+  const roleTarget = new D.StringSelectMenuBuilder()
+    .setCustomId('recruit:roleTarget')
+    .setPlaceholder('🎖️ Escolha o campo de cargo para configurar')
+    .addOptions(
+      { label: '🎖️ Cargos de aprovado', value: 'approved' },
+      { label: '🕸️ Cargos removidos ao aprovar', value: 'remove' },
+      { label: '🛡️ Cargo da equipe de recrutamento', value: 'recruiter' },
+      { label: '🧹 Limpar cargos de aprovado', value: 'clear:approved' },
+      { label: '🧹 Limpar cargos a remover', value: 'clear:remove' },
+      { label: '🧹 Limpar equipe de recrutamento', value: 'clear:recruiter' }
+    );
+  c.addActionRowComponents(row(roleTarget));
+  const rolePicker = new D.RoleSelectMenuBuilder()
+    .setCustomId('recruit:rolePick')
+    .setPlaceholder('🎖️ Selecione o(s) cargo(s)')
+    .setMinValues(1)
+    .setMaxValues(20);
+  c.addActionRowComponents(row(rolePicker));
+  c.addSeparatorComponents(separator());
+  c.addActionRowComponents(row(
+    button('imageToggle', s.requireImage ? '🖼️ Desativar exigência' : '🖼️ Ativar exigência', s.requireImage ? B.Danger : B.Success),
+    button('settings', '↩️ Voltar', B.Secondary)
+  ));
+  return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
+}
+
+function statusView(s) {
+  return container('⚙️ Configuração do Recrutamento',
+    'Confira abaixo o estado atual do sistema.\\n\\n' +
+    '**📁 Categoria**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
+    '**📡 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
+    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId) + '\\n\\n' +
+    '**👮 Cargo recrutador**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
+    '**✅ Cargos adicionar ao aprovar**\\n' + (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
+    '**🕸️ Cargos removidos ao aprovar**\\n' + (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
+    '**❓ Perguntas**\\n' + s.questions.length + '/' + MAX_QUESTIONS,
+    0x7161b5,
+    [row(button('settings', '↩️ Voltar', B.Secondary))]
+  );
+}
+
+function questionsView(s, showList = false, notice = '') {
+  let body = 'Controle as perguntas utilizadas no formulário de recrutamento.\\n\\n' +
+    '📋 **Perguntas: ' + s.questions.length + '/' + MAX_QUESTIONS + '**\\n';
+  if (!s.questions.length) body += '\\n🪫 Nenhuma pergunta cadastrada.';
+  if (showList && s.questions.length) {
+    body += '\\n\\n' + s.questions.map((q, index) => '**' + (index + 1) + '.** ' + safe(q)).join('\\n\\n');
+  }
+  if (notice) body += '\\n\\n' + notice;
+  const rows = [
+    row(button('qadd', '➕ Adicionar', B.Success), button('qremove', '➖ Remover última', B.Danger)),
+    row(button('qview', showList ? '📋 Ocultar perguntas' : '📋 Ver perguntas', B.Secondary), button('settings', '↩️ Voltar', B.Secondary))
+  ];
+  return container('❓ Gerenciar Perguntas', body, 0x555b66, rows);
+}
+
+function modalText(id, label, required, maxLength, paragraph = false, value = null) {
+  const input = new D.TextInputBuilder()
+    .setCustomId(id)
+    .setLabel(label)
+    .setRequired(required)
+    .setMaxLength(maxLength)
+    .setStyle(paragraph ? D.TextInputStyle.Paragraph : D.TextInputStyle.Short);
+  if (value !== null && value !== undefined && String(value).length) input.setValue(String(value).slice(0, maxLength));
+  return new D.LabelBuilder().setLabel(label).setTextInputComponent(input);
+}
+
+function candidateModal(s) {
+  const m = new D.ModalBuilder().setCustomId('recruit:candidateForm').setTitle('Formulário de recrutamento');
+  m.addLabelComponents(
+    modalText('rpName', 'Nome do personagem RP', true, 70),
+    modalText('rpId', 'ID do personagem RP', true, 30)
+  );
+  if (s.requireImage) {
+    const upload = new D.FileUploadBuilder()
+      .setCustomId('rpImage')
+      .setMinValues(1)
+      .setMaxValues(1)
+      .setRequired(true)
+      .setFileTypes('image/png', 'image/jpeg', 'image/webp', 'image/gif');
+    m.addLabelComponents(
+      new D.LabelBuilder()
+        .setLabel('🖼️ Imagem fictícia de identificação do personagem')
+        .setDescription('Envie somente uma imagem fictícia do personagem RP. Não envie RG, documentos ou dados pessoais reais.')
+        .setFileUploadComponent(upload)
+    );
+  }
+  return m;
+}
+
+function questionModal() {
+  const m = new D.ModalBuilder().setCustomId('recruit:qaddSubmit').setTitle('Adicionar pergunta');
+  m.addLabelComponents(modalText('question', 'Texto da pergunta', true, 900, true));
+  return m;
+}
+
+function resultModal(action, applicationId) {
+  const m = new D.ModalBuilder().setCustomId('recruit:result:' + action + ':' + applicationId)
+    .setTitle(action === 'approve' ? 'Aprovar candidato' : 'Reprovar candidato');
+  m.addLabelComponents(
+    modalText('grade', 'Nota de 0 a 10', true, 5),
+    modalText('observation', 'Observação', true, 500, true)
+  );
+  return m;
+}
+
+function isAdmin(i) {
+  return Boolean(i.memberPermissions?.has(P.Administrator) || i.memberPermissions?.has(P.ManageGuild));
+}
+function isReviewer(i, s) {
+  return isAdmin(i) || Boolean(s.recruiterRoleId && i.member?.roles?.cache?.has(s.recruiterRoleId));
+}
+function selectionKey(i) {
+  return i.guildId + ':' + i.user.id;
+}
+function startQuestionTimer(guildId, app, channel) {
+  clearTimer(app.id);
+  const deadline = app.questionDeadline = Date.now() + 60000;
+  store.save();
+  const timer = setTimeout(async () => {
+    const s = state(guildId);
+    const live = s.applications[app.id];
+    if (!live || live.status !== 'answers' || live.questionDeadline !== deadline) return;
+    live.status = 'expired';
+    live.expiredAt = Date.now();
+    store.save();
+    await channel.send('⌛ O tempo de 1 minuto para responder à pergunta terminou. Sua inscrição foi encerrada.').catch(() => {});
+    timers.delete(app.id);
+  }, 60000);
+  timers.set(app.id, timer);
+}
+function clearTimer(id) {
+  const timer = timers.get(id);
+  if (timer) clearTimeout(timer);
+  timers.delete(id);
+}
+
+async function createCandidateTicket(i, client, s, name, rpId, image) {
+  if (!s.categoryId) throw new Error('A administração ainda não configurou a categoria dos recrutamentos.');
+  const appId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const app = {
+    id: appId,
+    userId: i.user.id,
+    name,
+    rpId,
+    imageUrl: image?.url || null,
+    questions: s.questions.slice(),
+    answers: [],
+    status: 'answers',
+    questionIndex: 0,
+    createdAt: Date.now(),
+    questionDeadline: null
+  };
+  const overwrites = [
+    { id: i.guild.id, deny: [P.ViewChannel] },
+    { id: client.user.id, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.ManageChannels, P.AttachFiles] },
+    { id: i.user.id, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles] }
+  ];
+  if (s.recruiterRoleId) overwrites.push({
+    id: s.recruiterRoleId,
+    allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles]
+  });
+  const ticket = await i.guild.channels.create({
+    name: 'recrutamento-' + String(rpId).replace(/[^a-z0-9-]/gi, '').slice(0, 35),
+    type: D.ChannelType.GuildText,
+    parent: s.categoryId,
+    permissionOverwrites: overwrites,
+    reason: 'Inscrição no sistema de recrutamento'
+  });
+  app.channelId = ticket.id;
+  s.applications[appId] = app;
+  store.save();
+  await ticket.send({ content: '<@' + i.user.id + '>', allowedMentions: { users: [i.user.id] } });
+  const intro = new D.ContainerBuilder().setAccentColor(0xc83b46);
+  intro.addTextDisplayComponents(text('## 📋 FORMULÁRIO RECEBIDO'));
+  intro.addSeparatorComponents(separator());
+  intro.addTextDisplayComponents(text(
+    '**Candidato:** ' + safe(name) + '\\n' +
+    '**ID RP:** ' + safe(rpId) + '\\n\\n' +
+    (image ? '🖼️ Imagem RP recebida e anexada à ficha.\\n\\n' : '') +
+    'Responda cada pergunta com atenção. Você terá **1 minuto por pergunta**.\\n' +
+    '**Questão 1/' + app.questions.length + '**\\n' + safe(app.questions[0])
+  ));
+  if (image) {
+    intro.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
+      new D.MediaGalleryItemBuilder().setURL(image.url).setDescription('Imagem fictícia do personagem RP')
+    ));
+  }
+  await ticket.send({ components: [intro], flags: V2, allowedMentions: { parse: [] } });
+  startQuestionTimer(i.guildId, app, ticket);
+  return ticket;
+}
+
+function buildApplicationReview(app) {
+  const c = new D.ContainerBuilder().setAccentColor(0xc83b46);
+  c.addTextDisplayComponents(text('## 📋 FICHA DE RECRUTAMENTO'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text(
+    '**Candidato:** ' + safe(app.name) + '\\n' +
+    '**ID RP:** ' + safe(app.rpId) + '\\n' +
+    '**Discord:** <@' + app.userId + '>\\n\\n' +
+    app.answers.map((answer, index) =>
+      '**' + (index + 1) + '. ' + safe(app.questions[index]) + '**\\n' + safe(answer)
+    ).join('\\n\\n').slice(0, 7000)
+  ));
+  if (app.imageUrl) {
+    c.addSeparatorComponents(separator());
+    c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
+      new D.MediaGalleryItemBuilder().setURL(app.imageUrl).setDescription('Imagem fictícia do personagem RP')
+    ));
+  }
+  c.addSeparatorComponents(separator());
+  c.addActionRowComponents(row(
+    button('grade:approve:' + app.id, '✅ Aprovar', B.Success),
+    button('grade:reject:' + app.id, '❌ Reprovar', B.Danger)
+  ));
+  return { components: [c], flags: V2, allowedMentions: { parse: [] } };
+}
+
+async function handleResult(i, s, action, appId) {
+  const app = s.applications[appId];
+  if (!app || app.status !== 'pending' || !isReviewer(i, s)) {
+    await i.reply({ content: 'Ficha indisponível ou você não tem permissão para avaliá-la.', flags: EPHEMERAL });
+    return true;
+  }
+  const grade = Number(i.fields.getTextInputValue('grade').replace(',', '.'));
+  const observation = i.fields.getTextInputValue('observation').trim();
+  if (!Number.isFinite(grade) || grade < 0 || grade > 10) throw new Error('A nota deve ser um número entre 0 e 10.');
+  if (!observation) throw new Error('Informe uma observação para registrar a avaliação.');
+  app.status = action === 'approve' ? 'approved' : 'rejected';
+  app.grade = grade;
+  app.observation = observation;
+  app.reviewerId = i.user.id;
+  app.reviewedAt = Date.now();
+  store.save();
+
+  let roleResult = 'Nenhuma alteração de cargo solicitada.';
+  if (action === 'approve') {
+    const member = await i.guild.members.fetch(app.userId).catch(() => null);
+    if (member) {
+      const failures = [];
+      if (s.removeRoleIds.length) {
+        try { await member.roles.remove(s.removeRoleIds, 'Aprovado no recrutamento'); }
+        catch (error) { failures.push('Não foi possível remover todos os cargos: ' + error.message); }
+      }
+      if (s.approvedRoleIds.length) {
+        try { await member.roles.add(s.approvedRoleIds, 'Aprovado no recrutamento'); }
+        catch (error) { failures.push('Não foi possível adicionar todos os cargos: ' + error.message); }
+      }
+      roleResult = failures.length ? failures.join('\\n') : 'Cargos atualizados conforme a configuração.';
+    } else {
+      roleResult = 'O candidato não está mais no servidor; os cargos não foram alterados.';
+    }
+  }
+
+  const report = new D.ContainerBuilder().setAccentColor(action === 'approve' ? 0x2e9d62 : 0xc83b46);
+  report.addTextDisplayComponents(text('## ' + (action === 'approve' ? '✅ CANDIDATO APROVADO' : '❌ CANDIDATO REPROVADO')));
+  report.addSeparatorComponents(separator());
+  report.addTextDisplayComponents(text(
+    '**Candidato:** ' + safe(app.name) + '\\n' +
+    '**ID RP:** ' + safe(app.rpId) + '\\n' +
+    '**Nota:** ' + grade + '/10\\n' +
+    '**Avaliador:** <@' + i.user.id + '>\\n' +
+    '**Observação:** ' + safe(observation) + '\\n\\n' +
+    '**Cargos:** ' + safe(roleResult)
+  ));
+  const reportChannel = s.reportChannelId ? await i.guild.channels.fetch(s.reportChannelId).catch(() => null) : null;
+  const ticket = app.channelId ? await i.guild.channels.fetch(app.channelId).catch(() => null) : null;
+  const destinations = new Set([reportChannel?.isTextBased() ? reportChannel.id : null, ticket?.isTextBased() ? ticket.id : null].filter(Boolean));
+  for (const id of destinations) {
+    const channel = await i.guild.channels.fetch(id).catch(() => null);
+    if (channel?.isTextBased()) await channel.send({ components: [report], flags: V2, allowedMentions: { parse: [] } }).catch(() => {});
+  }
+  if (s.announcementChannelId) {
+    const announcement = await i.guild.channels.fetch(s.announcementChannelId).catch(() => null);
+    if (announcement?.isTextBased()) {
+      await announcement.send({
+        content: action === 'approve'
+          ? '🎉 Uma inscrição foi aprovada no recrutamento!'
+          : '📋 Uma inscrição foi finalizada pela equipe de recrutamento.',
+        allowedMentions: { parse: [] }
+      }).catch(() => {});
+    }
+  }
+  await i.reply({ content: '✅ Resultado registrado e configurações de cargos processadas.', flags: EPHEMERAL });
+  return true;
+}
+
+async function handle(i, client) {
+  if (!i.inGuild()) return false;
+  if (i.isChatInputCommand() && i.commandName === 'painelrecrutamento') {
+    if (!isAdmin(i)) {
+      await i.reply({ content: 'Somente administradores podem publicar o painel.', flags: EPHEMERAL });
+      return true;
+    }
+    await i.deferReply({ flags: EPHEMERAL });
+    const channel = i.options.getChannel('canal') || i.channel;
+    if (!channel?.isTextBased()) throw new Error('Selecione um canal de texto válido.');
+    const message = await channel.send(publicPanel(state(i.guildId), i.guild));
+    const s = state(i.guildId);
+    s.panel = { channelId: channel.id, messageId: message.id };
+    store.save();
+    await i.editReply('✅ Painel enviado com sucesso.');
+    return true;
+  }
+
+  if (!i.isButton() && !i.isModalSubmit() && !i.isAnySelectMenu()) return false;
+  if (!String(i.customId || '').startsWith('recruit:')) return false;
+  const s = state(i.guildId);
+  const action = i.customId.slice('recruit:'.length);
+
+  if (action === 'settings') {
+    if (!isReviewer(i, s)) {
+      await i.reply({ content: 'Acesso restrito à equipe de recrutamento.', flags: EPHEMERAL });
+      return true;
+    }
+    await i.reply(settingsMenu(s));
+    return true;
+  }
+
+  if (action === 'status') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    await i.update(statusView(s));
+    return true;
+  }
+
+  if (action === 'define') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    await i.update(defineSettings(s));
+    return true;
+  }
+
+  if (action === 'toggle') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    s.open = !s.open;
+    store.save();
+    await i.update(settingsMenu(s));
+    return true;
+  }
+
+  if (action === 'imageToggle') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    s.requireImage = !s.requireImage;
+    store.save();
+    await i.update(defineSettings(s));
+    return true;
+  }
+
+  if (action === 'questions') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    await i.update(questionsView(s));
+    return true;
+  }
+
+  if (action === 'qview') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const show = !Boolean(i.message.components?.[0]?.components?.some(component => component.type === D.ComponentType.TextDisplay && String(component.content || '').includes('1.')));
+    await i.update(questionsView(s, show));
+    return true;
+  }
+
+  if (action === 'qadd') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (s.questions.length >= MAX_QUESTIONS) {
+      await i.reply({ content: 'O limite de 20 perguntas foi atingido.', flags: EPHEMERAL });
+      return true;
+    }
+    await i.showModal(questionModal());
+    return true;
+  }
+
+  if (action === 'qremove') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!s.questions.length) {
+      await i.update(questionsView(s, false, '🪫 Nenhuma pergunta cadastrada.'));
+      return true;
+    }
+    const removed = s.questions.pop();
+    store.save();
+    await i.update(questionsView(s, false, '➖ Última pergunta removida: ' + safe(removed)));
+    return true;
+  }
+
+  if (action === 'qaddSubmit' && i.isModalSubmit()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const question = i.fields.getTextInputValue('question').trim();
+    if (question.length < 5) throw new Error('A pergunta precisa ter pelo menos 5 caracteres.');
+    if (s.questions.length >= MAX_QUESTIONS) throw new Error('O limite de 20 perguntas foi atingido.');
+    s.questions.push(question);
+    store.save();
+    await i.reply(questionsView(s, false, '✅ Pergunta adicionada e salva automaticamente.'));
+    return true;
+  }
+
+  if (action === 'channelTarget' && i.isStringSelectMenu()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const target = i.values[0];
+    if (target.startsWith('clear:')) {
+      const field = target.slice(6);
+      if (field === 'category') s.categoryId = null;
+      if (field === 'reports') s.reportChannelId = null;
+      if (field === 'announcements') s.announcementChannelId = null;
+      store.save();
+      await i.update(defineSettings(s));
+      return true;
+    }
+    selectionTargets.set(selectionKey(i), { kind: 'channel', target });
+    await i.reply({ content: 'Agora selecione o canal ou categoria no seletor abaixo.', flags: EPHEMERAL });
+    return true;
+  }
+
+  if (action === 'channelPick' && i.isChannelSelectMenu()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const pending = selectionTargets.get(selectionKey(i));
+    if (!pending || pending.kind !== 'channel') {
+      await i.reply({ content: 'Escolha primeiro o campo que deseja configurar.', flags: EPHEMERAL });
+      return true;
+    }
+    const channelId = i.values[0];
+    const channel = await i.guild.channels.fetch(channelId);
+    if (pending.target === 'category' && channel.type !== D.ChannelType.GuildCategory) throw new Error('Selecione uma categoria.');
+    if (pending.target !== 'category' && !channel.isTextBased()) throw new Error('Selecione um canal de texto.');
+    if (pending.target === 'category') s.categoryId = channelId;
+    if (pending.target === 'reports') s.reportChannelId = channelId;
+    if (pending.target === 'announcements') s.announcementChannelId = channelId;
+    selectionTargets.delete(selectionKey(i));
+    store.save();
+    await i.update(defineSettings(s));
+    return true;
+  }
+
+  if (action === 'roleTarget' && i.isStringSelectMenu()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const target = i.values[0];
+    if (target.startsWith('clear:')) {
+      const field = target.slice(6);
+      if (field === 'approved') s.approvedRoleIds = [];
+      if (field === 'remove') s.removeRoleIds = [];
+      if (field === 'recruiter') s.recruiterRoleId = null;
+      store.save();
+      await i.update(defineSettings(s));
+      return true;
+    }
+    selectionTargets.set(selectionKey(i), { kind: 'role', target });
+    await i.reply({ content: 'Agora selecione o(s) cargo(s) no seletor abaixo.', flags: EPHEMERAL });
+    return true;
+  }
+
+  if (action === 'rolePick' && i.isRoleSelectMenu()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const pending = selectionTargets.get(selectionKey(i));
+    if (!pending || pending.kind !== 'role') {
+      await i.reply({ content: 'Escolha primeiro o campo de cargo que deseja configurar.', flags: EPHEMERAL });
+      return true;
+    }
+    const ids = [...i.values];
+    if (pending.target === 'approved') s.approvedRoleIds = ids;
+    if (pending.target === 'remove') s.removeRoleIds = ids;
+    if (pending.target === 'recruiter') s.recruiterRoleId = ids[0] || null;
+    if (s.recruiterRoleId) s.removeRoleIds = s.removeRoleIds.filter(id => id !== s.recruiterRoleId);
+    s.removeRoleIds = s.removeRoleIds.filter(id => !s.approvedRoleIds.includes(id));
+    selectionTargets.delete(selectionKey(i));
+    store.save();
+    await i.update(defineSettings(s));
+    return true;
+  }
+
+  if (action === 'apply') {
+    if (!s.open) {
+      await i.reply({ content: '🔴 O formulário de recrutamento está fechado no momento.', flags: EPHEMERAL });
+      return true;
+    }
+    if (!s.questions.length) {
+      await i.reply({ content: 'A equipe ainda não cadastrou perguntas para o recrutamento.', flags: EPHEMERAL });
+      return true;
+    }
+    const active = Object.values(s.applications).some(app =>
+      app.userId === i.user.id && ['answers', 'pending'].includes(app.status)
+    );
+    if (active) {
+      await i.reply({ content: 'Você já possui uma inscrição em andamento neste servidor.', flags: EPHEMERAL });
+      return true;
+    }
+    if (!s.categoryId) {
+      await i.reply({ content: 'O recrutamento ainda não está totalmente configurado. Avise a equipe.', flags: EPHEMERAL });
+      return true;
+    }
+    await i.showModal(candidateModal(s));
+    return true;
+  }
+
+  if (action === 'candidateForm' && i.isModalSubmit()) {
+    if (!s.open) {
+      await i.reply({ content: '🔴 O formulário de recrutamento foi fechado.', flags: EPHEMERAL });
+      return true;
+    }
+    const name = i.fields.getTextInputValue('rpName').trim();
+    const rpId = i.fields.getTextInputValue('rpId').trim();
+    if (name.length < 2 || rpId.length < 1) throw new Error('Preencha o nome e o ID fictício do personagem RP.');
+    let image = null;
+    if (s.requireImage) {
+      const files = i.fields.getUploadedFiles('rpImage', true);
+      image = files?.first();
+      if (!image || !(image.contentType || '').startsWith('image/') || image.size > MAX_IMAGE_SIZE) {
+        throw new Error('Envie uma imagem válida de até 8 MB pelo campo de upload.');
+      }
+    }
+    await i.deferReply({ flags: EPHEMERAL });
+    const ticket = await createCandidateTicket(i, client, s, name, rpId, image);
+    await i.editReply('✅ Formulário recebido. Seu atendimento privado foi criado: <#' + ticket.id + '>.');
+    return true;
+  }
+
+  if (action.startsWith('grade:') && i.isButton()) {
+    if (!isReviewer(i, s)) {
+      await i.reply({ content: 'Acesso restrito à equipe de recrutamento.', flags: EPHEMERAL });
+      return true;
+    }
+    const parts = action.split(':');
+    const app = s.applications[parts[2]];
+    if (!app || app.status !== 'pending') {
+      await i.reply({ content: 'Esta ficha já foi avaliada ou não está disponível.', flags: EPHEMERAL });
+      return true;
+    }
+    await i.showModal(resultModal(parts[1], parts[2]));
+    return true;
+  }
+
+  if (action.startsWith('result:') && i.isModalSubmit()) {
+    const parts = action.split(':');
+    return handleResult(i, s, parts[1], parts[2]);
+  }
+
+  return false;
+}
+
+async function onMessage(message) {
+  if (!message.guild || message.author.bot) return;
+  const s = state(message.guild.id);
+  const app = Object.values(s.applications).find(item =>
+    item.channelId === message.channel.id &&
+    item.userId === message.author.id &&
+    item.status === 'answers'
+  );
+  if (!app) return;
+  if (!app.questionDeadline) {
+    startQuestionTimer(message.guild.id, app, message.channel);
+    await message.reply('⏱️ Seu prazo de 1 minuto para responder a esta pergunta começou agora.');
+    return;
+  }
+  if (Date.now() > app.questionDeadline) {
+    clearTimer(app.id);
+    app.status = 'expired';
+    app.expiredAt = Date.now();
+    store.save();
+    await message.reply('⌛ O prazo de 1 minuto terminou. Sua inscrição foi encerrada.');
+    return;
+  }
+  const answer = String(message.content || '').trim();
+  if (!answer || answer.length > 1800) {
+    await message.reply('Envie uma resposta em texto com até 1.800 caracteres.');
+    return;
+  }
+  clearTimer(app.id);
+  app.answers.push(answer);
+  app.questionIndex = app.answers.length;
+  app.questionDeadline = null;
+  store.save();
+
+  if (app.answers.length < app.questions.length) {
+    await message.channel.send('**Questão ' + (app.answers.length + 1) + '/' + app.questions.length + '**\\n' + safe(app.questions[app.answers.length]));
+    startQuestionTimer(message.guild.id, app, message.channel);
+    return;
+  }
+
+  app.status = 'pending';
+  app.submittedAt = Date.now();
+  app.questionDeadline = null;
+  store.save();
+  const review = buildApplicationReview(app);
+  const reportChannel = s.reportChannelId ? await message.guild.channels.fetch(s.reportChannelId).catch(() => null) : null;
+  const destination = reportChannel?.isTextBased() ? reportChannel : message.channel;
+  await destination.send(review);
+  await message.channel.send('✅ Prova concluída e encaminhada para correção manual.');
+}
+
+module.exports = {
+  command: new D.SlashCommandBuilder()
+    .setName('painelrecrutamento')
+    .setDescription('Publicar o painel de recrutamento')
+    .addChannelOption(option =>
+      option.setName('canal')
+        .setDescription('Canal onde o painel será publicado')
+        .addChannelTypes(D.ChannelType.GuildText, D.ChannelType.GuildAnnouncement)
+        .setRequired(false)
+    )
+    .setDefaultMemberPermissions(P.ManageGuild),
+  handle,
+  onMessage,
+  QUESTIONS,
+  MAX_QUESTIONS
+};
