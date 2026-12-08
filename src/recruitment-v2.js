@@ -290,7 +290,6 @@ function questionsView(s, showList = false, notice = '') {
 function modalText(id, label, required, maxLength, paragraph = false, value = null) {
   const input = new D.TextInputBuilder()
     .setCustomId(id)
-    .setLabel(label)
     .setRequired(required)
     .setMaxLength(maxLength)
     .setStyle(paragraph ? D.TextInputStyle.Paragraph : D.TextInputStyle.Short);
