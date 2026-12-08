@@ -102,7 +102,7 @@ function publicPanel(s, guild) {
   const section = new D.SectionBuilder()
     .addTextDisplayComponents(
       text('# 📋 | Central de Recrutamento'),
-      text('**' + safe(guild.name) + '**\\nBem-vindo ao **Sistema Oficial de Recrutamento**.\\nSe deseja ingressar na organização, clique no botão abaixo e preencha o formulário.\\n⏰ Você terá 1 minuto para responder cada pergunta.')
+      text('**' + safe(guild.name) + '**\nBem-vindo ao **Sistema Oficial de Recrutamento**.\nSe deseja ingressar na organização, clique no botão abaixo e preencha o formulário.\n⏰ Você terá 1 minuto para responder cada pergunta.')
     );
   if (icon) section.setThumbnailAccessory(new D.ThumbnailBuilder().setURL(icon).setDescription('Ícone do servidor'));
   c.addSectionComponents(section);
@@ -126,8 +126,8 @@ function settingsMenu(s) {
   c.addTextDisplayComponents(text('## ⚙️ Configuração do Recrutamento'));
   c.addSeparatorComponents(separator());
   c.addTextDisplayComponents(text(
-    'Gerencie o sistema de recrutamento através das opções abaixo.\\n\\n' +
-    '**Status atual:** ' + (s.open ? '🟢 Formulário aberto' : '🔴 Formulário fechado') + '\\n' +
+    'Gerencie o sistema de recrutamento através das opções abaixo.\n\n' +
+    '**Status atual:** ' + (s.open ? '🟢 Formulário aberto' : '🔴 Formulário fechado') + '\n' +
     '**Perguntas:** ' + s.questions.length + '/' + MAX_QUESTIONS
   ));
   c.addActionRowComponents(row(button('status', '⚙️ Configuração', B.Secondary)));
@@ -136,8 +136,8 @@ function settingsMenu(s) {
   c.addActionRowComponents(row(button('toggle', s.open ? 'Fechar recrutamento' : 'Reabrir recrutamento', s.open ? B.Danger : B.Success)));
   c.addSeparatorComponents(separator());
   c.addTextDisplayComponents(text(
-    '⚙️ Configuração — visualize o status atual.\\n' +
-    '❓ Perguntas — gerencie as perguntas.\\n' +
+    '⚙️ Configuração — visualize o status atual.\n' +
+    '❓ Perguntas — gerencie as perguntas.\n' +
     '🛠️ Definir configurações — altere os canais e cargos do sistema.'
   ));
   return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
@@ -148,15 +148,15 @@ function defineSettings(s) {
   c.addTextDisplayComponents(text('## 🛠️ Definir Configurações'));
   c.addSeparatorComponents(separator());
   c.addTextDisplayComponents(text(
-    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\\n\\n' +
-    '**📁 Categoria dos recrutamentos**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
-    '**📄 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
-    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId) + '\\n\\n' +
-    '**🎖️ Cargo de aprovado**\\n' + (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
-    '**🕸️ Cargos removidos ao aprovar**\\n' + (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
-    '**🛡️ Equipe de Recrutamento**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
-    '**🖼️ Exigência de imagem no formulário**\\n' +
-    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\\n' +
+    'Configure os canais e cargos utilizados pelo sistema de recrutamento.\n\n' +
+    '**📁 Categoria dos recrutamentos**\n' + mentionChannel(s.categoryId) + '\n\n' +
+    '**📄 Canal de relatórios**\n' + mentionChannel(s.reportChannelId) + '\n\n' +
+    '**📢 Canal de anúncios**\n' + mentionChannel(s.announcementChannelId) + '\n\n' +
+    '**🎖️ Cargo de aprovado**\n' + (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\n\n' +
+    '**🕸️ Cargos removidos ao aprovar**\n' + (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\n\n' +
+    '**🛡️ Equipe de Recrutamento**\n' + mentionRole(s.recruiterRoleId) + '\n\n' +
+    '**🖼️ Exigência de imagem no formulário**\n' +
+    (s.requireImage ? '🟢 Ativada' : '🔴 Desativada (sem upload no modal)') + '\n' +
     'Quando ativa, o candidato precisa enviar a imagem pelo FileUpload do modal.'
   ));
   c.addSeparatorComponents(separator());
@@ -207,14 +207,14 @@ function defineSettings(s) {
 
 function statusView(s) {
   return container('⚙️ Configuração do Recrutamento',
-    'Confira abaixo o estado atual do sistema.\\n\\n' +
-    '**📁 Categoria**\\n' + mentionChannel(s.categoryId) + '\\n\\n' +
-    '**📡 Canal de relatórios**\\n' + mentionChannel(s.reportChannelId) + '\\n\\n' +
-    '**📢 Canal de anúncios**\\n' + mentionChannel(s.announcementChannelId) + '\\n\\n' +
-    '**👮 Cargo recrutador**\\n' + mentionRole(s.recruiterRoleId) + '\\n\\n' +
-    '**✅ Cargos adicionar ao aprovar**\\n' + (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\\n\\n' +
-    '**🕸️ Cargos removidos ao aprovar**\\n' + (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\\n\\n' +
-    '**❓ Perguntas**\\n' + s.questions.length + '/' + MAX_QUESTIONS,
+    'Confira abaixo o estado atual do sistema.\n\n' +
+    '**📁 Categoria**\n' + mentionChannel(s.categoryId) + '\n\n' +
+    '**📡 Canal de relatórios**\n' + mentionChannel(s.reportChannelId) + '\n\n' +
+    '**📢 Canal de anúncios**\n' + mentionChannel(s.announcementChannelId) + '\n\n' +
+    '**👮 Cargo recrutador**\n' + mentionRole(s.recruiterRoleId) + '\n\n' +
+    '**✅ Cargos adicionar ao aprovar**\n' + (s.approvedRoleIds.length ? s.approvedRoleIds.map(mentionRole).join(', ') : 'Não definido') + '\n\n' +
+    '**🕸️ Cargos removidos ao aprovar**\n' + (s.removeRoleIds.length ? s.removeRoleIds.map(mentionRole).join(', ') : 'Nenhum cargo configurado') + '\n\n' +
+    '**❓ Perguntas**\n' + s.questions.length + '/' + MAX_QUESTIONS,
     0x7161b5,
     [row(button('settings', '↩️ Voltar', B.Secondary))]
   );
@@ -224,17 +224,17 @@ function questionsView(s, showList = false, notice = '') {
   const c = new D.ContainerBuilder().setAccentColor(0x555b66);
   c.addTextDisplayComponents(text('## ❓ Gerenciar Perguntas'));
   c.addSeparatorComponents(separator());
-  let summary = 'Controle as perguntas utilizadas no formulário de recrutamento.\\n\\n' +
+  let summary = 'Controle as perguntas utilizadas no formulário de recrutamento.\n\n' +
     '📋 **Perguntas: ' + s.questions.length + '/' + MAX_QUESTIONS + '**';
-  if (!s.questions.length) summary += '\\n\\n🪫 Nenhuma pergunta cadastrada.';
-  if (notice) summary += '\\n\\n' + notice;
+  if (!s.questions.length) summary += '\n\n🪫 Nenhuma pergunta cadastrada.';
+  if (notice) summary += '\n\n' + notice;
   c.addTextDisplayComponents(text(summary));
   if (showList && s.questions.length) {
     for (let start = 0; start < s.questions.length; start += 4) {
       const group = s.questions.slice(start, start + 4);
       c.addTextDisplayComponents(text(group.map((q, offset) =>
         '**' + (start + offset + 1) + '.** ' + safe(q)
-      ).join('\\n\\n')));
+      ).join('\n\n')));
     }
   }
   c.addSeparatorComponents(separator());
@@ -369,11 +369,11 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
   intro.addTextDisplayComponents(text('## 📋 FORMULÁRIO RECEBIDO'));
   intro.addSeparatorComponents(separator());
   intro.addTextDisplayComponents(text(
-    '**Candidato:** ' + safe(name) + '\\n' +
-    '**ID RP:** ' + safe(rpId) + '\\n\\n' +
-    (image ? '🖼️ Imagem RP recebida e anexada à ficha.\\n\\n' : '') +
-    'Responda cada pergunta com atenção. Você terá **1 minuto por pergunta**.\\n' +
-    '**Questão 1/' + app.questions.length + '**\\n' + safe(app.questions[0])
+    '**Candidato:** ' + safe(name) + '\n' +
+    '**ID RP:** ' + safe(rpId) + '\n\n' +
+    (image ? '🖼️ Imagem RP recebida e anexada à ficha.\n\n' : '') +
+    'Responda cada pergunta com atenção. Você terá **1 minuto por pergunta**.\n' +
+    '**Questão 1/' + app.questions.length + '**\n' + safe(app.questions[0])
   ));
   if (image) {
     intro.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(
@@ -390,13 +390,13 @@ function buildApplicationReview(app) {
   c.addTextDisplayComponents(text('## 📋 FICHA DE RECRUTAMENTO'));
   c.addSeparatorComponents(separator());
   c.addTextDisplayComponents(text(
-    '**Candidato:** ' + safe(app.name) + '\\n' +
-    '**ID RP:** ' + safe(app.rpId) + '\\n' +
+    '**Candidato:** ' + safe(app.name) + '\n' +
+    '**ID RP:** ' + safe(app.rpId) + '\n' +
     '**Discord:** <@' + app.userId + '>'
   ));
   for (let index = 0; index < app.answers.length; index++) {
     c.addTextDisplayComponents(text(
-      '**' + (index + 1) + '. ' + safe(app.questions[index]) + '**\\n' +
+      '**' + (index + 1) + '. ' + safe(app.questions[index]) + '**\n' +
       safe(app.answers[index]).slice(0, 3000)
     ));
   }
@@ -443,7 +443,7 @@ async function handleResult(i, s, action, appId) {
         try { await member.roles.add(s.approvedRoleIds, 'Aprovado no recrutamento'); }
         catch (error) { failures.push('Não foi possível adicionar todos os cargos: ' + error.message); }
       }
-      roleResult = failures.length ? failures.join('\\n') : 'Cargos atualizados conforme a configuração.';
+      roleResult = failures.length ? failures.join('\n') : 'Cargos atualizados conforme a configuração.';
     } else {
       roleResult = 'O candidato não está mais no servidor; os cargos não foram alterados.';
     }
@@ -453,11 +453,11 @@ async function handleResult(i, s, action, appId) {
   report.addTextDisplayComponents(text('## ' + (action === 'approve' ? '✅ CANDIDATO APROVADO' : '❌ CANDIDATO REPROVADO')));
   report.addSeparatorComponents(separator());
   report.addTextDisplayComponents(text(
-    '**Candidato:** ' + safe(app.name) + '\\n' +
-    '**ID RP:** ' + safe(app.rpId) + '\\n' +
-    '**Nota:** ' + grade + '/10\\n' +
-    '**Avaliador:** <@' + i.user.id + '>\\n' +
-    '**Observação:** ' + safe(observation) + '\\n\\n' +
+    '**Candidato:** ' + safe(app.name) + '\n' +
+    '**ID RP:** ' + safe(app.rpId) + '\n' +
+    '**Nota:** ' + grade + '/10\n' +
+    '**Avaliador:** <@' + i.user.id + '>\n' +
+    '**Observação:** ' + safe(observation) + '\n\n' +
     '**Cargos:** ' + safe(roleResult)
   ));
   const reportChannel = s.reportChannelId ? await i.guild.channels.fetch(s.reportChannelId).catch(() => null) : null;
@@ -764,7 +764,7 @@ async function onMessage(message) {
   store.save();
 
   if (app.answers.length < app.questions.length) {
-    await message.channel.send('**Questão ' + (app.answers.length + 1) + '/' + app.questions.length + '**\\n' + safe(app.questions[app.answers.length]));
+    await message.channel.send('**Questão ' + (app.answers.length + 1) + '/' + app.questions.length + '**\n' + safe(app.questions[app.answers.length]));
     startQuestionTimer(message.guild.id, app, message.channel);
     return;
   }
