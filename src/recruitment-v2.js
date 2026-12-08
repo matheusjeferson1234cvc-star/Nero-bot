@@ -35,6 +35,7 @@ const QUESTIONS = [
 ];
 
 const timers = new Map();
+const candidateLocks = new Set();
 
 function state(guildId) {
   const root = store.get(guildId);
@@ -343,6 +344,11 @@ function isReviewer(i, s) {
 function selectionKey(i) {
   return i.guildId + ':' + i.user.id;
 }
+function hasUnresolvedApplication(s, userId) {
+  return Object.values(s.applications).some(app =>
+    app.userId === userId && ['image', 'ready', 'answers', 'pending'].includes(app.status)
+  );
+}
 function startQuestionTimer(guildId, app, channel) {
   clearTimer(app.id);
   const deadline = app.questionDeadline = Date.now() + 60000;
@@ -476,7 +482,11 @@ function reportText(app) {
 function resultPanel(app, review = false, publicResult = false) {
   const approved=app.status==='approved', rejected=app.status==='rejected';
   const c=new D.ContainerBuilder().setAccentColor(approved?0x23a559:rejected?0xc63e56:0xdaa520);
-  c.addTextDisplayComponents(text('## '+(approved?'✅ CANDIDATO APROVADO':rejected?'❌ CANDIDATO REPROVADO':'📋 AVALIAÇÃO PENDENTE')+'\n-# NERO BOT • CENTRAL DE RECRUTAMENTO'));
+  c.addTextDisplayComponents(text('## '+(publicResult&&approved?'🏆 | CANDIDATO APROVADO':approved?'✅ CANDIDATO APROVADO':rejected?'❌ CANDIDATO REPROVADO':'📋 AVALIAÇÃO PENDENTE')+'\n-# NERO BOT • CENTRAL DE RECRUTAMENTO'));
+  if(publicResult&&approved){
+    c.addSeparatorComponents(separator());
+    c.addTextDisplayComponents(text('### 🎉 PARABÉNS PELA APROVAÇÃO!\n<@'+app.userId+'> foi aprovado(a) no processo seletivo de recrutamento.\n**Candidato:** '+safe(app.name)+' · **ID RP:** '+safe(app.rpId)+'\n-# Seja bem-vindo(a) à organização!'));
+  }
   c.addSeparatorComponents(separator());
   c.addTextDisplayComponents(text('### '+safe(app.name)+'\n👤 **Participante:** <@'+app.userId+'>\n🪪 **ID RP:** '+safe(app.rpId)+'\n📝 **Respondidas:** '+app.answers.length+'/'+app.questions.length+(app.submittedAt?'\n📅 **Entrega:** <t:'+Math.floor(app.submittedAt/1000)+':f>':'')));
   if(review&&app.status==='pending'){
@@ -496,7 +506,7 @@ function resultPanel(app, review = false, publicResult = false) {
     c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(app.imageUrl).setDescription('Imagem enviada para análise da equipe')));
   }
   c.addTextDisplayComponents(text('-# Inscrição '+app.id));
-  const payload={components:[c],flags:V2,allowedMentions:{parse:[]}};
+  const payload={components:[c],flags:V2,allowedMentions:publicResult&&approved?{parse:[],users:[app.userId]}:{parse:[]}};
   if(review&&app.status==='pending')payload.files=[new D.AttachmentBuilder(Buffer.from(reportText(app),'utf8'),{name:reportFilename(app)})];
   return payload;
 }
@@ -801,10 +811,7 @@ async function handle(i, client) {
       await i.reply({ content: 'A equipe ainda não cadastrou perguntas para o recrutamento.', flags: EPHEMERAL });
       return true;
     }
-    const active = Object.values(s.applications).some(app =>
-      app.userId === i.user.id && ['image', 'ready', 'answers', 'pending'].includes(app.status)
-    );
-    if (active) {
+    if (hasUnresolvedApplication(s, i.user.id) || candidateLocks.has(selectionKey(i))) {
       await i.reply({ content: 'Você já possui uma inscrição em andamento neste servidor.', flags: EPHEMERAL });
       return true;
     }
@@ -821,20 +828,30 @@ async function handle(i, client) {
       await i.reply({ content: '🔴 O formulário de recrutamento foi fechado.', flags: EPHEMERAL });
       return true;
     }
-    const name = i.fields.getTextInputValue('rpName').trim();
-    const rpId = i.fields.getTextInputValue('rpId').trim();
-    if (name.length < 2 || rpId.length < 1) throw new Error('Preencha o nome e o ID fictício do personagem RP.');
-    const files = i.fields.getUploadedFiles('rpImage', s.requireImage);
-    const image = files?.first() || null;
-    if (s.requireImage && !image) throw new Error('Anexe a imagem fictícia do personagem RP para continuar.');
-    if (image && image.contentType && !image.contentType.startsWith('image/')) {
-      throw new Error('O anexo precisa ser uma imagem.');
+    const lock = selectionKey(i);
+    if (hasUnresolvedApplication(s, i.user.id) || candidateLocks.has(lock)) {
+      await i.reply({ content: '⏳ Você já possui uma inscrição em andamento ou aguardando avaliação neste servidor. Só poderá abrir outra depois que a equipe registrar sua aprovação ou reprovação.', flags: EPHEMERAL });
+      return true;
     }
-    if (image && image.size > MAX_IMAGE_SIZE) throw new Error('A imagem ultrapassa o limite de 8 MB.');
-    await i.deferReply({ flags: EPHEMERAL });
-    const ticket = await createCandidateTicket(i, client, s, name, rpId, image);
-    await i.editReply('✅ Inscrição iniciada. Seu ticket privado foi criado: <#' + ticket.id + '>.');
-    return true;
+    candidateLocks.add(lock);
+    try {
+      const name = i.fields.getTextInputValue('rpName').trim();
+      const rpId = i.fields.getTextInputValue('rpId').trim();
+      if (name.length < 2 || rpId.length < 1) throw new Error('Preencha o nome e o ID fictício do personagem RP.');
+      const files = i.fields.getUploadedFiles('rpImage', s.requireImage);
+      const image = files?.first() || null;
+      if (s.requireImage && !image) throw new Error('Anexe a imagem fictícia do personagem RP para continuar.');
+      if (image && image.contentType && !image.contentType.startsWith('image/')) {
+        throw new Error('O anexo precisa ser uma imagem.');
+      }
+      if (image && image.size > MAX_IMAGE_SIZE) throw new Error('A imagem ultrapassa o limite de 8 MB.');
+      await i.deferReply({ flags: EPHEMERAL });
+      const ticket = await createCandidateTicket(i, client, s, name, rpId, image);
+      await i.editReply('✅ Inscrição iniciada. Seu ticket privado foi criado: <#' + ticket.id + '>.');
+      return true;
+    } finally {
+      candidateLocks.delete(lock);
+    }
   }
 
   if (action.startsWith('rolesRetry:') && i.isButton()) {
