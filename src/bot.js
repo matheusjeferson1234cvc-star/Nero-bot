@@ -25,6 +25,7 @@ const hierarchy=require('./hierarchy');
 const officialStatus=require('./official-status');
 const boletins=require('./boletins');
 const metas=require('./metas');
+const recruitment=require('./recruitment-v2');
 const inbox=require('./invite-inbox');
 const token=process.env.DISCORD_TOKEN;
 if(!token){console.error('❌ Defina DISCORD_TOKEN nas variáveis privadas ou no arquivo .env.');process.exit(1);}
@@ -710,6 +711,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return neroModules.handleRating(i);
   if(!i.inGuild())return;
   if(await officialStatus.handle(i))return;
+  if(await recruitment.handle(i,client))return;
   if(await metas.handle(i,client))return;
   if(await competitions.handle(i))return;
   if(await exams.handle(i))return;
@@ -747,6 +749,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isModalSubmit())return onModal(i);
  }catch(e){console.error('Erro na interação:',e);try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
 });
+client.on(Events.MessageCreate,m=>recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e)));
 client.on(Events.Error,e=>console.error('Erro do Discord:',e));
 process.on('unhandledRejection',e=>console.error('Rejeição inesperada:',e));
 process.on('uncaughtException',e=>console.error('Erro crítico:',e));
