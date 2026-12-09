@@ -1,5 +1,5 @@
 'use strict';
-require('dotenv').config();
+// Em produção, o token vem exclusivamente das variáveis de ambiente da hospedagem.
 const {
  Client,GatewayIntentBits,Events,PermissionFlagsBits,MessageFlags,ButtonStyle,
  SlashCommandBuilder,ChannelType,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder
@@ -27,8 +27,8 @@ const boletins=require('./boletins');
 const metas=require('./metas');
 const recruitment=require('./recruitment-v2');
 const inbox=require('./invite-inbox');
-const token=process.env.DISCORD_TOKEN;
-if(!token){console.error('❌ Defina DISCORD_TOKEN nas variáveis privadas ou no arquivo .env.');process.exit(1);}
+const token=String(process.env.DISCORD_TOKEN || '').trim();
+if(!token){console.error('❌ Variável DISCORD_TOKEN ausente nas variáveis de ambiente da hospedagem.');process.exit(1);}
 // Para listas de membros realmente filtradas, habilite SERVER MEMBERS INTENT no Developer Portal.
 async function boot(){
 const {detectMessageContent}=require('./exam-intents');
