@@ -1,4 +1,5 @@
 'use strict';
+const ready=require('./ready');
 // Em produção, o token vem exclusivamente das variáveis de ambiente da hospedagem.
 const {
  Client,GatewayIntentBits,Events,PermissionFlagsBits,MessageFlags,ButtonStyle,
@@ -706,7 +707,7 @@ async function handleDM(i){
  }finally{locks.delete(c.id);}
 }
 async function syncGuild(guild){return syncGuildCommands(guild);}
-client.once(Events.ClientReady,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
+ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
 client.on(Events.GuildCreate,async guild=>{await syncGuild(guild);await refreshAllPanels(guild);});
 client.on(Events.InteractionCreate,async i=>{
  try{
