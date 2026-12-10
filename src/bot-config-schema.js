@@ -64,7 +64,7 @@ function normalize(input){
 
  const p=input.panel||{};c.panel={title:str(p.title,100,'Título do painel').trim(),description:str(p.description,1600,'Descrição do painel'),customGif:p.customGif==null||p.customGif===''?null:str(p.customGif,500,'GIF do painel')};
  if(!c.panel.title||!c.panel.description.trim())throw Error('O título e a descrição do painel são obrigatórios');
- if(c.panel.customGif){try{const u=new URL(c.panel.customGif);if(u.protocol!=='https:'||!u.pathname.toLowerCase().endsWith('.gif'))throw Error('formato')}catch{throw Error('O GIF precisa ser HTTPS e terminar em .gif')}}
+ if(c.panel.customGif){try{const u=new URL(c.panel.customGif);if(u.protocol!=='https:'||!['.png','.jpg','.jpeg','.webp','.gif'].some(ext=>u.pathname.toLowerCase().endsWith(ext)))throw Error('formato')}catch{throw Error('O GIF precisa ser HTTPS e terminar em .gif')}}
  c.welcome=normalizeWelcome(input.welcome);
  return c;
 }
