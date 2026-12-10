@@ -35,3 +35,21 @@ test('sincroniza advertências sem apagar cartões ou pendências existentes',()
  assert.equal(g.hierarchy.discipline.enabled,true);assert.deepEqual(g.hierarchy.discipline.roleIds,[r1,r2,r3]);assert.equal(g.hierarchy.discipline.publicationChannelId,channel);assert.equal(g.hierarchy.discipline.legacyJustificationsMigrated,true);assert.equal(g.hierarchy.discipline.cards[0].id,'adv1');assert.equal(g.hierarchy.discipline.pending.user.id,'pending');
  assert.deepEqual(modules.snapshot(g).hierarchy.warnings.roleIds,[r1,r2,r3]);
 });
+
+test('publicação da Central de Reuniões é uma solicitação idempotente e não expõe IDs no snapshot',()=>{
+ const g={meetingsV2:{items:{m1:{id:'m1'}},panel:{channelId:channel,messageId:'msg1'},logs:{}}};
+ const request='nero-publish-20261210-abc123';
+ const cfg=modules.normalize({meetings:{noticeChannelId:channel,categoryId:category,reportChannelId:channel,publishRequestId:request}});
+ const first=modules.apply(g,cfg);
+ assert.equal(first.changed,true);
+ assert.equal(g.meetingsV2.panel.sitePublishPending,true);
+ assert.equal(g.meetingsV2.sitePublishRequestId,request);
+ delete g.meetingsV2.panel.sitePublishPending;
+ const second=modules.apply(g,cfg);
+ assert.equal(second.changed,false);
+ assert.equal(g.meetingsV2.panel.sitePublishPending,undefined);
+ const snapshot=modules.snapshot(g);
+ assert.equal(snapshot.meetings.publishRequestId,null);
+ assert.equal(JSON.stringify(snapshot).includes(request),false);
+ assert.equal(g.meetingsV2.items.m1.id,'m1');
+});
