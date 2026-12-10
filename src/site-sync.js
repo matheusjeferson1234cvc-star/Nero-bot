@@ -5,11 +5,21 @@ const core=require('./core');
 const attendance=require('./attendance');
 const warningRuntime=require('./attendance-runtime');
 const webConfig=require('./web-config');
+const siteModuleConfig=require('./site-module-config');
+const neroModules=require('./nero-modules');
+const hierarchy=require('./hierarchy');
+const boletinsModule=require('./boletins');
+const {PermissionFlagsBits}=require('discord.js');
 const panelSync=require('./panel-sync');
 const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
 let running=false;
 let scheduled=null;
+// O snapshot completo de membros é caro no Gateway. Atualizamos no máximo a cada 15 minutos;
+// eventos individuais são enviados separadamente pela função syncMember.
+const memberSnapshotAt=new Map();
+const MEMBER_SNAPSHOT_TTL=15*60*1000;
+const memberSyncTimers=new Map();
 // Solicitar sincronização antecipada após alterações reais, sem enviar uma consulta por clique.
 function requestUpdate(client,delayMs=7000){
  if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
@@ -56,10 +66,31 @@ function cardsFor(g){
  }
  return result;
 }
+function validateModulePermissions(guild,modules){
+ const textTargets=[
+  ['logs de Atendimento',modules.support?.logChannelId],['avisos de Reuniões',modules.meetings?.noticeChannelId],['relatórios de Reuniões',modules.meetings?.reportChannelId],
+  ['publicação da Hierarquia',modules.hierarchy?.channelId],['anúncios de Competições',modules.competitions?.announce],['logs de Competições',modules.competitions?.logs],['resultados de Competições',modules.competitions?.winners],
+  ['logs de Provas',modules.exams?.logs],['aprovações de Provas',modules.exams?.approved],['reprovações de Provas',modules.exams?.rejected],
+  ['boletins de prisão',modules.boletins?.prisonChannelId],['apreensões de veículo',modules.boletins?.vehicleChannelId],['publicação de advertências',modules.hierarchy?.warnings?.publicationChannelId]
+ ].filter(([,id])=>id);
+ const categoryTargets=[['tickets de Atendimento',modules.support?.categoryId],['Reuniões',modules.meetings?.categoryId],['tickets de Provas',modules.exams?.category]].filter(([,id])=>id);
+ const bot=guild.members.me||guild.client.user;
+ for(const [name,id] of textTargets){const channel=guild.channels.cache.get(id),perms=channel?.permissionsFor(bot);if(!channel||!perms?.has(PermissionFlagsBits.ViewChannel)||!perms.has(PermissionFlagsBits.SendMessages))throw Error('O Nero precisa de Ver canal e Enviar mensagens no canal de '+name+'.');}
+ for(const [name,id] of categoryTargets){const channel=guild.channels.cache.get(id),perms=channel?.permissionsFor(bot);if(!channel||!perms?.has(PermissionFlagsBits.ViewChannel)||!perms.has(PermissionFlagsBits.ManageChannels))throw Error('O Nero precisa de Ver canal e Gerenciar canais na categoria de '+name+'.');}
+ const privateTargets=[['Atendimento',modules.support?.logChannelId],['Reuniões',modules.meetings?.reportChannelId],['Provas',modules.exams?.logs],['Competições',modules.competitions?.logs]].filter(([,id])=>id);
+ for(const [name,id] of privateTargets){const channel=guild.channels.cache.get(id);if(channel?.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel))throw Error('O canal de logs de '+name+' precisa ser privado para @everyone.');}
+}
+function validateDisciplineRoles(guild,modules){
+ const w=modules.hierarchy?.warnings;if(!w)return;
+ const ids=w.roleIds.filter(Boolean),blocked=new Set([...(modules.hierarchy.rankRoles||[]),...(modules.hierarchy.managerRoles||[]),...(w.managerRoles||[])]);
+ if(ids.some(id=>blocked.has(id)))throw Error('Os cargos das advertências devem ser exclusivos e não podem ser cargos hierárquicos ou gestores.');
+ for(const id of ids){const role=guild.roles.cache.get(id);if(!role||role.id===guild.id||role.managed||!role.editable||role.permissions.bitfield!==0n)throw Error('Cada cargo de advertência deve ser exclusivo, sem permissões e estar abaixo do cargo do Nero.');}
+ if(w.enabled&&(ids.length!==3||!w.publicationChannelId))throw Error('Para ativar advertências, configure os três cargos e o canal de publicação.');
+}
 async function pullSiteSettings(guild,g){
  const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
  const res=await fetch(url.replace(/\/$/,'')+'/api/bot-config?guildId='+encodeURIComponent(guild.id),{headers:{'X-Bot-Secret':secret},signal:AbortSignal.timeout(12000)});
- if(!res.ok)throw Error('Folgas HTTP '+res.status);
+ if(!res.ok)throw Error('API bot-config HTTP '+res.status+': '+(await res.text()).slice(0,180));
  const reply=await res.json();if(!reply||!reply.timeOff)throw Error('Configuração de folgas ausente');
  g.siteOff={data:reply.timeOff,syncedAt:Date.now()};
  if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
@@ -73,17 +104,28 @@ async function pullSiteSettings(guild,g){
  }else if(g.recruitmentV2){
   requestRecruitmentUpdate(guild.client,guild.id,1200);
  }
- let changed=false;
+ let changed=false,moduleChanged=false;
  if(reply.botConfig){
+  const moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
+  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);validateModulePermissions(guild,moduleConfig);validateDisciplineRoles(guild,moduleConfig);}
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
-  changed=result.changed;
-  if(result.applied)store.save();
+  const moduleResult=siteModuleConfig.apply(g,moduleConfig);
+  moduleChanged=moduleResult.changed;
+  changed=result.changed||moduleChanged;
+  if(result.applied||moduleChanged)store.save();
   // Retentar a confirmação em cada ciclo caso a rede tenha falhado na última.
   if(Number.isInteger(reply.configRevision)&&reply.configRevision>0){
    try{await post({type:'config-ack',guildId:guild.id,revision:reply.configRevision})}
    catch(e){console.warn('[Configuração web] Confirmação pendente:',e.message)}
   }
  }
+ if(g.neroModules?.panels?.support?.siteRefreshPending){
+  const ref=g.neroModules.panels.support;
+  if(ref.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload={...neroModules.supportPanel(guild,ref),attachments:[]};if(msg?.author.id===guild.client.user.id)await msg.edit(payload);else{msg=await ch.send(payload);ref.messageId=msg.id;}delete ref.siteRefreshPending;store.save();}catch(e){console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
+  else{delete ref.siteRefreshPending;store.save();}
+ }
+ if(g.boletins?.siteRefreshPending){try{await boletinsModule.refreshPanel(guild);delete g.boletins.siteRefreshPending;store.save();}catch(e){console.warn('[Boletins] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
+ if(g.hierarchy?.siteChannelId){try{const target=await guild.channels.fetch(g.hierarchy.siteChannelId);await hierarchy.refresh(guild,true,target);delete g.hierarchy.siteChannelId;store.save();}catch(e){console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado; nova tentativa será feita:',e.message);}}
  if(changed&&g.settings.panel.published?.channelId){
   try{
    const ref=g.settings.panel.published;
@@ -113,14 +155,21 @@ function modulesSnapshot(g){
 }
 async function syncOne(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
- const all=await guild.members.fetch();
+ let all;
+ const lastSnapshot=memberSnapshotAt.get(guild.id)||0;
+ if(!guild.members.cache.size||Date.now()-lastSnapshot>=MEMBER_SNAPSHOT_TTL){
+  all=await guild.members.fetch();
+  memberSnapshotAt.set(guild.id,Date.now());
+ }else{
+  all=guild.members.cache;
+ }
  const relevant=[...all.values()].filter(m=>!m.user.bot);
  if(attendance.rosterSnapshot(g,relevant))store.save();
  await post({type:'guild',guildId:guild.id,name:guild.name});
  await pullSiteSettings(guild,g);store.save();
  try{await post({type:'modules-v43',guildId:guild.id,snapshot:modulesSnapshot(g)});}catch(e){console.warn('[Módulos] Sincronização:',e.message);}
  // As configurações do bot são a fonte oficial dos cargos e horários.
- await post({type:'bot-settings',guildId:guild.id,shiftRoles:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],v.roleIds])),shiftHours:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],[v.start,v.end]])),pointMode:g.settings.pointMode,fullConfig:g.settings});
+ await post({type:'bot-settings',guildId:guild.id,shiftRoles:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],v.roleIds])),shiftHours:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],[v.start,v.end]])),pointMode:g.settings.pointMode,fullConfig:{...g.settings,modules:siteModuleConfig.snapshot(g)}});
  for(let i=0;i<relevant.length;i+=50){
   await post({type:'members',guildId:guild.id,members:relevant.slice(i,i+50).map(m=>({userId:m.id,displayName:m.displayName,avatarUrl:m.displayAvatarURL({size:128}),roleIds:[...m.roles.cache.keys()]}))});
  }
@@ -144,14 +193,30 @@ async function syncAll(client){
  if(running||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
  running=true;try{for(const guild of client.guilds.cache.values())try{await syncOne(guild)}catch(e){console.error(`[Central de Horas] ${guild.id}:`,e.message)}}finally{running=false}
 }
+async function syncMember(member){
+ if(!member?.guild||member.user?.bot||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
+ const guildId=member.guild.id;
+ const row={userId:member.id,displayName:member.displayName,avatarUrl:member.displayAvatarURL({size:128}),roleIds:[...member.roles.cache.keys()]};
+ try{await post({type:'member',guildId,...row});}
+ catch(e){console.warn('[Central de Horas] Atualização individual de membro pendente:',guildId,e.message);}
+}
+function scheduleMemberSync(member){
+ if(!member?.guild)return;
+ const key=member.guild.id+':'+member.id,old=memberSyncTimers.get(key);
+ if(old)clearTimeout(old);
+ const timer=setTimeout(()=>{memberSyncTimers.delete(key);syncMember(member).catch(e=>console.warn('[Central de Horas] Membro:',e.message));},1500);
+ timer.unref?.();memberSyncTimers.set(key,timer);
+}
 function install(client){
  client.once('clientReady',()=>{syncAll(client).catch(console.error);const timer=setInterval(()=>syncAll(client).catch(console.error),60000);timer.unref?.()});
- client.on('guildMemberUpdate',()=>{setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
- client.on('guildCreate',()=>{setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
+ // Não refazer a sincronização completa dos três servidores a cada alteração de cargo.
+ client.on('guildMemberUpdate',(_before,after)=>scheduleMemberSync(after));
+ client.on('guildMemberAdd',member=>scheduleMemberSync(member));
+ client.on('guildCreate',guild=>{memberSnapshotAt.delete(guild.id);setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
 }
 async function pushJustification(guildId,justification){
  if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
 }
-module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification};
+module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification,syncMember};

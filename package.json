@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node index.js",
-    "test": "node --test",
+    "test": "node --test tests/attendance.test.js tests/boletins.test.js tests/core.test.js tests/date-br.test.js tests/invite-inbox.test.js tests/log-setup.test.js tests/management.test.js tests/panel-sync.test.js tests/panels-v372.test.js tests/presence-reports.test.js tests/receipt-dm.test.js tests/receipt.test.js tests/team.test.js tests/ui.test.js tests/uploads.test.js tests/warnings.test.js tests/web-config.test.js tests/site-module-config.test.js test/competitions.test.js test/exam-intents.test.js test/recruitment-v2.test.js test/exams.test.js test/hierarchy-warnings.test.js test/hierarchy.test.js test/meeting-form.test.js test/meeting-v2.test.js test/nero-modules.test.js test/official-status-monitor.test.js test/official-status.test.js test/welcome.test.js",
     "check": "node scripts/check.js",
     "verify": "npm run check && npm test"
   },

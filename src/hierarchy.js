@@ -358,4 +358,4 @@ function install(client){
  client.once(D.Events.ClientReady,()=>{for(const g of client.guilds.cache.values())schedule(g);});
  const timer=setInterval(()=>{for(const g of client.guilds.cache.values())if(state(g).publication)schedule(g);for(const [k,v] of sessions)if(Date.now()-v.time>600000)sessions.delete(k);},300000);timer.unref?.();
 }
-module.exports={commands,handle,install};
+module.exports={commands,handle,install,refresh};

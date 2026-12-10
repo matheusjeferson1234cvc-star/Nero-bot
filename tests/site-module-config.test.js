@@ -1,0 +1,37 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const modules=require('../src/site-module-config');
+const role='123456789012345678',channel='223456789012345678',category='323456789012345678';
+test('atendimento recebe ajustes sem apagar painel, opções existentes ou tickets',()=>{
+ const g={neroModules:{panels:{support:{channelId:channel,messageId:'msg123',options:[{label:'Ajuda',value:'ajuda',emoji:'🎫',roleIds:[role],categoryId:category}]}},tickets:{t1:{id:'t1'}}}};
+ modules.apply(g,{support:{title:'Central BOPE',categoryId:category,logChannelId:channel,roleIds:[role],limit:3,deleteDelay:10,mentionStaff:true,allowClaim:true,allowOwnerClose:false,allowTransfer:true,requestRating:false,inactivity:24}});
+ assert.equal(g.neroModules.panels.support.title,'Central BOPE');assert.equal(g.neroModules.panels.support.channelId,channel);assert.equal(g.neroModules.panels.support.messageId,'msg123');assert.deepEqual(g.neroModules.panels.support.options,[{label:'Ajuda',value:'ajuda',emoji:'🎫',roleIds:[role],categoryId:category}]);assert.ok(g.neroModules.tickets.t1);
+});
+test('reuniões, hierarquia, competições, provas e boletins recebem configurações sem apagar histórico',()=>{
+ const g={meetingsV2:{items:{m1:{id:'m1'}},panel:null},hierarchy:{roles:[role],history:[{id:'h1'}]},competitions:{events:{e1:{id:'e1'}},settings:{}},examsV1:{exams:{p1:{id:'p1'}},settings:{}},boletins:{records:[{id:'b1'}]}};
+ const cfg={meetings:{noticeChannelId:channel,categoryId:category,reportChannelId:channel},hierarchy:{managerRoles:[role],rankRoles:[role],showEmpty:true,count:false,titleStyle:'normal',order:'manual',banner:false,channelId:channel},competitions:{announce:channel,logs:channel,winners:channel,roleIds:[role],dm:false,warn:false},exams:{category,logs:channel,approved:channel,rejected:channel,reviewRoles:[role]},boletins:{prisonChannelId:channel,vehicleChannelId:channel,prisonRoleId:role,vehicleRoleId:role,bannerUrl:'https://example.com/banner.png'}};
+ modules.apply(g,cfg);
+ assert.equal(g.meetingsV2.panel.channelId,channel);assert.equal(g.meetingsV2.categoryId,category);assert.deepEqual(g.hierarchy.roles,[role]);assert.deepEqual(g.hierarchy.managerRoles,[role]);assert.equal(g.hierarchy.siteChannelId,channel);assert.equal(g.competitions.settings.announce,channel);assert.equal(g.competitions.settings.dm,false);assert.equal(g.examsV1.settings.category,category);assert.equal(g.boletins.prisonChannelId,channel);assert.equal(g.boletins.bannerUrl,'https://example.com/banner.png');assert.equal(g.boletins.siteRefreshPending,true);assert.equal(g.meetingsV2.items.m1.id,'m1');assert.equal(g.competitions.events.e1.id,'e1');assert.equal(g.examsV1.exams.p1.id,'p1');assert.equal(g.boletins.records[0].id,'b1');
+});
+test('snapshot exporta apenas configurações e permite reaplicar sem duplicar registros',()=>{
+ const g={neroModules:{panels:{support:{title:'Atendimento',roleIds:[role],options:[{label:'Ajuda',value:'ajuda'}]}}},meetingsV2:{items:{secret:{id:'secret'}},panel:{channelId:channel},categoryId:category,logs:{report:channel}},hierarchy:{roles:[role],managerRoles:[role],publication:{channelId:channel}},competitions:{settings:{announce:channel,logs:null,winners:null,roleIds:[role],dm:true,warn:true,banner:{private:'image'}}},examsV1:{settings:{category,logs:channel,approved:null,rejected:null,reviewRoles:[role]}},boletins:{prisonChannelId:channel,records:[{private:true}]}};
+ const snap=modules.snapshot(g);assert.equal(JSON.stringify(snap).includes('secret'),false);assert.equal(JSON.stringify(snap).includes('private'),false);
+ const target={};modules.apply(target,snap);assert.deepEqual(modules.snapshot(target),snap);
+});
+test('valida cargos e canais no servidor antes de aceitar a sincronização',()=>{
+ const cfg=modules.normalize({support:{categoryId:category,logChannelId:channel,roleIds:[role]}});
+ assert.doesNotThrow(()=>modules.assertResources(cfg,[{id:role,managed:false}], [{id:channel,type:0},{id:category,type:4}], '999999999999999999'));
+ assert.throws(()=>modules.assertResources(cfg,[],[{id:channel,type:0},{id:category,type:4}],'999999999999999999'),/cargo inválido/);
+ assert.throws(()=>modules.assertResources(cfg,[{id:role,managed:false}],[{id:channel,type:0}],'999999999999999999'),/canal ou categoria inválida/);
+});
+test('rejeita IDs malformados e URLs não HTTPS',()=>{assert.throws(()=>modules.normalize({meetings:{noticeChannelId:'abc'}}),/inválido/);assert.throws(()=>modules.normalize({support:{bannerUrl:'http://example.com/a.png'}}),/HTTPS/);});
+
+test('sincroniza advertências sem apagar cartões ou pendências existentes',()=>{
+ const r1='423456789012345678',r2='523456789012345678',r3='623456789012345678';
+ const g={hierarchy:{roles:[],managerRoles:[],discipline:{cards:[{id:'adv1'}],pending:{user:{id:'pending'}},roleIds:[null,null,null]}}};
+ const config={hierarchy:{managerRoles:[],rankRoles:[],showEmpty:false,count:true,titleStyle:'upper',order:'discord',banner:true,channelId:null,warnings:{enabled:true,managerRoles:[role],roleIds:[r1,r2,r3],publicationChannelId:channel}}};
+ modules.apply(g,config);
+ assert.equal(g.hierarchy.discipline.enabled,true);assert.deepEqual(g.hierarchy.discipline.roleIds,[r1,r2,r3]);assert.equal(g.hierarchy.discipline.publicationChannelId,channel);assert.equal(g.hierarchy.discipline.legacyJustificationsMigrated,true);assert.equal(g.hierarchy.discipline.cards[0].id,'adv1');assert.equal(g.hierarchy.discipline.pending.user.id,'pending');
+ assert.deepEqual(modules.snapshot(g).hierarchy.warnings.roleIds,[r1,r2,r3]);
+});

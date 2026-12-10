@@ -6,8 +6,32 @@ const c={id:'teste',name:'Semana especial',description:'Evento do RP',criteria:'
 const serialize=p=>{assert.ok(p.flags&32768);return JSON.stringify(p.components.map(x=>x.toJSON()));};
 test('comandos administrativos de competição',()=>{assert.deepEqual(C.commands.map(x=>x.toJSON().name),['painelcompeticao','ranking','republicaraviso']);assert.ok(C.commands.every(x=>x.toJSON().default_member_permissions==='8'));});
 test('prazo por dia de calendário no horário de Brasília',()=>{assert.equal(C.deadline(7,'20:00',Date.parse('2026-12-01T15:00:00Z')),Date.parse('2026-12-07T23:00:00Z'));assert.throws(()=>C.deadline(1,'10:00',Date.parse('2026-12-01T15:00:00Z')));assert.throws(()=>C.deadline(0,'20:00'));});
+test('todos os membros humanos são incluídos sem seleção de cargos',async()=>{
+ const members=new Map([
+  ['123456789012345678',{id:'123456789012345678',user:{bot:false,username:'Ana'},displayName:'Ana'}],
+  ['234567890123456789',{id:'234567890123456789',user:{bot:true,username:'Bot'},displayName:'Bot'}],
+  ['345678901234567890',{id:'345678901234567890',user:{bot:false,username:'Bruno'},displayName:'Bruno'}]
+ ]);
+ const g={memberCount:3,members:{cache:members}},event={participantRoleIds:['999999999999999999'],participantRoles:{old:['x']}};
+ await C.seedParticipants(g,event);
+ assert.deepEqual(event.points,{'123456789012345678':0,'345678901234567890':0});
+ assert.deepEqual(event.participantNames,{'123456789012345678':'Ana','345678901234567890':'Bruno'});
+ assert.deepEqual(event.participantRoleIds,[]);assert.deepEqual(event.participantRoles,{});
+});
+test('todos os membros humanos entram na competição sem cargos elegíveis',async()=>{
+ const members=new Map([
+  ['123456789012345678',{id:'123456789012345678',user:{bot:false,username:'Ana'},displayName:'Ana'}],
+  ['234567890123456789',{id:'234567890123456789',user:{bot:true,username:'Bot'},displayName:'Bot'}],
+  ['345678901234567890',{id:'345678901234567890',user:{bot:false,username:'Bruno'},displayName:'Bruno'}]
+ ]);
+ const g={memberCount:3,members:{cache:members}},event={participantRoleIds:['999999999999999999'],participantRoles:{old:['x']}};
+ await C.seedParticipants(g,event);
+ assert.deepEqual(event.points,{'123456789012345678':0,'345678901234567890':0});
+ assert.deepEqual(event.participantNames,{'123456789012345678':'Ana','345678901234567890':'Bruno'});
+ assert.deepEqual(event.participantRoleIds,[]);assert.deepEqual(event.participantRoles,{});
+});
 test('ranking ordena pontos, inclui zero e resolve empate de forma estável',()=>{assert.deepEqual(C.sorted({points:{'1':10,'2':50,'3':0,'4':50}}),[{id:'2',points:50},{id:'4',points:50},{id:'1',points:10},{id:'3',points:0}]);});
-test('ranking e anúncio V2 sem inscrição',()=>{const r=serialize(C.ranking(guild,c));assert.match(r,/100 pts/);assert.match(r,/🥇/);const post=C.announcement(guild,c);assert.equal(post.flags,undefined);assert.equal(post.components,undefined);assert.match(post.content,/sem inscrição/);assert.match(post.content,/Organização/);assert.doesNotMatch(post.content,/nc:publish/);assert.match(serialize(C.announcement(guild,c,true)),/nc:publish/);assert.match(C.winners(guild,c).content,/Campeão/);});
+test('ranking e anúncio V2 sem inscrição',()=>{const r=serialize(C.ranking(guild,c));assert.match(r,/100 pts/);assert.match(r,/🥇/);const post=C.announcement(guild,c);assert.equal(post.flags,undefined);assert.equal(post.components,undefined);assert.match(post.content,/Não é necessário realizar inscrição/);assert.match(post.content,/Organização/);assert.doesNotMatch(post.content,/nc:publish/);assert.match(serialize(C.announcement(guild,c,true)),/nc:publish/);assert.match(C.winners(guild,c).content,/Campeão/);});
 test('configurações e seleção acumulável em V2',()=>{assert.match(serialize(C.settings(guild,{settings:{}})),/nc:channel:announce/);assert.match(serialize(C.pointPanel(guild,c,{ids:[],key:'teste'})),/nc:members:teste/);});
 
 test('formulário de imagens usa upload nativo, separado dos cargos',()=>{
@@ -18,18 +42,18 @@ test('formulário de imagens usa upload nativo, separado dos cargos',()=>{
  assert.doesNotMatch(JSON.stringify(m),/Link HTTPS|participantIds|winner|vencedores/);
  assert.equal(C.imagesModal({...c,image:'https://example.com/image.png'}).components.length,3);
  const preview=serialize(C.announcement(guild,{...c,name:'🏆 Semana especial',days:1,participantRoleIds:['123456789012345678']},true));
- assert.match(preview,/1 dia/);assert.doesNotMatch(preview,/1 dias|🏆 🏆/);assert.match(preview,/nc:participants:teste/);assert.match(preview,/nc:roleids:teste/);
+ assert.match(preview,/1 dia/);assert.doesNotMatch(preview,/1 dias|🏆 🏆/);assert.doesNotMatch(preview,/nc:participants:|nc:roleids:/);assert.match(preview,/nc:publish:teste/);
 });
 test('formulário vinculado ao painel privado mantém mensagem original',()=>{
  const i={isMessageComponent:()=>false,isModalSubmit:()=>true,isFromMessage:()=>true,message:{flags:{has:()=>true}}};
  assert.equal(C.privateOrigin(i),true);assert.equal(C.privateOrigin({...i,isFromMessage:()=>false}),false);
 });
 
-test('ranking mostra nomes persistidos, cargos separados e zero sem posição',()=>{
+test('ranking mostra nomes persistidos e zero sem posição, sem filtrar por cargos',()=>{
  const event={...c,name:'🏆 Semana especial',points:{'1':0,'2':100,'3':0,'4':100},participantNames:{'1':'Ana','2':'Bruno','3':'Caio','4':'Davi'},participantRoles:{'1':['10']}};
  const g={...guild,roles:{cache:new Map([['10',{name:'Membros'}]])}};
  const rendered=serialize(C.ranking(g,event));
- assert.match(rendered,/CLASSIFICAÇÃO GERAL/);assert.match(rendered,/AINDA SEM PONTOS/);assert.match(rendered,/• — <@1>/);assert.match(rendered,/1º lugar — <@2>/);assert.match(rendered,/1º lugar — <@4>/);assert.match(rendered,/Ana/);assert.match(rendered,/Bruno/);assert.match(rendered,/Davi/);assert.match(rendered,/Membros/);
+ assert.match(rendered,/CLASSIFICAÇÃO GERAL/);assert.match(rendered,/AINDA SEM PONTOS/);assert.match(rendered,/• — <@1>/);assert.match(rendered,/1º lugar — <@2>/);assert.match(rendered,/1º lugar — <@4>/);assert.match(rendered,/Ana/);assert.match(rendered,/Bruno/);assert.match(rendered,/Davi/);assert.doesNotMatch(rendered,/Membros/);
  assert.doesNotMatch(rendered,/1º lugar — <@1>|usuário-desconhecido/);assert.deepEqual(C.ranking(g,event).allowedMentions,{parse:[]});
 });
 test('anúncio inclui bytes do arquivo na galeria e falha explicitamente se ausente',()=>{
@@ -70,7 +94,7 @@ test('upload único recebe PNG, guarda arquivo e anexa somente ao final do anún
 test('publicações normais estilizadas, preview V2 e edição compatível com anúncio antigo',()=>{
  const event={...c,participantRoleIds:['123456789012345678']};
  const post=C.announcement(guild,event);
- assert.match(post.content,/🏆・𝐒𝐄𝐌𝐀𝐍𝐀/);assert.match(post.content,/🎁・𝐏𝐑𝐄𝐌𝐈𝐀ÇÕ𝐄𝐒/);assert.match(post.content,/<@&123456789012345678>/);
+ assert.match(post.content,/🏆・𝐒𝐄𝐌𝐀𝐍𝐀/);assert.match(post.content,/🎁・𝐏𝐑𝐄𝐌𝐈𝐀ÇÕ𝐄𝐒/);assert.match(post.content,/Todos os membros humanos deste servidor podem participar/);assert.doesNotMatch(post.content,/<@&123456789012345678>/);
  assert.deepEqual(post.allowedMentions,{parse:[]});assert.equal(post.flags,undefined);
  const normal=C.announcementEdit(guild,event,{flags:{has:()=>false}});assert.equal(normal.components,undefined);assert.deepEqual(normal.attachments,[]);
  const legacy=C.announcementEdit(guild,event,{flags:{has:()=>true}});assert.ok(legacy.flags&32768);
