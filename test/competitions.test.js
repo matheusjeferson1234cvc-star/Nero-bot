@@ -18,6 +18,18 @@ test('todos os membros humanos são incluídos sem seleção de cargos',async()=
  assert.deepEqual(event.participantNames,{'123456789012345678':'Ana','345678901234567890':'Bruno'});
  assert.deepEqual(event.participantRoleIds,[]);assert.deepEqual(event.participantRoles,{});
 });
+test('todos os membros humanos entram na competição sem cargos elegíveis',async()=>{
+ const members=new Map([
+  ['123456789012345678',{id:'123456789012345678',user:{bot:false,username:'Ana'},displayName:'Ana'}],
+  ['234567890123456789',{id:'234567890123456789',user:{bot:true,username:'Bot'},displayName:'Bot'}],
+  ['345678901234567890',{id:'345678901234567890',user:{bot:false,username:'Bruno'},displayName:'Bruno'}]
+ ]);
+ const g={memberCount:3,members:{cache:members}},event={participantRoleIds:['999999999999999999'],participantRoles:{old:['x']}};
+ await C.seedParticipants(g,event);
+ assert.deepEqual(event.points,{'123456789012345678':0,'345678901234567890':0});
+ assert.deepEqual(event.participantNames,{'123456789012345678':'Ana','345678901234567890':'Bruno'});
+ assert.deepEqual(event.participantRoleIds,[]);assert.deepEqual(event.participantRoles,{});
+});
 test('ranking ordena pontos, inclui zero e resolve empate de forma estável',()=>{assert.deepEqual(C.sorted({points:{'1':10,'2':50,'3':0,'4':50}}),[{id:'2',points:50},{id:'4',points:50},{id:'1',points:10},{id:'3',points:0}]);});
 test('ranking e anúncio V2 sem inscrição',()=>{const r=serialize(C.ranking(guild,c));assert.match(r,/100 pts/);assert.match(r,/🥇/);const post=C.announcement(guild,c);assert.equal(post.flags,undefined);assert.equal(post.components,undefined);assert.match(post.content,/sem inscrição/);assert.match(post.content,/Organização/);assert.doesNotMatch(post.content,/nc:publish/);assert.match(serialize(C.announcement(guild,c,true)),/nc:publish/);assert.match(C.winners(guild,c).content,/Campeão/);});
 test('configurações e seleção acumulável em V2',()=>{assert.match(serialize(C.settings(guild,{settings:{}})),/nc:channel:announce/);assert.match(serialize(C.pointPanel(guild,c,{ids:[],key:'teste'})),/nc:members:teste/);});
