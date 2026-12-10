@@ -8,6 +8,7 @@ const webConfig=require('./web-config');
 const siteModuleConfig=require('./site-module-config');
 const neroModules=require('./nero-modules');
 const hierarchy=require('./hierarchy');
+const {PermissionFlagsBits}=require('discord.js');
 const panelSync=require('./panel-sync');
 const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
@@ -59,6 +60,10 @@ function cardsFor(g){
  }
  return result;
 }
+function validatePrivateModuleLogs(guild,modules){
+ const targets=[['Atendimento',modules.support?.logChannelId],['Provas',modules.exams?.logs],['Competições',modules.competitions?.logs]].filter(([,id])=>id);
+ for(const [name,id] of targets){const channel=guild.channels.cache.get(id);if(!channel||channel.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel))throw Error('O canal de logs de '+name+' precisa ser privado para @everyone.');}
+}
 async function pullSiteSettings(guild,g){
  const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
  const res=await fetch(url.replace(/\/$/,'')+'/api/bot-config?guildId='+encodeURIComponent(guild.id),{headers:{'X-Bot-Secret':secret},signal:AbortSignal.timeout(12000)});
@@ -79,7 +84,7 @@ async function pullSiteSettings(guild,g){
  let changed=false,moduleChanged=false;
  if(reply.botConfig){
   const moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
-  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);}
+  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);validatePrivateModuleLogs(guild,moduleConfig);}
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
   const moduleResult=siteModuleConfig.apply(g,moduleConfig);
   moduleChanged=moduleResult.changed;
