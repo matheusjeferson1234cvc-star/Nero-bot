@@ -38,9 +38,11 @@ function normalize(input){
  c.minMembers=num(input.minMembers,2,4,'Mínimo da equipe');c.maxMembers=num(input.maxMembers,2,4,'Máximo da equipe');
  if(c.maxMembers<c.minMembers)throw Error('O máximo de integrantes não pode ser menor que o mínimo');
  c.inviteMinutes=num(input.inviteMinutes,5,60,'Validade do convite');
- c.mandatoryMinutes=num(input.mandatoryMinutes??120,60,720,'Minutos obrigatórios');
+ const legacyHours=input.requiredHours===undefined?null:num(input.requiredHours,1,24,'Horas obrigatórias');
+ c.mandatoryMinutes=input.mandatoryMinutes===undefined?(legacyHours===null?120:legacyHours*60):num(input.mandatoryMinutes,60,720,'Minutos obrigatórios');
  c.serviceRoleId=id(input.serviceRoleId,'Cargo em serviço');c.auditChannelId=id(input.auditChannelId,'Canal de auditoria');
- c.presenceLogChannelId=id(input.presenceLogChannelId,'Canal de relatórios de presença');
+ // O editor antigo chamava o mesmo destino de presenceChannelId.
+ c.presenceLogChannelId=id(input.presenceLogChannelId??input.presenceChannelId,'Canal de relatórios de presença');
  c.presenceReportsEnabled=input.presenceReportsEnabled===undefined?true:bool(input.presenceReportsEnabled,'Relatórios de presença');
  c.notifications={pointDm:bool(input.notifications?.pointDm,'Notificações por DM'),receiptImage:false}; // Sem anexos no PV; ignora valores antigos recebidos do site.
  c.shifts={};for(const key of SHIFTS){const s=input.shifts?.[key];if(!s||!time(s.start)||!time(s.end))throw Error(`Horários inválidos: ${key}`);
