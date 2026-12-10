@@ -133,8 +133,9 @@ function diagnostics(g,s){
  const me=g.members.me;const bad=s.roles.map(id=>g.roles.cache.get(id)).filter(r=>!r||r.managed||!r.editable);
  return '**Gerenciar cargos:** '+(me?.permissions.has(P.ManageRoles)?'✅':'❌')+'\n**Cargos indisponíveis ao bot:** '+(bad.map(r=>r?'<@&'+r.id+'>':'Cargo excluído').join(', ')||'Nenhum')+'\nO cargo do bot deve ficar acima das patentes gerenciadas. O dono do servidor e membros acima do bot não podem ser modificados.';
 }
+const memberSnapshot=require('./member-snapshot');
 const running=new Map(),timers=new Map();
-async function roster(g,s){const members=await g.members.fetch();return buildRoster(rankIds(g,s),g.roles.cache,members,s.showEmpty);}
+async function roster(g,s){const members=await memberSnapshot.fetchMembers(g);return buildRoster(rankIds(g,s),g.roles.cache,members,s.showEmpty);}
 function rosterContainer(s,sections,total,index,pageCount,withBanner=false,updatedAt=null){
  const c=new D.ContainerBuilder().setAccentColor(0x8954DC);
  if(withBanner)gallery(c,'nero-efetivo.png','Estrutura hierárquica — Efetivo Geral');
