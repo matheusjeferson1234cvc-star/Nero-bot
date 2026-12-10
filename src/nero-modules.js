@@ -126,8 +126,12 @@ function ticketPanel(t,cfg){
  if(!t.closing&&!t.closed){const actions=[];if(cfg.allowClaim)actions.push(b((t.assignee?'release:':'claim:')+t.id,t.assignee?'Liberar ticket':'Assumir ticket',t.assignee?B.Secondary:B.Success));if(cfg.allowTransfer&&t.assignee)actions.push(b('transfer:'+t.id,'Transferir'));actions.push(b('close:'+t.id,'Fechar ticket',B.Danger));c.addSeparatorComponents(sep()).addActionRowComponents(row(...actions));}
  return payload(c,files);
 }
-const staff=(i,t)=>admin(i)||(t.roleIds||[t.roleId]).some(r=>i.member?.roles?.cache?.has(r));
-const mayClose=(i,t,cfg)=>staff(i,t)||cfg.allowOwnerClose&&i.user.id===t.owner;
+async function staff(i,t){
+ if(admin(i))return true;
+ const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
+ return Boolean(member&&(t.roleIds||[t.roleId]).some(r=>member.roles.cache.has(r)));
+}
+async function mayClose(i,t,cfg){return await staff(i,t)||Boolean(cfg.allowOwnerClose&&i.user.id===t.owner);}
 const reportEvents={aberto:'🎫 Ticket aberto',claim:'🙋 Atendimento assumido',release:'🔄 Atendimento liberado',transferTo:'🔁 Responsável transferido',encerrando:'🔒 Encerramento solicitado',encerrado:'✅ Ticket encerrado'};
 const timestamp=ms=>Number.isFinite(ms)&&ms>0?'<t:'+Math.floor(ms/1000)+':f>':'—';
 function elapsed(from,to){if(!Number.isFinite(from)||!Number.isFinite(to)||to<from)return '—';const s=Math.floor((to-from)/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+'h ':'')+m+'min '+s%60+'s';}
@@ -171,9 +175,17 @@ async function ticket(i,m,category){
  const roles=await validateRoles(i,ids);const subject=field(i,'subject');if(!subject)throw Error('Informe um assunto.');
  const key=i.guildId+':open:'+i.user.id;if(locks.has(key))throw Error('Abertura em andamento.');locks.add(key);
  try{if(Object.values(m.tickets).filter(t=>t.owner===i.user.id&&!t.closed).length>=cfg.limit)throw Error('Você atingiu seu limite de tickets.');
- const parent=(await validateChannel(i,o?.categoryId||cfg.categoryId,D.ChannelType.GuildCategory))?.id;
+ const parentChannel=await validateChannel(i,o?.categoryId||cfg.categoryId,D.ChannelType.GuildCategory);const parent=parentChannel?.id;
  const t={id:id(),owner:i.user.id,roleIds:roles,roleId:roles[0],createdAt:Date.now(),lastActivityAt:Date.now(),subject,category:category||null,categoryLabel:o?.label||'Geral',closed:false,assignee:null};
- const access=[P.ViewChannel,P.SendMessages,P.ReadMessageHistory];const ch=await i.guild.channels.create({name:'atendimento-'+t.id.slice(0,8),type:D.ChannelType.GuildText,parent,permissionOverwrites:[{id:i.guild.id,deny:[P.ViewChannel]},{id:t.owner,allow:access},...roles.map(id=>({id,allow:access})),{id:i.client.user.id,allow:[...access,P.ManageChannels,P.ManageRoles]}]});
+ const access=[P.ViewChannel,P.SendMessages,P.ReadMessageHistory];
+ // Fecha também permissões herdadas de cargos comuns/categoria; somente solicitante,
+ // equipe escolhida e bot recebem acesso explícito (administradores mantêm bypass do Discord).
+ const denied=new Set();
+ for(const role of i.guild.roles.cache.values())if(role.id!==i.guild.id&&!roles.includes(role.id)&&role.permissions.has(P.ViewChannel))denied.add(role.id);
+ for(const [roleId,overwrite] of parentChannel?.permissionOverwrites?.cache||[])if(roleId!==i.guild.id&&!roles.includes(roleId)&&overwrite.allow.has(P.ViewChannel))denied.add(roleId);
+ if(denied.size+roles.length+3>100)throw Error('A categoria possui permissões demais para garantir um ticket privado. Use uma categoria de atendimento sem acessos públicos.');
+ const permissionOverwrites=[{id:i.guild.id,deny:[P.ViewChannel]},...Array.from(denied,id=>({id,deny:[P.ViewChannel]})),{id:t.owner,allow:access},...roles.map(id=>({id,allow:access})),{id:i.client.user.id,allow:[...access,P.ManageChannels,P.ManageRoles]}];
+ const ch=await i.guild.channels.create({name:'atendimento-'+t.id.slice(0,8),type:D.ChannelType.GuildText,parent,permissionOverwrites});
  t.channelId=ch.id;try{const msg=await ch.send(ticketPanel(t,cfg));t.messageId=msg.id;if(cfg.mentionStaff)await ch.send({content:roles.map(r=>'<@&'+r+'>').join(' '),allowedMentions:{parse:[],roles}}).catch(()=>{});}catch(e){await ch.delete().catch(()=>{});throw e;}
  m.tickets[t.id]=t;reportEvent(t,'aberto',i.user.id,t.createdAt);save(m,'opened',i.user.id,t.id);await syncTicketReport(i.guild,cfg,t);return reply(i,'Atendimento aberto: <#'+ch.id+'>.');
  }finally{locks.delete(key);}
@@ -227,10 +239,10 @@ async function handle(i){
  if(!['claim','release','transfer','transferTo','close','confirmClose','cancelClose'].includes(action))throw Error('Sistema antigo desativado. Use os painéis atuais.');
  const t=m.tickets[k],cfg=config(m.panels.support);if(!t||t.closed||t.closing||t.channelId!==i.channelId)throw Error('Atendimento indisponível.');
  if(!t.messageId&&i.message?.author.id===i.client.user.id&&['claim','close'].includes(action)){t.messageId=i.message.id;store.save();}
- if(action==='close'){if(!mayClose(i,t,cfg))throw Error('Sem permissão para fechar.');await i.reply({content:'Confirma o encerramento? O canal será apagado'+(cfg.deleteDelay?' após '+cfg.deleteDelay+' segundos':' imediatamente')+'. A conversa não será arquivada pelo Nero.',components:[row(b('confirmClose:'+t.id+':'+i.user.id,'Confirmar',B.Danger),b('cancelClose:'+t.id+':'+i.user.id,'Cancelar'))],flags:E});return true;}
- if(action==='confirmClose'||action==='cancelClose'){if(a!==i.user.id||!mayClose(i,t,cfg))throw Error('Confirmação inválida.');if(action==='cancelClose'){await i.update({content:'Encerramento cancelado.',components:[]});return true;}
+ if(action==='close'){if(!await mayClose(i,t,cfg))throw Error('Sem permissão para fechar.');await i.reply({content:'Confirma o encerramento? O canal será apagado'+(cfg.deleteDelay?' após '+cfg.deleteDelay+' segundos':' imediatamente')+'. A conversa não será arquivada pelo Nero.',components:[row(b('confirmClose:'+t.id+':'+i.user.id,'Confirmar',B.Danger),b('cancelClose:'+t.id+':'+i.user.id,'Cancelar'))],flags:E});return true;}
+ if(action==='confirmClose'||action==='cancelClose'){if(a!==i.user.id||!await mayClose(i,t,cfg))throw Error('Confirmação inválida.');if(action==='cancelClose'){await i.update({content:'Encerramento cancelado.',components:[]});return true;}
  await i.update({content:'Ticket encerrado. O canal será excluído.',components:[]});if(await beginClose(i.guild,m,t,cfg,i.user.id)&&cfg.deleteDelay===0)await deleteDue(i.guild,m,t,cfg);return true;}
- if(!staff(i,t))throw Error('Somente a equipe de atendimento.');
+ if(!await staff(i,t))throw Error('Somente administradores ou cargos autorizados de atendimento podem executar esta ação.');
  if(action==='transfer'){if(!cfg.allowTransfer||!t.assignee||t.assignee!==i.user.id&&!admin(i))throw Error('Transferência indisponível.');await i.reply({content:'Selecione um atendente.',components:[row(new D.UserSelectMenuBuilder().setCustomId('n41:transferTo:'+t.id).setPlaceholder('Novo responsável').setMinValues(1).setMaxValues(1))],flags:E});return true;}
  await defer(i);if(t.closing||t.closed)throw Error('Ticket encerrado.');
  if(action==='claim'){if(!cfg.allowClaim||t.assignee)throw Error('Ticket já assumido ou opção desativada.');t.assignee=i.user.id;}
