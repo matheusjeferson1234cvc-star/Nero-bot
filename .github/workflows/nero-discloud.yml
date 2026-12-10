@@ -61,13 +61,8 @@ jobs:
           path: Nero-Discloud-v4.5.5.zip
           retention-days: 30
 
-      - name: Publicar bot na Discloud
-        if: github.event_name != 'pull_request'
-        uses: discloud/deploy-action@v1
-        with:
-          token: ${{ secrets.DISCLOUD_TOKEN }}
-          app_id: ${{ secrets.NERO_BOT_APP_ID }}
-          glob: '**'
+      # A publicação do bot é feita pela integração/Auto Deploy da Discloud.
+      # Tokens e variáveis de ambiente ficam no painel da aplicação na Discloud.
 
       - name: Montar monitor independente
         run: cd monitor && zip -q ../Nero-Status-Monitor.zip index.js package.json discloud.config
