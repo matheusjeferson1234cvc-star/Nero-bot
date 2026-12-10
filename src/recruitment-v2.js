@@ -1156,13 +1156,7 @@ async function install(client) {
       running = false;
     }
   };
-  ready.register(client, async () => {
-    for (const guild of client.guilds.cache.values()) {
-      const s = state(guild.id);
-      if (!s.updatedAt) saveSettings(s, guild.id, client);
-    }
-    await tick();
-  });
+  ready.register(client, tick);
   setInterval(tick, 30000).unref?.();
 }
 
