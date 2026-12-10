@@ -1034,6 +1034,9 @@ module.exports = {
     )
     .setDefaultMemberPermissions(P.ManageGuild),
   handle,
+  state,
+  candidateModal,
+  publicPanel,
   onMessage,
   install,
   QUESTIONS,
