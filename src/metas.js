@@ -13,7 +13,8 @@ const id=v=>/^\d{15,25}$/.test(String(v||''));
 const dayAt=(date=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 const yesterday=()=>{const d=new Date(dayAt()+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
 const isMidnightWindow=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.hour==='00'&&Number(v.minute)<=1};
-const api=()=>String(process.env.CENTRAL_API_URL||'').replace(/\/$/,'')+'/api/metas';
+const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
+const api=()=>apiBase(process.env.CENTRAL_API_URL)+'/api/metas';
 async function request(guildId,method='GET',body){
  if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)throw Error('Configure CENTRAL_API_URL e BOT_SYNC_SECRET para sincronizar as Metas.');
  const r=await fetch(api()+'?guildId='+encodeURIComponent(guildId)+'&source=bot',{method,headers:{'Content-Type':'application/json','X-Bot-Secret':process.env.BOT_SYNC_SECRET},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});
