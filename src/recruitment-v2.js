@@ -112,13 +112,14 @@ function publicPanel(s, guild) {
         .setDescription('Banner RECRUTAMENTO')
     )
   );
-  const icon = guild.iconURL({ extension: 'png', size: 256 });
+  const serverIcon = guild.iconURL({ extension: 'png', size: 256 });
+  const icon = serverIcon || 'https://cdn.discordapp.com/embed/avatars/0.png';
   const section = new D.SectionBuilder()
     .addTextDisplayComponents(
       text('# 📋 | Central de Recrutamento'),
       text('**' + safe(guild.name) + '**\nBem-vindo ao **Sistema Oficial de Recrutamento**.\nSe deseja ingressar na organização, clique abaixo para iniciar sua inscrição.\n⏰ Você terá 1 minuto para responder cada pergunta.')
-    );
-  if (icon) section.setThumbnailAccessory(new D.ThumbnailBuilder().setURL(icon).setDescription('Ícone do servidor'));
+    )
+    .setThumbnailAccessory(new D.ThumbnailBuilder().setURL(icon).setDescription(serverIcon ? 'Ícone do servidor' : 'Nero Bot'));
   c.addSectionComponents(section);
   c.addSeparatorComponents(separator());
   c.addActionRowComponents(row(
