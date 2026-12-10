@@ -26,3 +26,12 @@ test('valida cargos e canais no servidor antes de aceitar a sincronização',()=
  assert.throws(()=>modules.assertResources(cfg,[{id:role,managed:false}],[{id:channel,type:0}],'999999999999999999'),/canal ou categoria inválida/);
 });
 test('rejeita IDs malformados e URLs não HTTPS',()=>{assert.throws(()=>modules.normalize({meetings:{noticeChannelId:'abc'}}),/inválido/);assert.throws(()=>modules.normalize({support:{bannerUrl:'http://example.com/a.png'}}),/HTTPS/);});
+
+test('sincroniza advertências sem apagar cartões ou pendências existentes',()=>{
+ const r1='423456789012345678',r2='523456789012345678',r3='623456789012345678';
+ const g={hierarchy:{roles:[],managerRoles:[],discipline:{cards:[{id:'adv1'}],pending:{user:{id:'pending'}},roleIds:[null,null,null]}}};
+ const config={hierarchy:{managerRoles:[],rankRoles:[],showEmpty:false,count:true,titleStyle:'upper',order:'discord',banner:true,channelId:null,warnings:{enabled:true,managerRoles:[role],roleIds:[r1,r2,r3],publicationChannelId:channel}}};
+ modules.apply(g,config);
+ assert.equal(g.hierarchy.discipline.enabled,true);assert.deepEqual(g.hierarchy.discipline.roleIds,[r1,r2,r3]);assert.equal(g.hierarchy.discipline.publicationChannelId,channel);assert.equal(g.hierarchy.discipline.legacyJustificationsMigrated,true);assert.equal(g.hierarchy.discipline.cards[0].id,'adv1');assert.equal(g.hierarchy.discipline.pending.user.id,'pending');
+ assert.deepEqual(modules.snapshot(g).hierarchy.warnings.roleIds,[r1,r2,r3]);
+});
