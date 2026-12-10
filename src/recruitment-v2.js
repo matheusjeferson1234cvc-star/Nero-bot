@@ -1012,6 +1012,7 @@ module.exports = {
   handle,
   onMessage,
   install,
+  publicPanel,
   QUESTIONS,
   MAX_QUESTIONS
 };
