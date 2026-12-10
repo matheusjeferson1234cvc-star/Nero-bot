@@ -148,7 +148,7 @@ function rosterContainer(s,sections,total,index,pageCount,withBanner=false,updat
 }
 async function publicationPayload(s,sections,index,total,data,updatedAt){
  const files=index===0&&s.banner&&!s.bannerUrl?[await banner('roster')]:[];
- return payload(rosterContainer(s,sections,data.total,index,total,files.length>0,updatedAt),false,files);
+ return payload(rosterContainer(s,sections,data.total,index,total,Boolean(index===0&&s.banner&&(s.bannerUrl||files.length>0)),updatedAt),false,files);
 }
 async function refresh(g,force=false,newChannel=null){
  if(running.has(g.id)){await running.get(g.id);if(!force)return;}
