@@ -68,6 +68,8 @@ async function pullSiteSettings(guild,g){
    g.recruitmentV2={...reply.recruitmentV2,applications:local?.applications||{},panel:local?.panel||null,updatedAt:reply.recruitmentV2UpdatedAt||new Date().toISOString()};
    store.save();console.log('[Recrutamento] Configurações recebidas do Nero Site:',guild.id);
   }
+ }else if(g.recruitmentV2){
+  requestRecruitmentUpdate(guild.client,guild.id,1200);
  }
  let changed=false;
  if(reply.botConfig){
@@ -78,8 +80,6 @@ async function pullSiteSettings(guild,g){
   if(Number.isInteger(reply.configRevision)&&reply.configRevision>0){
    try{await post({type:'config-ack',guildId:guild.id,revision:reply.configRevision})}
    catch(e){console.warn('[Configuração web] Confirmação pendente:',e.message)}
-  }else if(g.recruitmentV2){
-   requestRecruitmentUpdate(guild.client,guild.id,1200);
   }
  }
  if(changed&&g.settings.panel.published?.channelId){
