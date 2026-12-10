@@ -1,4 +1,5 @@
 'use strict';
+const ready=require('./ready');
 const D=require('discord.js'),store=require('./store'),L=require('./official-status-logic');
 const {statusEmoji,brandEmoji}=require('./official-status-emoji');
 const {measureDiscordLatency}=require('./official-status-latency');
@@ -127,7 +128,7 @@ function install(client){
   if(!g||locks.has(g.id)||!config(g).channelId)return;
   try{await refresh(g);}catch(e){console.warn('[Nero Status] '+e.message);}
  };
- client.once(D.Events.ClientReady,()=>{tick().catch(console.warn);});
+ ready.register(client,()=>{tick().catch(console.warn);});
  const timer=setInterval(()=>tick().catch(console.warn),interval);timer.unref?.();
 }
 module.exports={handle,install,render};
