@@ -23,3 +23,27 @@ test('painel público usa botões internos do Discord para iniciar e configurar'
  assert.match(raw,/recruit:apply/);assert.match(raw,/recruit:settings/);assert.equal(payload.flags,1<<15);assert.ok(payload.files?.length);
  assert.doesNotMatch(raw,/vercel\.app|nero-recrutamento/);
 });
+
+test('editor Components V2 permite selecionar, editar, remover e reordenar perguntas',()=>{
+ const guildId='765432109876543210',cfg=recruitment.state(guildId);
+ const list=recruitment.questionsView(cfg,0);
+ const listJson=JSON.stringify(list.components[0].toJSON());
+ assert.match(listJson,/recruit:qselect:0/);
+ const actions=recruitment.questionActionsView(cfg,2);
+ const actionsJson=JSON.stringify(actions.components[0].toJSON());
+ assert.match(actionsJson,/recruit:qedit:2/);
+ assert.match(actionsJson,/recruit:qremove:2/);
+ assert.match(actionsJson,/recruit:qup:2/);
+ assert.match(actionsJson,/recruit:qdown:2/);
+});
+
+test('modal de banner aceita anexo e painel público usa a imagem configurada',()=>{
+ const modal=recruitment.bannerModal().toJSON();
+ assert.match(JSON.stringify(modal),/bannerFile/);
+ const cfg=recruitment.state('765432109876543210');
+ cfg.bannerUrl='https://cdn.discordapp.com/attachments/123456789012345678/123456789012345678/banner.png';
+ const payload=recruitment.publicPanel(cfg,{name:'Servidor',iconURL:()=>null});
+ const raw=JSON.stringify(payload.components[0].toJSON());
+ assert.match(raw,/banner\.png/);
+ assert.equal(payload.files,undefined);
+});
