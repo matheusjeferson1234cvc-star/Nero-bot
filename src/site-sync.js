@@ -169,8 +169,19 @@ function modulesSnapshot(g){
   return {id:x.id,title:x.title,status:x.status,when:x.when,convoked:x.roster?.length??null,present,absent,justified,pending};
  });
  const courses=[]; // Histórico local preservado.
- const tickets=Object.values(g.neroModules?.tickets||{}).sort(byRecent).slice(0,100).map(x=>({id:x.id,createdAt:x.createdAt,closed:x.closed,closedAt:x.closedAt||null,assigned:!!x.assignee}));
- return {meetings,courses,tickets};
+ const tickets=Object.values(g.neroModules?.tickets||{}).sort(byRecent).slice(0,100).map(x=>({id:x.id,createdAt:x.createdAt,closed:x.closed,closedAt:x.closedAt||null,assigned:!!x.assignee,history:(x.history||[]).slice(-20)}));
+ // Trilha unificada com eventos que os próprios módulos já registram localmente.
+ // Não sincroniza conteúdo de conversas, anexos privados ou respostas de formulários.
+ const audit=[];
+ const add=(module,event,actor,at,details,ref)=>{const time=Number(at)||Date.parse(at)||0;if(!time)return;audit.push({module:String(module||'Sistema').slice(0,40),event:String(event||'Atualização').slice(0,100),actor:actor?String(actor).slice(0,25):null,at:time,details:String(details||'').replace(/@/g,'@\\u200b').slice(0,500),ref:ref?String(ref).slice(0,100):null});};
+ for(const e of g.neroModules?.audit||[])add(e.kind||'Atendimento',e.event,e.actor,e.at,e.ref?'Referência: '+e.ref:'',e.ref);
+ for(const t of Object.values(g.neroModules?.tickets||{}))for(const e of t.history||[])add('Atendimento',e.label,e.actor,e.at,'Responsável: '+(e.assignee||'Não atribuído'),'ticket:'+t.id);
+ for(const x of Object.values(g.meetingsV2?.items||{}))for(const e of x.audit||[])add('Reuniões',e.action,e.actor,e.at,'Reunião: '+(x.title||x.id),x.id);
+ for(const e of g.hierarchy?.history||[])add('Hierarquia',e.action==='promote'?'Promoção':e.action==='demote'?'Rebaixamento':e.action||'Movimentação',e.actor,e.at,'Membro: '+e.target+' · '+(e.from||'—')+' → '+(e.to||'—')+(e.reason?' · Motivo: '+e.reason:''),'hierarquia:'+e.target);
+ for(const r of g.boletins?.records||[])add('Boletins',r.type,r.actorId,r.createdAt,(r.protocol||'')+' · '+(r.summary||''),r.protocol);
+ for(const c of Object.values(g.competitions?.events||{}))for(const r of c.records||[])add('Competições','Pontuação aplicada',r.actor,r.at,'Competição: '+(c.name||c.title||c.id)+' · '+(r.delta>0?'+':'')+r.delta+' ponto(s) · '+(r.reason||''),'competição:'+c.id);
+ audit.sort((a,b)=>b.at-a.at);
+ return {meetings,courses,tickets,audit:audit.slice(0,1500)};
 }
 async function syncOne(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
