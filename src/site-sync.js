@@ -15,6 +15,7 @@ const panelSync=require('./panel-sync');
 const memberSnapshot=require('./member-snapshot');
 const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
+const centralApiUrl=()=>String(centralApiUrl()||process.env.NERO_BOT_API||'').trim();
 const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
 let running=false;
 let scheduled=null;
@@ -25,7 +26,7 @@ const MEMBER_SNAPSHOT_TTL=15*60*1000;
 const memberSyncTimers=new Map();
 // Solicitar sincronização antecipada após alterações reais, sem enviar uma consulta por clique.
 function requestUpdate(client,delayMs=7000){
- if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
+ if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
  if(scheduled)return true;
  const delay=Number.isFinite(delayMs)?Math.min(60000,Math.max(1000,delayMs)):7000;
  scheduled=setTimeout(()=>{
@@ -38,14 +39,14 @@ function requestUpdate(client,delayMs=7000){
 }
 
 async function post(data){
- const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
+ const url=centralApiUrl(),secret=process.env.BOT_SYNC_SECRET;
  if(!url||!secret)return;
  const res=await fetch(apiBase(url)+'/api/bot-sync',{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
  if(!res.ok)throw Error('HTTP '+res.status+': '+(await res.text()).slice(0,100));
 }
 const recruitmentTimers=new Map();
 function requestRecruitmentUpdate(client,guildId,delayMs=1800){
- if(!client||!guildId||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
+ if(!client||!guildId||!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
  const key=String(guildId),old=recruitmentTimers.get(key);if(old)clearTimeout(old);
  const timer=setTimeout(async()=>{
   recruitmentTimers.delete(key);
@@ -91,7 +92,7 @@ function validateDisciplineRoles(guild,modules){
  if(w.enabled&&(ids.length!==3||!w.publicationChannelId))throw Error('Para ativar advertências, configure os três cargos e o canal de publicação.');
 }
 async function pullSiteSettings(guild,g){
- const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
+ const url=centralApiUrl(),secret=process.env.BOT_SYNC_SECRET;
  let res,lastError;
  // 502/503/504 podem ser falhas transitórias do proxy ou do banco; tentar novamente
  // sem disparar várias sincronizações simultâneas para o mesmo servidor.
@@ -208,11 +209,11 @@ async function syncOne(guild){
 
 }
 async function syncAll(client){
- if(running||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
+ if(running||!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return;
  running=true;try{for(const guild of client.guilds.cache.values())try{await syncOne(guild)}catch(e){console.error(`[Central de Horas] ${guild.id}:`,e.message)}}finally{running=false}
 }
 async function syncMember(member){
- if(!member?.guild||member.user?.bot||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
+ if(!member?.guild||member.user?.bot||!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return;
  const guildId=member.guild.id;
  const row={userId:member.id,displayName:member.displayName,avatarUrl:member.displayAvatarURL({size:128}),roleIds:[...member.roles.cache.keys()]};
  try{await post({type:'member',guildId,...row});}
@@ -233,7 +234,7 @@ function install(client){
  client.on('guildCreate',guild=>{memberSnapshotAt.delete(guild.id);setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
 }
 async function pushJustification(guildId,justification){
- if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
+ if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
 }
