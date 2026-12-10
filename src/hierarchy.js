@@ -287,6 +287,7 @@ async function publishHierarchy(i,s){
   return '✅ Painel publicado ou atualizado.';
  }finally{panelLocks.delete(k);}
 }
+// Reaplica a imagem individual sem recriar mensagens de outros servidores.
 async function refreshAdminPanels(g){const s=state(g);for(const [channelId,messageId] of Object.entries(s.adminPanels||{})){const ch=await g.channels.fetch(channelId).catch(()=>null);if(!ch?.isTextBased())continue;const msg=await ch.messages.fetch(messageId).catch(()=>null);if(!msg||msg.author?.id!==g.client.user.id)continue;const p=await panel(s),edit={...p,attachments:[]};delete edit.flags;await msg.edit(edit);}return true;}
 async function handle(i){
  if(await discipline.handle(i))return true;
