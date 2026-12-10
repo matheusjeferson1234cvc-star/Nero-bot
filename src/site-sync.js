@@ -149,13 +149,13 @@ function modulesSnapshot(g){
  return {meetings,courses,tickets,configs};
 }
 async function syncOne(guild){
- const g=store.get(guild.id),shifts=g.settings.shifts;
+ const g=store.get(guild.id),shifts=g.settings.shifts,syncWarnings=[];
  const all=await guild.members.fetch();
  const relevant=[...all.values()].filter(m=>!m.user.bot);
  if(attendance.rosterSnapshot(g,relevant))store.save();
  await post({type:'guild',guildId:guild.id,name:guild.name});
  await pullSiteSettings(guild,g);store.save();
- try{await post({type:'modules-v43',guildId:guild.id,snapshot:modulesSnapshot(g)});}catch(e){console.warn('[Módulos] Sincronização:',e.message);}
+ try{await post({type:'modules-v43',guildId:guild.id,snapshot:modulesSnapshot(g)});}catch(e){syncWarnings.push('Snapshots dos módulos: '+e.message);console.warn('[Módulos] Sincronização:',e.message);}
  // As configurações do bot são a fonte oficial dos cargos e horários.
  await post({type:'bot-settings',guildId:guild.id,shiftRoles:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],v.roleIds])),shiftHours:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],[v.start,v.end]])),pointMode:g.settings.pointMode,fullConfig:g.settings});
  for(let i=0;i<relevant.length;i+=50){
@@ -173,13 +173,13 @@ async function syncOne(guild){
  // registros sincronizados e devolve uma autorização limitada aos dois dias.
  if(g.settings.justifications.autoWarnings){
   const approval=await pullSiteSettings(guild,g);
-  const result=await warningRuntime.applySiteApprovals(guild,g,approval.warningApprovals||[]);
+  await warningRuntime.applySiteApprovals(guild,g,approval.warningApprovals||[]);
  }
-
+ await post({type:'sync-status',guildId:guild.id,status:syncWarnings.length?'partial':'success',error:syncWarnings.join('; ')});
 }
 async function syncAll(client){
  if(running||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
- running=true;try{for(const guild of client.guilds.cache.values())try{await syncOne(guild)}catch(e){console.error(`[Central de Horas] ${guild.id}:`,e.message)}}finally{running=false}
+ running=true;try{for(const guild of client.guilds.cache.values())try{await syncOne(guild)}catch(e){console.error(`[Nero Sync] ${guild.id}:`,e.message);try{await post({type:'sync-status',guildId:guild.id,status:'error',error:e.message})}catch(statusError){console.warn('[Nero Sync] Não foi possível registrar o erro no site:',statusError.message)}}}finally{running=false}
 }
 function install(client){
  client.once('clientReady',()=>{syncAll(client).catch(console.error);const timer=setInterval(()=>syncAll(client).catch(console.error),60000);timer.unref?.()});
