@@ -5,7 +5,7 @@ const store=require('../src/store');
 const recruitment=require('../src/recruitment-v2');
 test('recrutamento V2 inicia com vinte perguntas editáveis e limite de trinta',()=>{
  const guildId='987654321098765432',s=recruitment.state(guildId);
- assert.equal(s.open,true);assert.equal(s.questions.length,20);assert.equal(recruitment.QUESTIONS.length,20);assert.equal(recruitment.MAX_QUESTIONS,30);
+ assert.equal(s.open,true);assert.equal(s.requireImage,true);assert.equal(s.questions.length,20);assert.equal(recruitment.QUESTIONS.length,20);assert.equal(recruitment.MAX_QUESTIONS,30);
  assert.equal(s.categoryId,null);assert.equal(s.reportChannelId,null);assert.equal(s.announcementChannelId,null);
 });
 test('formulário inicial pede nome RP, ID RP e imagem fictícia sem documentos reais',()=>{
