@@ -62,6 +62,7 @@ jobs:
           retention-days: 30
 
       - name: Publicar bot na Discloud
+        if: github.event_name != 'pull_request'
         uses: discloud/deploy-action@v1
         with:
           token: ${{ secrets.DISCLOUD_TOKEN }}
