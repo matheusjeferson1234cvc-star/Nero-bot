@@ -1,4 +1,6 @@
 'use strict';
+const memberCache=require('./member-cache');
+const ready=require('./ready');
 // Sincronização de leitura para o painel, sem modificar a contagem do bot.
 const store=require('./store');
 const core=require('./core');
@@ -113,7 +115,7 @@ function modulesSnapshot(g){
 }
 async function syncOne(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
- const all=await guild.members.fetch();
+ const all=await memberCache.all(guild);
  const relevant=[...all.values()].filter(m=>!m.user.bot);
  if(attendance.rosterSnapshot(g,relevant))store.save();
  await post({type:'guild',guildId:guild.id,name:guild.name});
@@ -145,9 +147,10 @@ async function syncAll(client){
  running=true;try{for(const guild of client.guilds.cache.values())try{await syncOne(guild)}catch(e){console.error(`[Central de Horas] ${guild.id}:`,e.message)}}finally{running=false}
 }
 function install(client){
- client.once('clientReady',()=>{syncAll(client).catch(console.error);const timer=setInterval(()=>syncAll(client).catch(console.error),60000);timer.unref?.()});
- client.on('guildMemberUpdate',()=>{setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
- client.on('guildCreate',()=>{setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
+ ready.register(client,()=>{syncAll(client).catch(console.error);const timer=setInterval(()=>syncAll(client).catch(console.error),60000);timer.unref?.()});
+ // O cache já é atualizado pelo Gateway; agrupe rajadas de alterações de membros.
+ client.on('guildMemberUpdate',()=>requestUpdate(client,10000));
+ client.on('guildCreate',()=>requestUpdate(client,10000));
 }
 async function pushJustification(guildId,justification){
  if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;

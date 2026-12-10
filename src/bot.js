@@ -1,4 +1,6 @@
 'use strict';
+const memberCache=require('./member-cache');
+const ready=require('./ready');
 // Em produção, o token vem exclusivamente das variáveis de ambiente da hospedagem.
 const {
  Client,GatewayIntentBits,Events,PermissionFlagsBits,MessageFlags,ButtonStyle,
@@ -59,7 +61,7 @@ function modal(id,title,fields){const m=new ModalBuilder().setCustomId(id).setTi
   if(f.value!==undefined&&f.value!==null&&String(f.value))t.setValue(String(f.value).slice(0,f.max||500));m.addComponents(new ActionRowBuilder().addComponents(t));}
  return m;
 }
-async function member(guild,id){return guild.members.fetch(id);}
+async function member(guild,id){return memberCache.one(guild,id);}
 async function isAdmin(i,guild=i.guild){return (await member(guild,i.user.id)).permissions.has(PermissionFlagsBits.ManageGuild);}
 async function isSupervisor(i,guild,shift){if(await isAdmin(i,guild))return true;const m=await member(guild,i.user.id);
  return setting(guild).shifts[shift].supervisorRoles.some(id=>m.roles.cache.has(id));}
@@ -179,7 +181,7 @@ async function eligibleShifts(guild,id){const s=setting(guild),m=await member(gu
 async function fetchEligible(guild,shift,type,exclude=[]){
  // Buscar todos os membros, não apenas os que já estão no cache.
  let collection;
- try{collection=await guild.members.fetch();}catch(e){throw Error('Não foi possível listar os membros. Habilite SERVER MEMBERS INTENT no Discord Developer Portal e reinicie o bot.');}
+ try{collection=await memberCache.all(guild);}catch(e){throw Error('Não foi possível listar os membros. Habilite SERVER MEMBERS INTENT no Discord Developer Portal e reinicie o bot.');}
  const s=setting(guild),blocked=new Set(exclude),g=db(guild);
  const candidates=[],diagnostics={total:0,otherShift:0,busy:0,pending:0,excluded:0};
  for(const m of collection.values()){
@@ -703,7 +705,7 @@ async function handleDM(i){
  }finally{locks.delete(c.id);}
 }
 async function syncGuild(guild){return syncGuildCommands(guild);}
-client.once(Events.ClientReady,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
+ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
 client.on(Events.GuildCreate,async guild=>{await syncGuild(guild);await refreshAllPanels(guild);});
 client.on(Events.InteractionCreate,async i=>{
  try{

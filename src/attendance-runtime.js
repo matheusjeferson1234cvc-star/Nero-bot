@@ -1,4 +1,5 @@
 'use strict';
+const ready=require('./ready');
 const core=require('./core');const store=require('./store');const calc=require('./attendance');const ui=require('./ui');
 let running=false;
 function enabled(){return false;}
@@ -81,7 +82,7 @@ async function applySiteApprovals(guild,g,approvals,now=Date.now()){
  return {applied};
 }
 async function runAll(client){if(running)return;running=true;try{for(const guild of client.guilds.cache.values())try{await runGuild(guild)}catch(e){console.error('Presença:',e.message)}}finally{running=false}}
-function install(client){client.once('clientReady',()=>{setTimeout(()=>runAll(client).catch(console.error),15000).unref?.();setInterval(()=>runAll(client).catch(console.error),120000).unref?.()})}
+function install(client){ready.register(client,()=>{setTimeout(()=>runAll(client).catch(console.error),15000).unref?.();setInterval(()=>runAll(client).catch(console.error),120000).unref?.()})}
 async function revoke(guild,g,id,actorId){const w=g.attendance.warnings[id];if(!w||w.status!=='active')throw Error('Advertência não está ativa.');
  const roles=g.settings.justifications.warningRoles;const m=await guild.members.fetch(w.userId);const roleId=roles[w.level-1];
  if(roleId&&m.roles.cache.has(roleId))await m.roles.remove(roleId,`Advertência revisada por ${actorId}`);

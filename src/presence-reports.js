@@ -1,4 +1,6 @@
 'use strict';
+const memberCache=require('./member-cache');
+const ready=require('./ready');
 // Um canal de logs por servidor; registros persistentes evitam publicações duplicadas.
 const core=require('./core');
 const attendance=require('./attendance');
@@ -69,7 +71,7 @@ function chunks(report){
 async function ensureTodayRoster(guild,g,now){
  const today=attendance.localDay(now,g.settings.timezone);
  if(g.attendance.rosters[today])return;
- const members=await guild.members.fetch();
+ const members=await memberCache.all(guild);
  if(attendance.rosterSnapshot(g,[...members.values()],now))store.save();
 }
 async function runGuild(guild,now=Date.now()){
@@ -106,7 +108,7 @@ async function runAll(client,now=Date.now()){
  finally{running=false}
 }
 function install(client){
- client.once('clientReady',()=>{
+ ready.register(client,()=>{
   setTimeout(()=>runAll(client).catch(console.error),15000).unref?.();
   setInterval(()=>runAll(client).catch(console.error),60000).unref?.();
  });
