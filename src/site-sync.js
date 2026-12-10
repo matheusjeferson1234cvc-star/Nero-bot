@@ -8,6 +8,7 @@ const webConfig=require('./web-config');
 const siteModuleConfig=require('./site-module-config');
 const neroModules=require('./nero-modules');
 const hierarchy=require('./hierarchy');
+const boletinsModule=require('./boletins');
 const {PermissionFlagsBits}=require('discord.js');
 const panelSync=require('./panel-sync');
 const ui=require('./ui');
@@ -118,6 +119,7 @@ async function pullSiteSettings(guild,g){
   if(ref.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload={...neroModules.supportPanel(guild,ref),attachments:[]};if(msg?.author.id===guild.client.user.id)await msg.edit(payload);else{msg=await ch.send(payload);ref.messageId=msg.id;}delete ref.siteRefreshPending;store.save();}catch(e){console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
   else{delete ref.siteRefreshPending;store.save();}
  }
+ if(g.boletins?.siteRefreshPending){try{await boletinsModule.refreshPanel(guild);delete g.boletins.siteRefreshPending;store.save();}catch(e){console.warn('[Boletins] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
  if(g.hierarchy?.siteChannelId){try{const target=await guild.channels.fetch(g.hierarchy.siteChannelId);await hierarchy.refresh(guild,true,target);delete g.hierarchy.siteChannelId;store.save();}catch(e){console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado; nova tentativa será feita:',e.message);}}
  if(changed&&g.settings.panel.published?.channelId){
   try{
