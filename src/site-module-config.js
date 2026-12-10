@@ -17,6 +17,7 @@ function normalize(input={}){
   const x=object(input.support,'Atendimento');
   const options=x.options===undefined?undefined:x.options;
   if(options!==undefined&&(!Array.isArray(options)||options.length<1||options.length>25))throw Error('Opções de atendimento inválidas');
+  if(options&&new Set(options.map(o=>String(o?.value||''))).size!==options.length)throw Error('Identificadores das opções de atendimento devem ser únicos');
   out.support={
    title:str(x.title,'Central de Atendimento',100,'Título do atendimento'),
    description:str(x.description,'Olá! Seja bem-vindo(a) à nossa central de atendimento.',1000,'Descrição do atendimento'),
@@ -58,11 +59,11 @@ function apply(guildState,raw){
  const cfg=normalize(raw);let changed=false;
  const set=(target,key,value)=>{if(JSON.stringify(target[key])!==JSON.stringify(value)){target[key]=value;changed=true;}};
  if(cfg.support){guildState.neroModules??={panels:{},meetings:{},courses:{},tickets:{},audit:[]};guildState.neroModules.panels??={};const old=guildState.neroModules.panels.support||{};const merged={...old,...cfg.support};if(cfg.support.options===undefined&&Array.isArray(old.options))merged.options=old.options;set(guildState.neroModules.panels,'support',merged);}
- if(cfg.meetings){guildState.meetingsV2??={items:{},logs:{},panel:null};const s=guildState.meetingsV2;s.panel??={};s.logs??={};if(cfg.meetings.noticeChannelId!==null)set(s.panel,'channelId',cfg.meetings.noticeChannelId);if(cfg.meetings.categoryId!==null)set(s,'categoryId',cfg.meetings.categoryId);if(cfg.meetings.reportChannelId!==null)set(s.logs,'report',cfg.meetings.reportChannelId);}
- if(cfg.hierarchy){guildState.hierarchy??={roles:[],managerRoles:[],showEmpty:false,count:true,titleStyle:'upper',publication:null,history:[],banner:true};for(const k of Object.keys(cfg.hierarchy)){if(k==='channelId'){set(guildState.hierarchy,'publication',{...(guildState.hierarchy.publication||{}),channelId:cfg.hierarchy.channelId});}else if(k==='rankRoles')set(guildState.hierarchy,'roles',cfg.hierarchy.rankRoles);else if(cfg.hierarchy[k]!==null)set(guildState.hierarchy,k,cfg.hierarchy[k]);}}
- if(cfg.competitions){guildState.competitions??={settings:{},events:{},activeId:null};guildState.competitions.settings??={};for(const [k,v] of Object.entries(cfg.competitions))if(v!==null)set(guildState.competitions.settings,k,v);}
- if(cfg.exams){guildState.examsV1??={settings:{reviewRoles:[]},exams:{},attempts:{},jobs:{}};guildState.examsV1.settings??={};for(const [k,v] of Object.entries(cfg.exams))if(v!==null)set(guildState.examsV1.settings,k,v);}
- if(cfg.boletins){guildState.boletins??={records:[],nextPrison:1,nextVehicle:1};for(const [k,v] of Object.entries(cfg.boletins))if(v!==null)set(guildState.boletins,k,v);}
+ if(cfg.meetings){guildState.meetingsV2??={items:{},logs:{},panel:null};const s=guildState.meetingsV2;s.panel??={};s.logs??={};set(s.panel,'channelId',cfg.meetings.noticeChannelId);set(s,'categoryId',cfg.meetings.categoryId);set(s.logs,'report',cfg.meetings.reportChannelId);}
+ if(cfg.hierarchy){guildState.hierarchy??={roles:[],managerRoles:[],showEmpty:false,count:true,titleStyle:'upper',publication:null,history:[],banner:true};for(const k of Object.keys(cfg.hierarchy)){if(k==='channelId'){if(cfg.hierarchy.channelId!==null)set(guildState.hierarchy,'publication',{...(guildState.hierarchy.publication||{}),channelId:cfg.hierarchy.channelId});}else if(k==='rankRoles')set(guildState.hierarchy,'roles',cfg.hierarchy.rankRoles);else if(cfg.hierarchy[k]!==null)set(guildState.hierarchy,k,cfg.hierarchy[k]);}}
+ if(cfg.competitions){guildState.competitions??={settings:{},events:{},activeId:null};guildState.competitions.settings??={};for(const [k,v] of Object.entries(cfg.competitions))set(guildState.competitions.settings,k,v);}
+ if(cfg.exams){guildState.examsV1??={settings:{reviewRoles:[]},exams:{},attempts:{},jobs:{}};guildState.examsV1.settings??={};for(const [k,v] of Object.entries(cfg.exams))set(guildState.examsV1.settings,k,v);}
+ if(cfg.boletins){guildState.boletins??={records:[],nextPrison:1,nextVehicle:1};for(const [k,v] of Object.entries(cfg.boletins))set(guildState.boletins,k,v);}
  return {changed,config:cfg};
 }
 function snapshot(g){
