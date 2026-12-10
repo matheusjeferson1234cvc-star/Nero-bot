@@ -15,7 +15,7 @@ const panelSync=require('./panel-sync');
 const memberSnapshot=require('./member-snapshot');
 const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
-const centralApiUrl=()=>String(centralApiUrl()||process.env.NERO_BOT_API||'').trim();
+const centralApiUrl=()=>String(process.env.CENTRAL_API_URL||process.env.NERO_BOT_API||'').trim();
 const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
 let running=false;
 let scheduled=null;
