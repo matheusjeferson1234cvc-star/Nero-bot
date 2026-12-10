@@ -89,8 +89,8 @@ async function banner(kind='hierarchy'){
  return new D.AttachmentBuilder(bannerCache.get(kind),{name:spec.name});
 }
 function gallery(c,name='nero-hierarquia.png',description='Central de Hierarquia Nero'){return c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+name).setDescription(description)));}
-async function panel(){
- const c=new D.ContainerBuilder().setAccentColor(0x8954DC);gallery(c);
+async function panel(s){
+ const c=new D.ContainerBuilder().setAccentColor(0x8954DC);if(s.bannerUrl)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(s.bannerUrl).setDescription('Nero Bot • Central de Hierarquia')));else gallery(c);
  c.addTextDisplayComponents(text('## 🏅 Central de Hierarquia\nGerencie as movimentações e consulte o efetivo da organização.')).addSeparatorComponents(sep());
  c.addTextDisplayComponents(text('**Movimentações de cargos**'));
  c.addActionRowComponents(row(btn('promote','Promover',B.Success),btn('demote','Rebaixar',B.Danger)));
@@ -98,7 +98,7 @@ async function panel(){
  c.addActionRowComponents(row(btn('inspect','Consultar',B.Primary),btn('preview','Efetivo',B.Primary),gear()));
  c.addActionRowComponents(row(new D.ButtonBuilder().setCustomId('hw:apply').setLabel('Aplicar advertência').setEmoji('⚠️').setStyle(B.Secondary)));
  c.addTextDisplayComponents(text('-# Nero Bot • Gestão de cargos'));
- return payload(c,false,[await banner()]);
+ return payload(c,false,s.bannerUrl?[]:[await banner()]);
 }
 function settings(s,g){
  const c=container('⚙️ Configurações de hierarquia');
@@ -139,7 +139,7 @@ const running=new Map(),timers=new Map();
 async function roster(g,s){const members=await memberSnapshot.fetchMembers(g);return buildRoster(rankIds(g,s),g.roles.cache,members,s.showEmpty);}
 function rosterContainer(s,sections,total,index,pageCount,withBanner=false,updatedAt=null){
  const c=new D.ContainerBuilder().setAccentColor(0x8954DC);
- if(withBanner)gallery(c,'nero-efetivo.png','Estrutura hierárquica — Efetivo Geral');
+ if(withBanner){if(s.bannerUrl)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(s.bannerUrl).setDescription('Estrutura hierárquica — Efetivo Geral')));else gallery(c,'nero-efetivo.png','Estrutura hierárquica — Efetivo Geral');}
  const title=s.titleStyle==='normal'?'Estrutura hierárquica':'ESTRUTURA HIERÁRQUICA';
  c.addTextDisplayComponents(text('## 🏅 '+title+'\n👥 **Efetivo geral: '+total+' '+(total===1?'membro':'membros')+'**'));
  for(const block of sections)c.addSeparatorComponents(sep()).addTextDisplayComponents(text(block));
@@ -147,7 +147,7 @@ function rosterContainer(s,sections,total,index,pageCount,withBanner=false,updat
  return c;
 }
 async function publicationPayload(s,sections,index,total,data,updatedAt){
- const files=index===0&&s.banner?[await banner('roster')]:[];
+ const files=index===0&&s.banner&&!s.bannerUrl?[await banner('roster')]:[];
  return payload(rosterContainer(s,sections,data.total,index,total,files.length>0,updatedAt),false,files);
 }
 async function refresh(g,force=false,newChannel=null){
@@ -156,9 +156,9 @@ async function refresh(g,force=false,newChannel=null){
  const s=state(g),old=s.publication;if(!old&&!newChannel)return;
  const ch=newChannel||await g.channels.fetch(old.channelId).catch(error=>{if(error?.code===10003)throw Error('O canal salvo para o Efetivo foi excluído ou não está acessível. Reconfigure o canal em /painelhierarquia.');throw error;});ensure(ch?.send,'Canal do efetivo inacessível.');
  const data=await roster(g,s),parts=v2Pages(data,s),updatedAt=Date.now();
- const hash=JSON.stringify(['roster-v2.2',data.total,parts,s.titleStyle,s.banner]);
+ const hash=JSON.stringify(['roster-v2.3',data.total,parts,s.titleStyle,s.banner,s.bannerUrl||null]);
  if(!force&&old?.hash===hash)return;
- const same=old?.channelId===ch.id&&old.model==='v2'&&old.banner===s.banner;
+ const same=old?.channelId===ch.id&&old.model==='v2'&&old.banner===s.banner&&old.bannerUrl===(s.bannerUrl||null);
  const ids=[];
  for(let n=0;n<parts.length;n++){
   const p=await publicationPayload(s,parts[n],n,parts.length,data,updatedAt);
@@ -174,7 +174,7 @@ async function refresh(g,force=false,newChannel=null){
   }else msg=await ch.send(p);
   ids.push(msg.id);
  }
- s.publication={channelId:ch.id,ids,model:'v2',banner:s.banner,hash,layout:'roster-v2.2'};store.save();
+ s.publication={channelId:ch.id,ids,model:'v2',banner:s.banner,bannerUrl:s.bannerUrl||null,hash,layout:'roster-v2.3'};store.save();
  if(old){const oldCh=old.channelId===ch.id?ch:await g.channels.fetch(old.channelId).catch(()=>null);
  for(const id of old.ids.filter(id=>!ids.includes(id)))if(oldCh)await oldCh.messages.delete(id).catch(()=>{});}
  })();
@@ -280,13 +280,14 @@ async function publishHierarchy(i,s){
    const recent=await ch.messages.fetch({limit:50}).catch(()=>null);
    msg=recent?.find(m=>isHierarchyPanel(m,i.client.user.id))||null;
   }
-  const p=await panel();
+  const p=await panel(s);
   if(msg){const edit={...p,attachments:[]};delete edit.flags;await msg.edit(edit);}
   else msg=await ch.send(p);
   s.adminPanels[ch.id]=msg.id;store.save();
   return '✅ Painel publicado ou atualizado.';
  }finally{panelLocks.delete(k);}
 }
+async function refreshAdminPanels(g){const s=state(g);for(const [channelId,messageId] of Object.entries(s.adminPanels||{})){const ch=await g.channels.fetch(channelId).catch(()=>null);if(!ch?.isTextBased())continue;const msg=await ch.messages.fetch(messageId).catch(()=>null);if(!msg||msg.author?.id!==g.client.user.id)continue;const p=await panel(s),edit={...p,attachments:[]};delete edit.flags;await msg.edit(edit);}return true;}
 async function handle(i){
  if(await discipline.handle(i))return true;
  const command=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName);
@@ -360,4 +361,4 @@ function install(client){
  ready.register(client,()=>{for(const g of client.guilds.cache.values())schedule(g);});
  const timer=setInterval(()=>{for(const g of client.guilds.cache.values())if(state(g).publication)schedule(g);for(const [k,v] of sessions)if(Date.now()-v.time>600000)sessions.delete(k);},300000);timer.unref?.();
 }
-module.exports={commands,handle,install,refresh};
+module.exports={commands,handle,refreshAdminPanels,install,refresh};
