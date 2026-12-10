@@ -76,17 +76,24 @@ async function pullSiteSettings(guild,g){
  }else if(g.recruitmentV2){
   requestRecruitmentUpdate(guild.client,guild.id,1200);
  }
- let changed=false;
+ let changed=false,moduleChanged=false;
  if(reply.botConfig){
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
-  changed=result.changed;
-  if(result.applied)store.save();
+  const moduleResult=siteModuleConfig.apply(g,reply.botConfig.modules||{});
+  moduleChanged=moduleResult.changed;
+  changed=result.changed||moduleChanged;
+  if(result.applied||moduleChanged)store.save();
   // Retentar a confirmação em cada ciclo caso a rede tenha falhado na última.
   if(Number.isInteger(reply.configRevision)&&reply.configRevision>0){
    try{await post({type:'config-ack',guildId:guild.id,revision:reply.configRevision})}
    catch(e){console.warn('[Configuração web] Confirmação pendente:',e.message)}
   }
  }
+ if(moduleChanged&&g.neroModules?.panels?.support?.channelId&&g.neroModules.panels.support.messageId){
+  try{const ref=g.neroModules.panels.support,ch=await guild.channels.fetch(ref.channelId),msg=await ch.messages.fetch(ref.messageId);if(msg.author.id===guild.client.user.id)await msg.edit({...neroModules.supportPanel(guild,ref),attachments:[]});}
+  catch(e){console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado:',e.message);}
+ }
+ if(moduleChanged&&g.hierarchy?.publication?.channelId){try{await hierarchy.refresh(guild);}catch(e){console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado:',e.message);}}
  if(changed&&g.settings.panel.published?.channelId){
   try{
    const ref=g.settings.panel.published;
