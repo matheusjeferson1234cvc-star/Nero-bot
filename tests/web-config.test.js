@@ -55,3 +55,21 @@ test('configuração parcial de justificativas pelo site preserva os demais ajus
  assert.deepEqual(g.settings.shifts.noite.roleIds,before.roles);
  assert.equal(g.settings.panel.title,before.panel);
 });
+
+test('converte horas do contrato do site em minutos obrigatórios no bot',()=>{
+ const g=core.defaultGuild();
+ const incoming=schema.normalize(g.settings);
+ delete incoming.mandatoryMinutes;
+ incoming.requiredHours=3;
+ const result=web.apply(g,incoming,3);
+ assert.equal(result.applied,true);
+ assert.equal(g.settings.mandatoryMinutes,180);
+});
+test('aceita o nome antigo presenceChannelId para o canal de relatórios',()=>{
+ const g=core.defaultGuild();
+ const incoming=schema.normalize(g.settings);
+ incoming.presenceChannelId='555555555555555555';
+ const result=web.apply(g,incoming,4);
+ assert.equal(result.changed,true);
+ assert.equal(g.settings.presenceLogChannelId,'555555555555555555');
+});
