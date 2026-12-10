@@ -15,6 +15,11 @@ const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
 let running=false;
 let scheduled=null;
+// O snapshot completo de membros é caro no Gateway. Atualizamos no máximo a cada 15 minutos;
+// eventos individuais são enviados separadamente pela função syncMember.
+const memberSnapshotAt=new Map();
+const MEMBER_SNAPSHOT_TTL=15*60*1000;
+const memberSyncTimers=new Map();
 // Solicitar sincronização antecipada após alterações reais, sem enviar uma consulta por clique.
 function requestUpdate(client,delayMs=7000){
  if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
@@ -85,7 +90,7 @@ function validateDisciplineRoles(guild,modules){
 async function pullSiteSettings(guild,g){
  const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
  const res=await fetch(url.replace(/\/$/,'')+'/api/bot-config?guildId='+encodeURIComponent(guild.id),{headers:{'X-Bot-Secret':secret},signal:AbortSignal.timeout(12000)});
- if(!res.ok)throw Error('Folgas HTTP '+res.status);
+ if(!res.ok)throw Error('API bot-config HTTP '+res.status+': '+(await res.text()).slice(0,180));
  const reply=await res.json();if(!reply||!reply.timeOff)throw Error('Configuração de folgas ausente');
  g.siteOff={data:reply.timeOff,syncedAt:Date.now()};
  if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
@@ -150,7 +155,14 @@ function modulesSnapshot(g){
 }
 async function syncOne(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
- const all=await guild.members.fetch();
+ let all;
+ const lastSnapshot=memberSnapshotAt.get(guild.id)||0;
+ if(!guild.members.cache.size||Date.now()-lastSnapshot>=MEMBER_SNAPSHOT_TTL){
+  all=await guild.members.fetch();
+  memberSnapshotAt.set(guild.id,Date.now());
+ }else{
+  all=guild.members.cache;
+ }
  const relevant=[...all.values()].filter(m=>!m.user.bot);
  if(attendance.rosterSnapshot(g,relevant))store.save();
  await post({type:'guild',guildId:guild.id,name:guild.name});
@@ -181,14 +193,30 @@ async function syncAll(client){
  if(running||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
  running=true;try{for(const guild of client.guilds.cache.values())try{await syncOne(guild)}catch(e){console.error(`[Central de Horas] ${guild.id}:`,e.message)}}finally{running=false}
 }
+async function syncMember(member){
+ if(!member?.guild||member.user?.bot||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
+ const guildId=member.guild.id;
+ const row={userId:member.id,displayName:member.displayName,avatarUrl:member.displayAvatarURL({size:128}),roleIds:[...member.roles.cache.keys()]};
+ try{await post({type:'member',guildId,...row});}
+ catch(e){console.warn('[Central de Horas] Atualização individual de membro pendente:',guildId,e.message);}
+}
+function scheduleMemberSync(member){
+ if(!member?.guild)return;
+ const key=member.guild.id+':'+member.id,old=memberSyncTimers.get(key);
+ if(old)clearTimeout(old);
+ const timer=setTimeout(()=>{memberSyncTimers.delete(key);syncMember(member).catch(e=>console.warn('[Central de Horas] Membro:',e.message));},1500);
+ timer.unref?.();memberSyncTimers.set(key,timer);
+}
 function install(client){
  client.once('clientReady',()=>{syncAll(client).catch(console.error);const timer=setInterval(()=>syncAll(client).catch(console.error),60000);timer.unref?.()});
- client.on('guildMemberUpdate',()=>{setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
- client.on('guildCreate',()=>{setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
+ // Não refazer a sincronização completa dos três servidores a cada alteração de cargo.
+ client.on('guildMemberUpdate',(_before,after)=>scheduleMemberSync(after));
+ client.on('guildMemberAdd',member=>scheduleMemberSync(member));
+ client.on('guildCreate',guild=>{memberSnapshotAt.delete(guild.id);setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
 }
 async function pushJustification(guildId,justification){
  if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
 }
-module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification};
+module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification,syncMember};
