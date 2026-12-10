@@ -319,7 +319,21 @@ async function closeDaily(client){
   finally{closing.delete(guild.id);}
  }
 }
+let panelSyncRunning=false;
+async function syncPanels(client){
+ if(panelSyncRunning)return;
+ panelSyncRunning=true;
+ try{
+  for(const guild of client.guilds.cache.values()){
+   try{
+    const config=(await request(guild.id)).config||{};
+    await refreshPanel(guild,config);
+   }catch(e){console.warn('[Metas] Atualização do painel pendente:',guild.id,e.message);}
+  }
+ }finally{panelSyncRunning=false;}
+}
 function install(client){
  const timer=setInterval(()=>closeDaily(client).catch(e=>console.error('[Metas]',e.message)),30000);timer.unref?.();
+ const panelTimer=setInterval(()=>syncPanels(client).catch(e=>console.error('[Metas] Sincronização visual:',e.message)),60000);panelTimer.unref?.();
 }
 module.exports={command,commands:[command],handle,install,panel,apiBase};
