@@ -35,6 +35,20 @@ function record(x){
  return card('GESTÃO • '+safe(x.title),body,rows);
 }
 function config(s){return card('CONFIGURAÇÕES DE REUNIÕES','**Canal de avisos:** '+(s.panel?.channelId?'<#'+s.panel.channelId+'>':'Não definido'),[row(new D.ChannelSelectMenuBuilder().setCustomId('m42:noticeChannel').setPlaceholder('Selecionar canal de avisos').addChannelTypes(D.ChannelType.GuildText)),row(b('logs','Criar logs'),b('refreshNotices','Atualizar avisos antigos'))]);}
+async function publishPanel(guild){
+ const s=state(guild),ref=s.panel??(s.panel={});
+ if(!ref.channelId)throw Error('Configure o canal de avisos antes de publicar a Central de Reuniões.');
+ const channel=await guild.channels.fetch(ref.channelId);
+ if(!channel||channel.guildId!==guild.id||channel.type!==D.ChannelType.GuildText||!channel.send)throw Error('O canal de publicação das reuniões é inválido ou não aceita mensagens.');
+ let previous=null;
+ if(ref.messageId)previous=await channel.messages.fetch(ref.messageId).catch(err=>{if(Number(err?.code??err?.rawError?.code)===10008||Number(err?.status)===404)return null;throw err;});
+ const payload=main(s);
+ let published;
+ if(previous&&previous.author?.id===guild.client.user.id){const {files,...body}=payload;published=await previous.edit({...body,files,attachments:[]});}
+ else published=await channel.send(payload);
+ ref.messageId=published.id;store.save();
+ return {channelId:channel.id,messageId:published.id,updated:published.id===previous?.id};
+}
 function modal(key,title,fields){const m=new D.ModalBuilder().setCustomId('m42:'+key).setTitle(title);for(const [n,l,max] of fields)m.addComponents(row(new D.TextInputBuilder().setCustomId(n).setLabel(l).setRequired(true).setMaxLength(max).setStyle(max>100?D.TextInputStyle.Paragraph:D.TextInputStyle.Short)));return m;}
 const field=(i,k)=>i.fields.getTextInputValue(k).trim();
 
@@ -137,4 +151,4 @@ const [action,k,a]=old?[custom.includes(':new:')?'new':'mine']:custom==='just:op
  else throw Error('Ação desconhecida.');
  }catch(e){console.warn('[Reuniões V2]',e.message);try{await reply(i,'⚠️ '+e.message);}catch{}}return true;
 }
-module.exports={command,presenceCommand,handle,classify,notice,record};
+module.exports={command,presenceCommand,handle,classify,notice,record,publishPanel};
