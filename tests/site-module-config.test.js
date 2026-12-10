@@ -53,3 +53,28 @@ test('publicação da Central de Reuniões é uma solicitação idempotente e n�
  assert.equal(JSON.stringify(snapshot).includes(request),false);
  assert.equal(g.meetingsV2.items.m1.id,'m1');
 });
+
+test('aplica e exporta banners independentes sem misturar servidores nem apagar histórico',()=>{
+ const urls={support:'https://assets.example.com/support.png',meetings:'https://assets.example.com/meetings.webp',hierarchy:'https://assets.example.com/hierarchy.jpg',competitions:'https://assets.example.com/competitions.gif',boletins:'https://assets.example.com/boletins.png'};
+ const g={neroModules:{panels:{support:{channelId:channel,messageId:'support-msg'}}},meetingsV2:{items:{m1:{id:'m1'}},panel:{channelId:channel},logs:{}},hierarchy:{roles:[role],adminPanels:{[channel]:'hierarchy-msg'}},competitions:{settings:{},events:{e1:{id:'e1'}}},boletins:{records:[{id:'b1'}]}};
+ const cfg={support:{bannerUrl:urls.support},meetings:{noticeChannelId:channel,categoryId:category,reportChannelId:channel,bannerUrl:urls.meetings},hierarchy:{managerRoles:[],rankRoles:[role],showEmpty:false,count:true,titleStyle:'upper',order:'discord',banner:true,bannerUrl:urls.hierarchy,channelId:channel},competitions:{announce:channel,logs:channel,winners:channel,roleIds:[role],dm:true,warn:true,bannerUrl:urls.competitions},boletins:{prisonChannelId:channel,vehicleChannelId:channel,prisonRoleId:role,vehicleRoleId:role,bannerUrl:urls.boletins}};
+ modules.apply(g,cfg);
+ assert.equal(g.neroModules.panels.support.bannerUrl,urls.support);
+ assert.equal(g.meetingsV2.bannerUrl,urls.meetings);
+ assert.equal(g.meetingsV2.panel.sitePublishPending,true);
+ assert.equal(g.hierarchy.bannerUrl,urls.hierarchy);
+ assert.equal(g.hierarchy.sitePanelRefreshPending,true);
+ assert.equal(g.competitions.settings.bannerUrl,urls.competitions);
+ assert.equal(g.boletins.bannerUrl,urls.boletins);
+ const snap=modules.snapshot(g);
+ for(const key of Object.keys(urls))assert.equal(snap[key==='support'?'support':key].bannerUrl,urls[key]);
+ assert.equal(g.meetingsV2.items.m1.id,'m1');assert.equal(g.competitions.events.e1.id,'e1');assert.equal(g.boletins.records[0].id,'b1');
+});
+test('remover banner do site restaura o padrão sem preservar a URL antiga da hierarquia',()=>{
+ const g={hierarchy:{bannerUrl:'https://assets.example.com/old.png',roles:[],managerRoles:[],banner:true},meetingsV2:{panel:{},items:{},logs:{},bannerUrl:'https://assets.example.com/old.png'}};
+ modules.apply(g,{hierarchy:{managerRoles:[],rankRoles:[],showEmpty:false,count:true,titleStyle:'upper',order:'discord',banner:true,bannerUrl:null,channelId:null},meetings:{noticeChannelId:null,categoryId:null,reportChannelId:null,bannerUrl:null}});
+ assert.equal(g.hierarchy.bannerUrl,null);
+ assert.equal(g.hierarchy.sitePanelRefreshPending,true);
+ assert.equal(g.meetingsV2.bannerUrl,null);
+ assert.equal(g.meetingsV2.panel.sitePublishPending,true);
+});
