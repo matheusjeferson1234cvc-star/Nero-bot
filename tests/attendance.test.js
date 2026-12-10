@@ -57,3 +57,15 @@ test('avaliação usa meta global de 3h em todos os turnos',()=>{
  core.finish(c,'1',t+150*60000);
  assert.equal(a.evaluation(x,{date:'2026-11-10',shift:'tarde',userId:'1',tz:'America/Sao_Paulo',off:{weekly:{all:[0]},dates:[]}}).status,'incompleta');
 });
+
+test('justificativa geral cobre qualquer turno no bate-ponto',()=>{
+ const x=g(),base={userId:'12345',date:'2026-11-09',shift:'geral'};
+ x.justifications.J1={...base,status:'pending'};
+ for(const shift of ['manha','tarde','noite','madrugada']){
+  assert.equal(a.evaluation(x,{date:base.date,shift,userId:base.userId,tz:'America/Sao_Paulo',off:{weekly:{all:[]},dates:[]}}).status,'pendente');
+ }
+ x.justifications.J1.status='approved';
+ for(const shift of ['manha','tarde','noite','madrugada']){
+  assert.equal(a.evaluation(x,{date:base.date,shift,userId:base.userId,tz:'America/Sao_Paulo',off:{weekly:{all:[]},dates:[]}}).status,'justificada');
+ }
+});
