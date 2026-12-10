@@ -60,9 +60,19 @@ function cardsFor(g){
  }
  return result;
 }
-function validatePrivateModuleLogs(guild,modules){
- const targets=[['Atendimento',modules.support?.logChannelId],['Provas',modules.exams?.logs],['Competições',modules.competitions?.logs]].filter(([,id])=>id);
- for(const [name,id] of targets){const channel=guild.channels.cache.get(id);if(!channel||channel.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel))throw Error('O canal de logs de '+name+' precisa ser privado para @everyone.');}
+function validateModulePermissions(guild,modules){
+ const textTargets=[
+  ['logs de Atendimento',modules.support?.logChannelId],['avisos de Reuniões',modules.meetings?.noticeChannelId],['relatórios de Reuniões',modules.meetings?.reportChannelId],
+  ['publicação da Hierarquia',modules.hierarchy?.channelId],['anúncios de Competições',modules.competitions?.announce],['logs de Competições',modules.competitions?.logs],['resultados de Competições',modules.competitions?.winners],
+  ['logs de Provas',modules.exams?.logs],['aprovações de Provas',modules.exams?.approved],['reprovações de Provas',modules.exams?.rejected],
+  ['boletins de prisão',modules.boletins?.prisonChannelId],['apreensões de veículo',modules.boletins?.vehicleChannelId]
+ ].filter(([,id])=>id);
+ const categoryTargets=[['tickets de Atendimento',modules.support?.categoryId],['Reuniões',modules.meetings?.categoryId],['tickets de Provas',modules.exams?.category]].filter(([,id])=>id);
+ const bot=guild.members.me||guild.client.user;
+ for(const [name,id] of textTargets){const channel=guild.channels.cache.get(id),perms=channel?.permissionsFor(bot);if(!channel||!perms?.has(PermissionFlagsBits.ViewChannel)||!perms.has(PermissionFlagsBits.SendMessages))throw Error('O Nero precisa de Ver canal e Enviar mensagens no canal de '+name+'.');}
+ for(const [name,id] of categoryTargets){const channel=guild.channels.cache.get(id),perms=channel?.permissionsFor(bot);if(!channel||!perms?.has(PermissionFlagsBits.ViewChannel)||!perms.has(PermissionFlagsBits.ManageChannels))throw Error('O Nero precisa de Ver canal e Gerenciar canais na categoria de '+name+'.');}
+ const privateTargets=[['Atendimento',modules.support?.logChannelId],['Provas',modules.exams?.logs],['Competições',modules.competitions?.logs]].filter(([,id])=>id);
+ for(const [name,id] of privateTargets){const channel=guild.channels.cache.get(id);if(channel?.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel))throw Error('O canal de logs de '+name+' precisa ser privado para @everyone.');}
 }
 async function pullSiteSettings(guild,g){
  const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
@@ -84,7 +94,7 @@ async function pullSiteSettings(guild,g){
  let changed=false,moduleChanged=false;
  if(reply.botConfig){
   const moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
-  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);validatePrivateModuleLogs(guild,moduleConfig);}
+  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);validateModulePermissions(guild,moduleConfig);}
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
   const moduleResult=siteModuleConfig.apply(g,moduleConfig);
   moduleChanged=moduleResult.changed;
