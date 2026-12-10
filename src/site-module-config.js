@@ -7,7 +7,6 @@ const SID=/^\d{15,25}$/;
 const object=(v,name)=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error(name+' inválido');return v;};
 const id=(v,name)=>{if(v===null||v===undefined||v==='')return null;if(typeof v!=='string'||!SID.test(v))throw Error(name+' inválido');return v;};
 const ids=(v,max,name)=>{if(!Array.isArray(v)||v.length>max||v.some(x=>typeof x!=='string'||!SID.test(x))||new Set(v).size!==v.length)throw Error(name+' inválidos');return [...v];};
-const idsFn=(v,max,name)=>ids(v,max,name);
 const bool=(v,fallback,name)=>{if(v===undefined)return fallback;if(typeof v!=='boolean')throw Error(name+' inválido');return v;};
 const str=(v,fallback,max,name)=>{if(v===undefined)return fallback;if(typeof v!=='string'||v.length>max)throw Error(name+' inválido');return v;};
 const https=(v,name)=>{if(v==null||v==='')return null;try{const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||v.length>500)throw Error();return u.toString();}catch{throw Error(name+' precisa ser uma URL HTTPS válida');}};
@@ -51,7 +50,7 @@ function assertResources(config,roles,channels,guildId){
  const text=[0,5],category=[4];
  if(config.support){checkRoles(config.support.roleIds);for(const o of config.support.options||[])checkRoles(o.roleIds);checkChannels([[config.support.categoryId,category],[config.support.logChannelId,text],...(config.support.options||[]).map(o=>[o.categoryId,category])]);}
  if(config.meetings)checkChannels([[config.meetings.noticeChannelId,text],[config.meetings.reportChannelId,text],[config.meetings.categoryId,category]]);
- if(config.hierarchy){checkRoles(config.hierarchy.managerRoles);checkChannels([[config.hierarchy.channelId,text]]);}
+ if(config.hierarchy){checkRoles(config.hierarchy.managerRoles);checkRoles(config.hierarchy.rankRoles);checkChannels([[config.hierarchy.channelId,text]]);if(config.hierarchy.warnings){checkRoles(config.hierarchy.warnings.managerRoles);checkRoles(config.hierarchy.warnings.roleIds.filter(Boolean));checkChannels([[config.hierarchy.warnings.publicationChannelId,text]]);}}
  if(config.competitions){checkRoles(config.competitions.roleIds);checkChannels([[config.competitions.announce,text],[config.competitions.logs,text],[config.competitions.winners,text]]);}
  if(config.exams){checkRoles(config.exams.reviewRoles);checkChannels([[config.exams.category,category],[config.exams.logs,text],[config.exams.approved,text],[config.exams.rejected,text]]);}
  if(config.boletins){checkRoles([config.boletins.prisonRoleId,config.boletins.vehicleRoleId].filter(Boolean));checkChannels([[config.boletins.prisonChannelId,text],[config.boletins.vehicleChannelId,text]]);}
