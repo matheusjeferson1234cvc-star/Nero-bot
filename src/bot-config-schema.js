@@ -20,7 +20,7 @@ function normalizeWelcome(input){
   const gif=item.gif||null, roleId=k==='join'?(item.roleId||null):null;
   if(roleId!==null&&!snowflake(roleId))throw Error('Cargo de entrada inválido');
   if(typeof title!=='string'||!title.trim()||title.length>100||typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color)||typeof avatar!=='boolean'||typeof banner!=='boolean')throw Error('Visual de entrada e saída inválido');
-  if(gif!==null){try{if(typeof gif!=='string'||gif.length>500)throw Error('url');const u=new URL(gif);if(u.protocol!=='https:'||!u.pathname.toLowerCase().endsWith('.gif')||u.username||u.password)throw Error('url');}catch{throw Error('Informe um link HTTPS direto para o GIF.');}}
+  if(gif!==null){try{if(typeof gif!=='string'||gif.length>500)throw Error('url');const u=new URL(gif);if(u.protocol!=='https:'||! /\\.(png|jpe?g|webp|gif)$/i.test(u.pathname)||u.username||u.password)throw Error('url');}catch{throw Error('Informe um link HTTPS direto para o GIF.');}}
   out[k]={enabled,channelId,message:message.trim(),title:title.trim(),color,avatar,banner,gif,roleId};
  }
  return out;
