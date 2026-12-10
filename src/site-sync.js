@@ -115,10 +115,13 @@ async function pullSiteSettings(guild,g){
  g.siteOff={data:reply.timeOff,syncedAt:Date.now()};
 if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
   const local=g.recruitmentV2,remoteAt=Date.parse(reply.recruitmentV2UpdatedAt||'')||0,localAt=Date.parse(local?.updatedAt||'')||0;
-  if(!local||(!localAt&&remoteAt)){
+  if(!local||remoteAt>localAt){
    g.recruitmentV2={...reply.recruitmentV2,applications:local?.applications||{},panel:local?.panel||null,updatedAt:reply.recruitmentV2UpdatedAt||new Date().toISOString()};
-   store.save();console.log('[Recrutamento] Configuração inicial migrada para o Nero Bot:',guild.id);
-  }else if(localAt!==remoteAt){
+   store.save();
+   console.log('[Recrutamento] Configuração mais recente do site aplicada no Nero Bot:',guild.id);
+   try{await require('./recruitment-v2').refreshPublicPanel(guild.client,guild.id,g.recruitmentV2);}
+   catch(e){console.warn('[Recrutamento] Configuração aplicada, mas o painel público ainda não foi atualizado:',e.message);}
+  }else if(localAt>remoteAt){
    requestRecruitmentUpdate(guild.client,guild.id,1200);
   }
  }else if(g.recruitmentV2){
