@@ -30,6 +30,20 @@ async function post(data){
  const res=await fetch(url.replace(/\/$/,'')+'/api/bot-sync',{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
  if(!res.ok)throw Error('HTTP '+res.status+': '+(await res.text()).slice(0,100));
 }
+const recruitmentTimers=new Map();
+function requestRecruitmentUpdate(client,guildId,delayMs=1800){
+ if(!client||!guildId||!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
+ const key=String(guildId),old=recruitmentTimers.get(key);if(old)clearTimeout(old);
+ const timer=setTimeout(async()=>{
+  recruitmentTimers.delete(key);
+  try{
+   const config=store.get(key).recruitmentV2;if(!config)return;
+   const updatedAt=config.updatedAt||new Date().toISOString();config.updatedAt=updatedAt;store.save();
+   await post({type:'recruitment-v2-settings',guildId:key,config:{open:config.open!==false,categoryId:config.categoryId||null,reportChannelId:config.reportChannelId||null,announcementChannelId:config.announcementChannelId||null,approvedRoleIds:Array.isArray(config.approvedRoleIds)?config.approvedRoleIds:[],removeRoleIds:Array.isArray(config.removeRoleIds)?config.removeRoleIds:[],recruiterRoleId:config.recruiterRoleId||null,requireImage:!!config.requireImage,questions:Array.isArray(config.questions)?config.questions.slice(0,30):[]},updatedAt});
+  }catch(e){console.warn('[Recrutamento] Sincronização com o site pendente:',e.message);}
+ },Math.max(500,Math.min(30000,Number(delayMs)||1800)));
+ timer.unref?.();recruitmentTimers.set(key,timer);return true;
+}
 function cardsFor(g){
  const now=Date.now();const result=[];
  for(const card of Object.values(g.cards)){
@@ -48,6 +62,13 @@ async function pullSiteSettings(guild,g){
  if(!res.ok)throw Error('Folgas HTTP '+res.status);
  const reply=await res.json();if(!reply||!reply.timeOff)throw Error('Configuração de folgas ausente');
  g.siteOff={data:reply.timeOff,syncedAt:Date.now()};
+ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
+  const local=g.recruitmentV2,remoteAt=Date.parse(reply.recruitmentV2UpdatedAt||'')||0,localAt=Date.parse(local?.updatedAt||'')||0;
+  if(!local||remoteAt>localAt){
+   g.recruitmentV2={...reply.recruitmentV2,applications:local?.applications||{},panel:local?.panel||null,updatedAt:reply.recruitmentV2UpdatedAt||new Date().toISOString()};
+   store.save();console.log('[Recrutamento] Configurações recebidas do Nero Site:',guild.id);
+  }
+ }
  let changed=false;
  if(reply.botConfig){
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
@@ -129,4 +150,4 @@ async function pushJustification(guildId,justification){
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
 }
-module.exports={install,syncAll,requestUpdate,cardsFor,pushJustification};
+module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification};
