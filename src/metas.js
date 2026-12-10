@@ -321,4 +321,4 @@ async function closeDaily(client){
 function install(client){
  const timer=setInterval(()=>closeDaily(client).catch(e=>console.error('[Metas]',e.message)),30000);timer.unref?.();
 }
-module.exports={command,commands:[command],handle,install,panel};
+module.exports={command,commands:[command],handle,install,panel,apiBase};
