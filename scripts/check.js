@@ -27,3 +27,5 @@ if(!recruitment.includes('PARABÉNS PELA APROVAÇÃO!')||!recruitment.includes('
 if(!recruitment.includes('Só poderá abrir outra depois que a equipe registrar sua aprovação ou reprovação.'))throw Error('Regra de inscrição única pendente ausente.');
 if(recruitment.includes('limite de 20 perguntas'))throw Error('Limite antigo de perguntas ainda está ativo.');
 console.log('✅ Verificação estática: sintaxe, estrutura, GIF, botões, intents, comandos e recrutamento V2 com 30 perguntas.');
+// O pacote só é considerado válido depois dos testes automatizados de comportamento.
+cp.execFileSync(process.execPath,['--test'],{cwd:root,stdio:'inherit'});
