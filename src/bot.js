@@ -36,6 +36,9 @@ const result=await detectMessageContent(token);
 if(result.enabled)console.log('[Provas] Leitura de mensagens autorizada pelo Discord e solicitada no Gateway.');
 else console.warn('[Provas] Leitura de mensagens indisponível: '+result.reason+'. Confira Message Content Intent no Developer Portal e reinicie.');
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
+// Os módulos independentes registram listeners clientReady únicos para iniciar seus próprios ciclos.
+// O total acima do padrão de 10 é intencional; cada módulo registra apenas uma vez na inicialização.
+client.setMaxListeners(25);
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
