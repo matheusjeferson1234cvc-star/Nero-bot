@@ -67,6 +67,8 @@ async function pullSiteSettings(guild,g){
   if(!local||remoteAt>localAt){
    g.recruitmentV2={...reply.recruitmentV2,applications:local?.applications||{},panel:local?.panel||null,updatedAt:reply.recruitmentV2UpdatedAt||new Date().toISOString()};
    store.save();console.log('[Recrutamento] Configurações recebidas do Nero Site:',guild.id);
+  }else if(localAt>remoteAt){
+   requestRecruitmentUpdate(guild.client,guild.id,1200);
   }
  }else if(g.recruitmentV2){
   requestRecruitmentUpdate(guild.client,guild.id,1200);
