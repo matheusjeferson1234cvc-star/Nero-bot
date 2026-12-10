@@ -8,21 +8,6 @@ const commands=[command],drafts=new Map();
 const key=i=>i.guildId+':'+i.user.id;
 const safe=v=>String(v||'—').replaceAll('@','@​').slice(0,1400);
 const money=v=>'R$ '+Number(v||0).toLocaleString('pt-BR');
-async function syncWebsiteConfig(guildId){
- if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return;
- const base=String(process.env.CENTRAL_API_URL).replace(/\/$/,'');
- const response=await fetch(base+'/api/metas?guildId='+encodeURIComponent(guildId)+'&source=bot',{
-  headers:{'X-Bot-Secret':process.env.BOT_SYNC_SECRET},signal:AbortSignal.timeout(10000)
- });
- if(!response.ok)throw Error('Sincronização dos Boletins falhou (HTTP '+response.status+')');
- const payload=await response.json(),remote=payload.config?.boletins;
- if(!remote)return;
- const s=config(store.get(guildId));
- for(const key of ['prisonChannelId','vehicleChannelId','prisonRoleId','vehicleRoleId']){
-  if(Object.prototype.hasOwnProperty.call(remote,key))s[key]=remote[key]||null;
- }
- store.save();
-}
 function config(g){g.boletins??={};const s=g.boletins;if(!s.prisonChannelId&&s.outputChannelId)s.prisonChannelId=s.outputChannelId;s.prisonChannelId??=null;s.vehicleChannelId??=null;s.prisonRoleId??=null;s.vehicleRoleId??=null;s.records=Array.isArray(s.records)?s.records:[];s.nextPrison=Number.isInteger(s.nextPrison)&&s.nextPrison>0?s.nextPrison:1;s.nextVehicle=Number.isInteger(s.nextVehicle)&&s.nextVehicle>0?s.nextVehicle:1;return s;}
 function admin(i){return Boolean(i.memberPermissions?.has(PermissionFlagsBits.ManageGuild));}
 async function allowed(i,type){if(admin(i))return true;const s=config(store.get(i.guildId)),role=type==='BP'?s.prisonRoleId:s.vehicleRoleId;if(!role)return true;const m=await i.guild.members.fetch(i.user.id);return m.roles.cache.has(role);}
@@ -35,9 +20,8 @@ function quantitiesFrom(items){const out={};for(const part of String(items||'').
 function calcText(r){return r.articles.map(a=>'• **Art. '+a.id+' — '+a.name+'** · '+Math.min(Number(a.normal)||0,Number(a.reduced??a.normal)||0)+' min').join('\n')+'\n\n**Pena final:** '+r.minutes+' minutos\n**Multa:** '+money(r.fine)+'\n**Fiança:** '+money(r.bail);}
 async function publish(i,type,title,body,images){const s=config(store.get(i.guildId)),channelId=type==='BP'?s.prisonChannelId:s.vehicleChannelId;if(!channelId)return i.update(ui.output('⚠️ CONFIGURAÇÃO PENDENTE','O canal deste tipo ainda não foi configurado. Peça a um administrador para abrir a engrenagem ⚙️ no painel.'));let ch;try{ch=await i.guild.channels.fetch(channelId);}catch{}if(!ch?.isTextBased()||!ch.send)return i.update(ui.output('⚠️ CANAL INDISPONÍVEL','O canal configurado não está acessível. Revise as configurações do painel.'));await i.deferUpdate();const protocol=(type==='BP'?'BP-':'AV-')+String(type==='BP'?s.nextPrison++:s.nextVehicle++).padStart(6,'0');const createdAt=Date.now(),actorId=i.user.id;const full='**Protocolo:** '+protocol+'\n**Data:** '+new Date(createdAt).toLocaleString('pt-BR')+'\n**Responsável pelo registro:** <@'+actorId+'>\n\n'+body;await ch.send(ui.output(title,full,images));s.records.push({protocol,type:type==='BP'?'Boletim de prisão':'Apreensão de veículo',actorId,createdAt,channelId:ch.id,summary:String(body).replace(/\*\*/g,'').slice(0,300),images});if(s.records.length>200)s.records=s.records.slice(-200);store.save();drafts.delete(key(i));return i.editReply(ui.output('✅ PUBLICAÇÃO CONCLUÍDA','O registro **'+protocol+'** foi publicado com sucesso em <#'+ch.id+'>.\n\nEsta janela foi finalizada e não há mais nenhuma etapa pendente.'));}
 async function handle(i){
- if(i.isChatInputCommand()&&i.commandName==='painelboletim'){if(!admin(i))return reply(i,{content:'Somente administradores podem publicar o painel.'});try{await syncWebsiteConfig(i.guildId)}catch(e){console.warn('[Boletins] Sincronização do site:',e.message)}const g=store.get(i.guildId);config(g);if(!i.channel?.send)return reply(i,{content:'Não foi possível publicar neste canal.'});const msg=await i.channel.send(ui.panel());g.boletins.panel={channelId:i.channel.id,messageId:msg.id};store.save();return reply(i,{content:'✅ Central de Boletins publicada. Configure canais e cargos pela engrenagem ⚙️.'});}
+ if(i.isChatInputCommand()&&i.commandName==='painelboletim'){if(!admin(i))return reply(i,{content:'Somente administradores podem publicar o painel.'});const g=store.get(i.guildId);config(g);if(!i.channel?.send)return reply(i,{content:'Não foi possível publicar neste canal.'});const msg=await i.channel.send(ui.panel());g.boletins.panel={channelId:i.channel.id,messageId:msg.id};store.save();return reply(i,{content:'✅ Central de Boletins publicada. Configure canais e cargos pela engrenagem ⚙️.'});}
  if(!i.customId?.startsWith('bl:'))return false;
- try{await syncWebsiteConfig(i.guildId)}catch(e){console.warn('[Boletins] Sincronização do site:',e.message)}
  const parts=i.customId.split(':'),action=parts[1],arg=parts[2],page=Number(parts[3]||0),s=config(store.get(i.guildId));
  if(i.isButton()){
   if(action==='home')return reply(i,ui.panel());
