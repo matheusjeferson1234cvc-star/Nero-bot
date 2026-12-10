@@ -14,7 +14,7 @@ const panelSync=require('./panel-sync');
 const memberSnapshot=require('./member-snapshot');
 const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
-const apiBase=value=>String(value||'').trim().replace(/\\/+$/,'').replace(/\\/api$/i,'');
+const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
 let running=false;
 let scheduled=null;
 // O snapshot completo de membros é caro no Gateway. Atualizamos no máximo a cada 15 minutos;
@@ -39,7 +39,7 @@ function requestUpdate(client,delayMs=7000){
 async function post(data){
  const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
  if(!url||!secret)return;
- const res=await fetch(url.replace(/\/$/,'')+'/api/bot-sync',{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
+ const res=await fetch(apiBase(url)+'/api/bot-sync',{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
  if(!res.ok)throw Error('HTTP '+res.status+': '+(await res.text()).slice(0,100));
 }
 const recruitmentTimers=new Map();
@@ -96,7 +96,7 @@ async function pullSiteSettings(guild,g){
  // sem disparar várias sincronizações simultâneas para o mesmo servidor.
  for(let attempt=0;attempt<3;attempt++){
   try{
-   res=await fetch(url.replace(/\/$/,'')+'/api/bot-config?guildId='+encodeURIComponent(guild.id),{headers:{'X-Bot-Secret':secret},signal:AbortSignal.timeout(15000)});
+   res=await fetch(apiBase(url)+'/api/bot-config?guildId='+encodeURIComponent(guild.id),{headers:{'X-Bot-Secret':secret},signal:AbortSignal.timeout(15000)});
    if(res.ok)break;
    const detail=(await res.text()).slice(0,180);
    if(![429,502,503,504].includes(res.status)||attempt===2)throw Error('API bot-config HTTP '+res.status+': '+detail);
