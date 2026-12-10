@@ -72,7 +72,7 @@ function validateModulePermissions(guild,modules){
  const bot=guild.members.me||guild.client.user;
  for(const [name,id] of textTargets){const channel=guild.channels.cache.get(id),perms=channel?.permissionsFor(bot);if(!channel||!perms?.has(PermissionFlagsBits.ViewChannel)||!perms.has(PermissionFlagsBits.SendMessages))throw Error('O Nero precisa de Ver canal e Enviar mensagens no canal de '+name+'.');}
  for(const [name,id] of categoryTargets){const channel=guild.channels.cache.get(id),perms=channel?.permissionsFor(bot);if(!channel||!perms?.has(PermissionFlagsBits.ViewChannel)||!perms.has(PermissionFlagsBits.ManageChannels))throw Error('O Nero precisa de Ver canal e Gerenciar canais na categoria de '+name+'.');}
- const privateTargets=[['Atendimento',modules.support?.logChannelId],['Provas',modules.exams?.logs],['Competições',modules.competitions?.logs]].filter(([,id])=>id);
+ const privateTargets=[['Atendimento',modules.support?.logChannelId],['Reuniões',modules.meetings?.reportChannelId],['Provas',modules.exams?.logs],['Competições',modules.competitions?.logs]].filter(([,id])=>id);
  for(const [name,id] of privateTargets){const channel=guild.channels.cache.get(id);if(channel?.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel))throw Error('O canal de logs de '+name+' precisa ser privado para @everyone.');}
 }
 function validateDisciplineRoles(guild,modules){
