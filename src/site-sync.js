@@ -79,7 +79,9 @@ async function pullSiteSettings(guild,g){
  let changed=false,moduleChanged=false;
  if(reply.botConfig){
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
-  const moduleResult=siteModuleConfig.apply(g,reply.botConfig.modules||{});
+  const moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
+  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);}
+  const moduleResult=siteModuleConfig.apply(g,moduleConfig);
   moduleChanged=moduleResult.changed;
   changed=result.changed||moduleChanged;
   if(result.applied||moduleChanged)store.save();
