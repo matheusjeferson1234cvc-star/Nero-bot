@@ -1,4 +1,5 @@
 'use strict';
+const ready=require('./ready');
 // Sincronização de leitura para o painel, sem modificar a contagem do bot.
 const store=require('./store');
 const core=require('./core');
@@ -225,7 +226,7 @@ function scheduleMemberSync(member){
  timer.unref?.();memberSyncTimers.set(key,timer);
 }
 function install(client){
- client.once('clientReady',()=>{syncAll(client).catch(console.error);const timer=setInterval(()=>syncAll(client).catch(console.error),60000);timer.unref?.()});
+ ready.register(client,()=>{syncAll(client).catch(console.error);const timer=setInterval(()=>syncAll(client).catch(console.error),60000);timer.unref?.()});
  // Não refazer a sincronização completa dos três servidores a cada alteração de cargo.
  client.on('guildMemberUpdate',(_before,after)=>scheduleMemberSync(after));
  client.on('guildMemberAdd',member=>scheduleMemberSync(member));
