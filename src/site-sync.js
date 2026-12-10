@@ -113,12 +113,12 @@ async function pullSiteSettings(guild,g){
  if(!res?.ok)throw lastError||Error('API bot-config indisponível após 3 tentativas');
  const reply=await res.json();if(!reply||!reply.timeOff)throw Error('Configuração de folgas ausente');
  g.siteOff={data:reply.timeOff,syncedAt:Date.now()};
- if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
+if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
   const local=g.recruitmentV2,remoteAt=Date.parse(reply.recruitmentV2UpdatedAt||'')||0,localAt=Date.parse(local?.updatedAt||'')||0;
-  if(!local||remoteAt>localAt){
+  if(!local||(!localAt&&remoteAt)){
    g.recruitmentV2={...reply.recruitmentV2,applications:local?.applications||{},panel:local?.panel||null,updatedAt:reply.recruitmentV2UpdatedAt||new Date().toISOString()};
-   store.save();console.log('[Recrutamento] Configurações recebidas do Nero Site:',guild.id);
-  }else if(localAt>remoteAt){
+   store.save();console.log('[Recrutamento] Configuração inicial migrada para o Nero Bot:',guild.id);
+  }else if(localAt!==remoteAt){
    requestRecruitmentUpdate(guild.client,guild.id,1200);
   }
  }else if(g.recruitmentV2){
