@@ -32,7 +32,7 @@ function normalize(input={}){
    requestRating:bool(x.requestRating,false,'Avaliação'),opening:str(x.opening,'Seu atendimento foi aberto. Aguarde nossa equipe.',1000,'Mensagem inicial'),
    inactivity:x.inactivity===undefined?0:Number(x.inactivity)
   };
-  if(!Number.isInteger(out.support.limit)||out.support.limit<1||out.support.limit>10||![0,5,10,30].includes(out.support.deleteDelay)||!Number.isInteger(out.support.inactivity)||out.support.inactivity<0||out.support.inactivity>720)throw Error('Limites e tempos do atendimento inválidos');
+  if(!/^#[0-9a-f]{6}$/i.test(out.support.color)||!Number.isInteger(out.support.limit)||out.support.limit<1||out.support.limit>10||![0,5,10,30].includes(out.support.deleteDelay)||!Number.isInteger(out.support.inactivity)||out.support.inactivity<0||out.support.inactivity>720)throw Error('Limites e tempos do atendimento inválidos');
   if(options===undefined)delete out.support.options;
  }
  if(input.meetings!==undefined){const x=object(input.meetings,'Reuniões');out.meetings={noticeChannelId:id(x.noticeChannelId,'Canal de avisos de reuniões'),categoryId:id(x.categoryId,'Categoria de reuniões'),reportChannelId:id(x.reportChannelId,'Canal de relatórios de reuniões')};}
