@@ -108,7 +108,7 @@ async function pullSiteSettings(guild,g){
  }
  if(g.neroModules?.panels?.support?.siteRefreshPending){
   const ref=g.neroModules.panels.support;
-  if(ref.channelId&&ref.messageId){try{const ch=await guild.channels.fetch(ref.channelId),msg=await ch.messages.fetch(ref.messageId);if(msg.author.id===guild.client.user.id)await msg.edit({...neroModules.supportPanel(guild,ref),attachments:[]});delete ref.siteRefreshPending;store.save();}catch(e){console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
+  if(ref.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload={...neroModules.supportPanel(guild,ref),attachments:[]};if(msg?.author.id===guild.client.user.id)await msg.edit(payload);else{msg=await ch.send(payload);ref.messageId=msg.id;}delete ref.siteRefreshPending;store.save();}catch(e){console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
   else{delete ref.siteRefreshPending;store.save();}
  }
  if(g.hierarchy?.siteChannelId){try{const target=await guild.channels.fetch(g.hierarchy.siteChannelId);await hierarchy.refresh(guild,true,target);delete g.hierarchy.siteChannelId;store.save();}catch(e){console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado; nova tentativa será feita:',e.message);}}
