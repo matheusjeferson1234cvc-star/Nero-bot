@@ -11,6 +11,7 @@ const hierarchy=require('./hierarchy');
 const boletinsModule=require('./boletins');
 const {PermissionFlagsBits}=require('discord.js');
 const panelSync=require('./panel-sync');
+const memberSnapshot=require('./member-snapshot');
 const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
 let running=false;
@@ -158,7 +159,7 @@ async function syncOne(guild){
  let all;
  const lastSnapshot=memberSnapshotAt.get(guild.id)||0;
  if(!guild.members.cache.size||Date.now()-lastSnapshot>=MEMBER_SNAPSHOT_TTL){
-  all=await guild.members.fetch();
+  all=await memberSnapshot.fetchMembers(guild,MEMBER_SNAPSHOT_TTL);
   memberSnapshotAt.set(guild.id,Date.now());
  }else{
   all=guild.members.cache;
