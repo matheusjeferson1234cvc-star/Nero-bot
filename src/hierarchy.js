@@ -1,4 +1,6 @@
 'use strict';
+const memberCache=require('./member-cache');
+const ready=require('./ready');
 const D=require('discord.js'),store=require('./store'),{buildRoster,pages,directionAllowed,v2Pages}=require('./hierarchy-logic');
 const discipline=require('./hierarchy-warnings');
 const P=D.PermissionFlagsBits,E=D.MessageFlags.Ephemeral,V=D.MessageFlags.IsComponentsV2,B=D.ButtonStyle;
@@ -134,7 +136,7 @@ function diagnostics(g,s){
  return '**Gerenciar cargos:** '+(me?.permissions.has(P.ManageRoles)?'✅':'❌')+'\n**Cargos indisponíveis ao bot:** '+(bad.map(r=>r?'<@&'+r.id+'>':'Cargo excluído').join(', ')||'Nenhum')+'\nO cargo do bot deve ficar acima das patentes gerenciadas. O dono do servidor e membros acima do bot não podem ser modificados.';
 }
 const running=new Map(),timers=new Map();
-async function roster(g,s){const members=await g.members.fetch();return buildRoster(rankIds(g,s),g.roles.cache,members,s.showEmpty);}
+async function roster(g,s){const members=await memberCache.all(g);return buildRoster(rankIds(g,s),g.roles.cache,members,s.showEmpty);}
 function rosterContainer(s,sections,total,index,pageCount,withBanner=false,updatedAt=null){
  const c=new D.ContainerBuilder().setAccentColor(0x8954DC);
  if(withBanner)gallery(c,'nero-efetivo.png','Estrutura hierárquica — Efetivo Geral');
@@ -355,7 +357,7 @@ function install(client){
  client.on(D.Events.GuildMemberAdd,m=>schedule(m.guild));client.on(D.Events.GuildMemberRemove,m=>schedule(m.guild));
  client.on(D.Events.GuildMemberUpdate,(a,b)=>{if(a.roles.cache.size!==b.roles.cache.size||a.roles.cache.some(r=>!b.roles.cache.has(r.id))||a.displayName!==b.displayName)schedule(b.guild);});
  for(const event of [D.Events.GuildRoleUpdate,D.Events.GuildRoleDelete])client.on(event,(a,b)=>schedule((b||a).guild));
- client.once(D.Events.ClientReady,()=>{for(const g of client.guilds.cache.values())schedule(g);});
+ ready.register(client,()=>{for(const g of client.guilds.cache.values())schedule(g);});
  const timer=setInterval(()=>{for(const g of client.guilds.cache.values())if(state(g).publication)schedule(g);for(const [k,v] of sessions)if(Date.now()-v.time>600000)sessions.delete(k);},300000);timer.unref?.();
 }
 module.exports={commands,handle,install};
