@@ -10,6 +10,8 @@ const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
 let running=false;
 let scheduled=null;
+// Evita solicitar a lista completa de membros ao Gateway em cada ciclo.
+const memberCacheReady=new Set();
 // Solicitar sincronização antecipada após alterações reais, sem enviar uma consulta por clique.
 function requestUpdate(client,delayMs=7000){
  if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
@@ -113,7 +115,9 @@ function modulesSnapshot(g){
 }
 async function syncOne(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
- const all=await guild.members.fetch();
+ let all;
+ if(memberCacheReady.has(guild.id)) all=guild.members.cache;
+ else { all=await guild.members.fetch(); memberCacheReady.add(guild.id); }
  const relevant=[...all.values()].filter(m=>!m.user.bot);
  if(attendance.rosterSnapshot(g,relevant))store.save();
  await post({type:'guild',guildId:guild.id,name:guild.name});
@@ -146,8 +150,9 @@ async function syncAll(client){
 }
 function install(client){
  client.once('clientReady',()=>{syncAll(client).catch(console.error);const timer=setInterval(()=>syncAll(client).catch(console.error),60000);timer.unref?.()});
- client.on('guildMemberUpdate',()=>{setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
- client.on('guildCreate',()=>{setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
+ // O cache já é atualizado pelo Gateway; agrupe rajadas de alterações de membros.
+ client.on('guildMemberUpdate',()=>requestUpdate(client,10000));
+ client.on('guildCreate',()=>requestUpdate(client,10000));
 }
 async function pushJustification(guildId,justification){
  if(!process.env.CENTRAL_API_URL||!process.env.BOT_SYNC_SECRET)return false;
