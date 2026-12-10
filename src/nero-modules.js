@@ -1,4 +1,5 @@
 'use strict';
+const ready=require('./ready');
 const D=require('discord.js'),{randomUUID}=require('node:crypto'),store=require('./store'),attendance=require('./attendance');
 const P=D.PermissionFlagsBits,B=D.ButtonStyle,E=D.MessageFlags.Ephemeral,V=D.MessageFlags.IsComponentsV2;
 const commands=[new D.SlashCommandBuilder().setName('painelatendimento').setDescription('Publicar a Central de Atendimento').setDefaultMemberPermissions(P.Administrator)];
@@ -210,7 +211,7 @@ async function handleRating(i){
 function install(client){
  client.on(D.Events.MessageCreate,msg=>{if(!msg.guild||msg.author.bot)return;const m=state(store.get(msg.guild.id)),t=Object.values(m.tickets).find(t=>t.channelId===msg.channelId&&!t.closed&&!t.closing);if(t){t.lastActivityAt=Date.now();store.save();}});
  let sweeping=false;const sweep=async()=>{if(sweeping)return;sweeping=true;try{for(const guild of client.guilds.cache.values())try{await cleanup(guild);}catch(e){console.warn('[Atendimento manutenção]',e.message);}}finally{sweeping=false;}};
- client.once(D.Events.ClientReady,()=>{sweep().catch(console.warn);setInterval(()=>sweep().catch(console.warn),1000).unref();});
+ ready.register(client,()=>{sweep().catch(console.warn);setInterval(()=>sweep().catch(console.warn),1000).unref();});
 }
 async function handle(i){
  const slash=i.isChatInputCommand()&&i.commandName==='painelatendimento',custom=i.customId||'';if(!slash&&!custom.startsWith('n41:'))return false;
