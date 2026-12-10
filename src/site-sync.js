@@ -90,8 +90,23 @@ function validateDisciplineRoles(guild,modules){
 }
 async function pullSiteSettings(guild,g){
  const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
- const res=await fetch(url.replace(/\/$/,'')+'/api/bot-config?guildId='+encodeURIComponent(guild.id),{headers:{'X-Bot-Secret':secret},signal:AbortSignal.timeout(12000)});
- if(!res.ok)throw Error('API bot-config HTTP '+res.status+': '+(await res.text()).slice(0,180));
+ let res,lastError;
+ // 502/503/504 podem ser falhas transitórias do proxy ou do banco; tentar novamente
+ // sem disparar várias sincronizações simultâneas para o mesmo servidor.
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   res=await fetch(url.replace(/\/$/,'')+'/api/bot-config?guildId='+encodeURIComponent(guild.id),{headers:{'X-Bot-Secret':secret},signal:AbortSignal.timeout(15000)});
+   if(res.ok)break;
+   const detail=(await res.text()).slice(0,180);
+   if(![429,502,503,504].includes(res.status)||attempt===2)throw Error('API bot-config HTTP '+res.status+': '+detail);
+   lastError=Error('HTTP '+res.status);
+  }catch(error){
+   lastError=error;
+   if(attempt===2||/^API bot-config HTTP (?!429|502|503|504)/.test(error.message))throw error;
+  }
+  await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));
+ }
+ if(!res?.ok)throw lastError||Error('API bot-config indisponível após 3 tentativas');
  const reply=await res.json();if(!reply||!reply.timeOff)throw Error('Configuração de folgas ausente');
  g.siteOff={data:reply.timeOff,syncedAt:Date.now()};
  if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
