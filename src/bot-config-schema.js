@@ -60,7 +60,7 @@ function normalize(input){
   customGif:jp.customGif==null||jp.customGif===''?null:str(jp.customGif,500,'GIF do painel de justificativas')
  };
  if(!c.justifications.panelVisual.title||!c.justifications.panelVisual.description.trim())throw Error('Título e descrição do painel de justificativas são obrigatórios');
- if(c.justifications.panelVisual.customGif){try{const u=new URL(c.justifications.panelVisual.customGif);if(u.protocol!=='https:'||!u.pathname.toLowerCase().endsWith('.gif'))throw Error('formato')}catch{throw Error('O GIF das justificativas precisa ser HTTPS e terminar em .gif')}}
+ if(c.justifications.panelVisual.customGif){try{const u=new URL(c.justifications.panelVisual.customGif);if(u.protocol!=='https:'||! /\\.(png|jpe?g|webp|gif)$/i.test(u.pathname))throw Error('formato')}catch{throw Error('O GIF das justificativas precisa ser HTTPS e terminar em .gif')}}
 
  const p=input.panel||{};c.panel={title:str(p.title,100,'Título do painel').trim(),description:str(p.description,1600,'Descrição do painel'),customGif:p.customGif==null||p.customGif===''?null:str(p.customGif,500,'GIF do painel')};
  if(!c.panel.title||!c.panel.description.trim())throw Error('O título e a descrição do painel são obrigatórios');
