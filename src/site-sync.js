@@ -65,7 +65,7 @@ function validateModulePermissions(guild,modules){
   ['logs de Atendimento',modules.support?.logChannelId],['avisos de Reuniões',modules.meetings?.noticeChannelId],['relatórios de Reuniões',modules.meetings?.reportChannelId],
   ['publicação da Hierarquia',modules.hierarchy?.channelId],['anúncios de Competições',modules.competitions?.announce],['logs de Competições',modules.competitions?.logs],['resultados de Competições',modules.competitions?.winners],
   ['logs de Provas',modules.exams?.logs],['aprovações de Provas',modules.exams?.approved],['reprovações de Provas',modules.exams?.rejected],
-  ['boletins de prisão',modules.boletins?.prisonChannelId],['apreensões de veículo',modules.boletins?.vehicleChannelId]
+  ['boletins de prisão',modules.boletins?.prisonChannelId],['apreensões de veículo',modules.boletins?.vehicleChannelId],['publicação de advertências',modules.hierarchy?.warnings?.publicationChannelId]
  ].filter(([,id])=>id);
  const categoryTargets=[['tickets de Atendimento',modules.support?.categoryId],['Reuniões',modules.meetings?.categoryId],['tickets de Provas',modules.exams?.category]].filter(([,id])=>id);
  const bot=guild.members.me||guild.client.user;
@@ -73,6 +73,13 @@ function validateModulePermissions(guild,modules){
  for(const [name,id] of categoryTargets){const channel=guild.channels.cache.get(id),perms=channel?.permissionsFor(bot);if(!channel||!perms?.has(PermissionFlagsBits.ViewChannel)||!perms.has(PermissionFlagsBits.ManageChannels))throw Error('O Nero precisa de Ver canal e Gerenciar canais na categoria de '+name+'.');}
  const privateTargets=[['Atendimento',modules.support?.logChannelId],['Provas',modules.exams?.logs],['Competições',modules.competitions?.logs]].filter(([,id])=>id);
  for(const [name,id] of privateTargets){const channel=guild.channels.cache.get(id);if(channel?.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel))throw Error('O canal de logs de '+name+' precisa ser privado para @everyone.');}
+}
+function validateDisciplineRoles(guild,modules){
+ const w=modules.hierarchy?.warnings;if(!w)return;
+ const ids=w.roleIds.filter(Boolean),blocked=new Set([...(modules.hierarchy.rankRoles||[]),...(modules.hierarchy.managerRoles||[]),...(w.managerRoles||[])]);
+ if(ids.some(id=>blocked.has(id)))throw Error('Os cargos das advertências devem ser exclusivos e não podem ser cargos hierárquicos ou gestores.');
+ for(const id of ids){const role=guild.roles.cache.get(id);if(!role||role.id===guild.id||role.managed||!role.editable||role.permissions.bitfield!==0n)throw Error('Cada cargo de advertência deve ser exclusivo, sem permissões e estar abaixo do cargo do Nero.');}
+ if(w.enabled&&(ids.length!==3||!w.publicationChannelId))throw Error('Para ativar advertências, configure os três cargos e o canal de publicação.');
 }
 async function pullSiteSettings(guild,g){
  const url=process.env.CENTRAL_API_URL,secret=process.env.BOT_SYNC_SECRET;
@@ -94,7 +101,7 @@ async function pullSiteSettings(guild,g){
  let changed=false,moduleChanged=false;
  if(reply.botConfig){
   const moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
-  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);validateModulePermissions(guild,moduleConfig);}
+  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);validateModulePermissions(guild,moduleConfig);validateDisciplineRoles(guild,moduleConfig);}
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
   const moduleResult=siteModuleConfig.apply(g,moduleConfig);
   moduleChanged=moduleResult.changed;
