@@ -153,7 +153,7 @@ async function refresh(g,force=false,newChannel=null){
  if(running.has(g.id)){await running.get(g.id);if(!force)return;}
  const work=(async()=>{
  const s=state(g),old=s.publication;if(!old&&!newChannel)return;
- const ch=newChannel||await g.channels.fetch(old.channelId);ensure(ch?.send,'Canal do efetivo inacessível.');
+ const ch=newChannel||await g.channels.fetch(old.channelId).catch(error=>{if(error?.code===10003)throw Error('O canal salvo para o Efetivo foi excluído ou não está acessível. Reconfigure o canal em /painelhierarquia.');throw error;});ensure(ch?.send,'Canal do efetivo inacessível.');
  const data=await roster(g,s),parts=v2Pages(data,s),updatedAt=Date.now();
  const hash=JSON.stringify(['roster-v2.2',data.total,parts,s.titleStyle,s.banner]);
  if(!force&&old?.hash===hash)return;
