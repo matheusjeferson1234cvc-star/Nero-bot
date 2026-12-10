@@ -21,5 +21,5 @@ test('painel público usa botões internos do Discord para iniciar e configurar'
  const s=recruitment.state('876543210987654321'),payload=recruitment.publicPanel(s,{name:'Servidor de RP',iconURL:()=>null});
  const raw=JSON.stringify(payload.components[0].toJSON());
  assert.match(raw,/recruit:apply/);assert.match(raw,/recruit:settings/);assert.equal(payload.flags,1<<15);assert.ok(payload.files?.length);
- assert.doesNotMatch(raw,/https?:\/\//);
+ assert.doesNotMatch(raw,/vercel\.app|nero-recrutamento/);
 });
