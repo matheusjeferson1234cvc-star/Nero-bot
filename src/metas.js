@@ -1,4 +1,5 @@
 'use strict';
+const memberCache=require('./member-cache');
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
  ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder,FileUploadBuilder,LabelBuilder,
@@ -271,7 +272,7 @@ async function closeDaily(client){
   try{
    const data=await request(guild.id),cfg=data.config||{},day=yesterday();
    if(cfg.lastClosedDay===day)continue;
-   const participants=(await guild.members.fetch()).filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
+   const participants=(await memberCache.all(guild)).filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
    const entries=(data.submissions||[]).filter(s=>s.day===day);
    const approvedIds=new Set(entries.filter(s=>s.status==='approved').map(s=>s.user_id));
    const pendingIds=new Set(entries.filter(s=>s.status==='pending').map(s=>s.user_id));
