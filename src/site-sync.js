@@ -191,4 +191,4 @@ async function pushJustification(guildId,justification){
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
 }
-module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification};
+module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification,modulesSnapshot};
