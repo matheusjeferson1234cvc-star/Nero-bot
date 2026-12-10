@@ -8,7 +8,7 @@ const commands=[command],drafts=new Map();
 const key=i=>i.guildId+':'+i.user.id;
 const safe=v=>String(v||'—').replaceAll('@','@​').slice(0,1400);
 const money=v=>'R$ '+Number(v||0).toLocaleString('pt-BR');
-function config(g){g.boletins??={};const s=g.boletins;if(!s.prisonChannelId&&s.outputChannelId)s.prisonChannelId=s.outputChannelId;s.prisonChannelId??=null;s.vehicleChannelId??=null;s.prisonRoleId??=null;s.vehicleRoleId??=null;s.records=Array.isArray(s.records)?s.records:[];s.nextPrison=Number.isInteger(s.nextPrison)&&s.nextPrison>0?s.nextPrison:1;s.nextVehicle=Number.isInteger(s.nextVehicle)&&s.nextVehicle>0?s.nextVehicle:1;return s;}
+function config(g){g.boletins??={};const s=g.boletins;if(!s.prisonChannelId&&s.outputChannelId)s.prisonChannelId=s.outputChannelId;s.prisonChannelId??=null;s.vehicleChannelId??=null;s.prisonRoleId??=null;s.vehicleRoleId??=null;s.bannerUrl??=null;s.records=Array.isArray(s.records)?s.records:[];s.nextPrison=Number.isInteger(s.nextPrison)&&s.nextPrison>0?s.nextPrison:1;s.nextVehicle=Number.isInteger(s.nextVehicle)&&s.nextVehicle>0?s.nextVehicle:1;return s;}
 function admin(i){return Boolean(i.memberPermissions?.has(PermissionFlagsBits.ManageGuild));}
 async function allowed(i,type){if(admin(i))return true;const s=config(store.get(i.guildId)),role=type==='BP'?s.prisonRoleId:s.vehicleRoleId;if(!role)return true;const m=await i.guild.members.fetch(i.user.id);return m.roles.cache.has(role);}
 async function reply(i,payload){const flags=(payload.flags||0)|MessageFlags.Ephemeral;if(i.deferred)return i.editReply({...payload,flags});if(i.replied)return i.followUp({...payload,flags});return i.reply({...payload,flags});}
@@ -19,12 +19,21 @@ function selectedMembers(i,field='officers'){const users=i.fields.getSelectedUse
 function quantitiesFrom(items){const out={};for(const part of String(items||'').split(/[;,\n]/)){const m=part.match(/(?:art\.?\s*)?(04|28)\s*[:=x]\s*(\d+)/i);if(m)out[m[1]]=Math.max(0,Number(m[2]));}return out;}
 function calcText(r){return r.articles.map(a=>'• **Art. '+a.id+' — '+a.name+'** · '+Math.min(Number(a.normal)||0,Number(a.reduced??a.normal)||0)+' min').join('\n')+'\n\n**Pena final:** '+r.minutes+' minutos\n**Multa:** '+money(r.fine)+'\n**Fiança:** '+money(r.bail);}
 async function publish(i,type,title,body,images){const s=config(store.get(i.guildId)),channelId=type==='BP'?s.prisonChannelId:s.vehicleChannelId;if(!channelId)return i.update(ui.output('⚠️ CONFIGURAÇÃO PENDENTE','O canal deste tipo ainda não foi configurado. Peça a um administrador para abrir a engrenagem ⚙️ no painel.'));let ch;try{ch=await i.guild.channels.fetch(channelId);}catch{}if(!ch?.isTextBased()||!ch.send)return i.update(ui.output('⚠️ CANAL INDISPONÍVEL','O canal configurado não está acessível. Revise as configurações do painel.'));await i.deferUpdate();const protocol=(type==='BP'?'BP-':'AV-')+String(type==='BP'?s.nextPrison++:s.nextVehicle++).padStart(6,'0');const createdAt=Date.now(),actorId=i.user.id;const full='**Protocolo:** '+protocol+'\n**Data:** '+new Date(createdAt).toLocaleString('pt-BR')+'\n**Responsável pelo registro:** <@'+actorId+'>\n\n'+body;await ch.send(ui.output(title,full,images));s.records.push({protocol,type:type==='BP'?'Boletim de prisão':'Apreensão de veículo',actorId,createdAt,channelId:ch.id,summary:String(body).replace(/\*\*/g,'').slice(0,300),images});if(s.records.length>200)s.records=s.records.slice(-200);store.save();drafts.delete(key(i));return i.editReply(ui.output('✅ PUBLICAÇÃO CONCLUÍDA','O registro **'+protocol+'** foi publicado com sucesso em <#'+ch.id+'>.\n\nEsta janela foi finalizada e não há mais nenhuma etapa pendente.'));}
+async function refreshPanel(guild){
+ const g=store.get(guild.id),s=config(g),ref=s.panel;if(!ref?.channelId)return false;
+ const channel=await guild.channels.fetch(ref.channelId);if(!channel?.isTextBased()||!channel.send)throw Error('Canal do painel de Boletins indisponível');
+ let message=ref.messageId?await channel.messages.fetch(ref.messageId).catch(()=>null):null;
+ const payload={...ui.panel(s.bannerUrl),attachments:[]};
+ if(message?.author.id===guild.client.user.id)await message.edit(payload);
+ else{message=await channel.send(payload);ref.messageId=message.id;store.save();}
+ return true;
+}
 async function handle(i){
- if(i.isChatInputCommand()&&i.commandName==='painelboletim'){if(!admin(i))return reply(i,{content:'Somente administradores podem publicar o painel.'});const g=store.get(i.guildId);config(g);if(!i.channel?.send)return reply(i,{content:'Não foi possível publicar neste canal.'});const msg=await i.channel.send(ui.panel());g.boletins.panel={channelId:i.channel.id,messageId:msg.id};store.save();return reply(i,{content:'✅ Central de Boletins publicada. Configure canais e cargos pela engrenagem ⚙️.'});}
+ if(i.isChatInputCommand()&&i.commandName==='painelboletim'){if(!admin(i))return reply(i,{content:'Somente administradores podem publicar o painel.'});const g=store.get(i.guildId);config(g);if(!i.channel?.send)return reply(i,{content:'Não foi possível publicar neste canal.'});const msg=await i.channel.send(ui.panel(g.boletins.bannerUrl));g.boletins.panel={channelId:i.channel.id,messageId:msg.id};store.save();return reply(i,{content:'✅ Central de Boletins publicada. Configure canais e cargos pela engrenagem ⚙️.'});}
  if(!i.customId?.startsWith('bl:'))return false;
  const parts=i.customId.split(':'),action=parts[1],arg=parts[2],page=Number(parts[3]||0),s=config(store.get(i.guildId));
  if(i.isButton()){
-  if(action==='home')return reply(i,ui.panel());
+  if(action==='home')return reply(i,ui.panel(s.bannerUrl));
   if(action==='prison'){if(!(await allowed(i,'BP')))return reply(i,{content:'Você não possui o cargo autorizado para preencher boletins de prisão.'});saveDraft(i,{type:'BP',selected:[],articleCategory:'pessoa'});return i.showModal(ui.identityModal());}
   if(action==='vehicle'){if(!(await allowed(i,'AV')))return reply(i,{content:'Você não possui o cargo autorizado para registrar apreensões de veículos.'});saveDraft(i,{type:'AV',stage:'first'});return i.showModal(ui.vehicleFirstModal());}
   if(action==='vehiclecontinue'){const d=draft(i);if(!d||d.type!=='AV'||!d.vehicle)return reply(i,{content:'Formulário expirado. Comece novamente pelo painel.'});return i.showModal(ui.vehicleSecondModal());}
@@ -51,4 +60,4 @@ async function handle(i){
  }
  return false;
 }
-module.exports={command,commands,handle};
+module.exports={command,commands,handle,refreshPanel};
