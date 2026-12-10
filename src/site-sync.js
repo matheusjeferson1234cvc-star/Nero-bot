@@ -173,7 +173,7 @@ function modulesSnapshot(g){
  // Trilha unificada com eventos que os próprios módulos já registram localmente.
  // Não sincroniza conteúdo de conversas, anexos privados ou respostas de formulários.
  const audit=[];
- const add=(module,event,actor,at,details,ref)=>{const time=Number(at)||Date.parse(at)||0;if(!time)return;audit.push({module:String(module||'Sistema').slice(0,40),event:String(event||'Atualização').slice(0,100),actor:actor?String(actor).slice(0,25):null,at:time,details:String(details||'').replace(/@/g,'@\\u200b').slice(0,500),ref:ref?String(ref).slice(0,100):null});};
+ const add=(module,event,actor,at,details,ref)=>{const time=Number(at)||Date.parse(at)||0;if(!time)return;audit.push({module:String(module||'Sistema').slice(0,40),event:String(event||'Atualização').slice(0,100),actor:actor?String(actor).slice(0,25):null,at:time,details:String(details||'').replace(/@/g,'@\u200b').slice(0,350),ref:ref?String(ref).slice(0,100):null});};
  for(const e of g.neroModules?.audit||[])add(e.kind||'Atendimento',e.event,e.actor,e.at,e.ref?'Referência: '+e.ref:'',e.ref);
  for(const card of Object.values(g.cards||{}))for(const member of card.members||[])if(member.joinedAt)add('Bate-ponto',member.invalidation?'Cartão cancelado':card.status==='ended'?'Cartão encerrado':'Cartão iniciado',member.userId,member.invalidation?.at||member.joinedAt,'Turno: '+(keys[card.shift]||card.shift)+' · '+(member.invalidation?.reason||card.status||'Em andamento'),card.id+':'+member.userId);
  for(const item of Object.values(g.justifications||{}))add('Justificativas',item.status==='approved'?'Justificativa aprovada':item.status==='rejected'?'Justificativa recusada':'Justificativa enviada',item.reviewerId||item.userId,item.decidedAt||item.at||item.createdAt,'Membro: '+(item.userId||'—')+' · '+(item.reason||''),item.id);
@@ -184,7 +184,7 @@ function modulesSnapshot(g){
  for(const r of g.boletins?.records||[])add('Boletins',r.type,r.actorId,r.createdAt,(r.protocol||'')+' · '+(r.summary||''),r.protocol);
  for(const c of Object.values(g.competitions?.events||{}))for(const r of c.records||[])add('Competições','Pontuação aplicada',r.actor,r.at,'Competição: '+(c.name||c.title||c.id)+' · '+(r.delta>0?'+':'')+r.delta+' ponto(s) · '+(r.reason||''),'competição:'+c.id);
  audit.sort((a,b)=>b.at-a.at);
- return {meetings,courses,tickets,audit:audit.slice(0,1500)};
+ return {meetings,courses,tickets,audit:audit.slice(0,700)};
 }
 async function syncOne(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
