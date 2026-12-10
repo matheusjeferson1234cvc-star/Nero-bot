@@ -1173,6 +1173,7 @@ module.exports = {
     .setDefaultMemberPermissions(P.ManageGuild),
   handle,
   state,
+  refreshPublicPanel,
   candidateModal,
   questionActionsView,
   questionsView,
