@@ -2,6 +2,7 @@
 
 const D = require('discord.js');
 const store = require('./store');
+const siteSync = require('./site-sync');
 const path = require('node:path');
 
 const P = D.PermissionFlagsBits;
@@ -67,6 +68,12 @@ function state(guildId) {
   s.questions = Array.isArray(s.questions) ? s.questions.slice(0, MAX_QUESTIONS) : QUESTIONS.slice();
   s.applications = s.applications && typeof s.applications === 'object' ? s.applications : {};
   return s;
+}
+
+function saveSettings(s, guildId, client) {
+  s.updatedAt = new Date().toISOString();
+  store.save();
+  siteSync.requestRecruitmentUpdate(client, guildId);
 }
 
 const validId = value => /^\d{15,25}$/.test(String(value || ''));
@@ -671,7 +678,7 @@ async function handle(i, client) {
   if (action === 'toggle') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     s.open = !s.open;
-    store.save();
+    saveSettings(s, i.guildId, client);
     await updateView(i, settingsMenu(s));
     return true;
   }
@@ -679,7 +686,7 @@ async function handle(i, client) {
   if (action === 'imageToggle') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     s.requireImage = !s.requireImage;
-    store.save();
+    saveSettings(s, i.guildId, client);
     await updateView(i, defineSettings(s, 'roles'));
     return true;
   }
@@ -714,7 +721,7 @@ async function handle(i, client) {
       return true;
     }
     const removed = s.questions.pop();
-    store.save();
+    saveSettings(s, i.guildId, client);
     await updateView(i, questionsView(s, false, '➖ Última pergunta removida: ' + safe(removed)));
     return true;
   }
@@ -725,7 +732,7 @@ async function handle(i, client) {
     if (question.length < 5) throw new Error('A pergunta precisa ter pelo menos 5 caracteres.');
     if (s.questions.length >= MAX_QUESTIONS) throw new Error('O limite de 30 perguntas foi atingido.');
     s.questions.push(question);
-    store.save();
+    saveSettings(s, i.guildId, client);
     const updated = questionsView(s, false, '✅ Pergunta adicionada e salva automaticamente.');
     if (i.isFromMessage?.()) await updateView(i, updated);
     else await i.reply(updated);
@@ -761,7 +768,7 @@ async function handle(i, client) {
       if (target === 'category') s.categoryId = selectedId;
       if (target === 'reports') s.reportChannelId = selectedId;
       if (target === 'announcements') s.announcementChannelId = selectedId;
-      store.save();
+      saveSettings(s, i.guildId, client);
       await updateView(i, defineSettings(s, 'channels'));
       return true;
     }
@@ -777,7 +784,7 @@ async function handle(i, client) {
       if (target === 'recruiter') s.recruiterRoleId = ids[0] || null;
       if (s.recruiterRoleId) s.removeRoleIds = s.removeRoleIds.filter(id => id !== s.recruiterRoleId);
       s.removeRoleIds = s.removeRoleIds.filter(id => !s.approvedRoleIds.includes(id));
-      store.save();
+      saveSettings(s, i.guildId, client);
       await updateView(i, defineSettings(s, 'roles'));
       return true;
     }
