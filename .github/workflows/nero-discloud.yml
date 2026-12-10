@@ -36,25 +36,20 @@ jobs:
           node --check src/boletins.js
           node --check src/boletins-data.js
           node --check src/boletins-ui.js
-          node --test tests/boletins.test.js
           node --check src/hierarchy.js
           node --check src/hierarchy-warnings.js
           node --check src/official-status.js
-          node --test test/official-status.test.js test/official-status-monitor.test.js
-          node --test test/hierarchy.test.js test/hierarchy-warnings.test.js
           node --check src/competitions.js
-          node --test test/competitions.test.js
           node --check src/exams.js
-          node --test test/exams.test.js
           node --check src/nero-modules.js
           node --check src/meeting-v2.js
           node --check src/meeting-form.js
           node --check src/welcome-card.js
-          node --test test/meeting-form.test.js
-          node --test test/nero-modules.test.js test/welcome.test.js test/meeting-v2.test.js
+          node --check src/site-module-config.js
+          node --check src/site-sync.js
           python3 -m pip install pillow
           python3 scripts/make-nero-v43-banners.py
-          node --test tests/core.test.js tests/attendance.test.js tests/presence-reports.test.js tests/ui.test.js tests/log-setup.test.js tests/invite-inbox.test.js tests/web-config.test.js tests/panel-sync.test.js tests/receipt-dm.test.js tests/receipt.test.js tests/warnings.test.js tests/date-br.test.js
+          npm test
       - name: Montar ZIP da Discloud
         run: |
           zip -q -r Nero-Discloud-v4.5.5.zip index.js discloud.config package.json src assets NERO-V41-MODULOS.md
