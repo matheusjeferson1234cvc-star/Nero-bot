@@ -50,7 +50,7 @@ function state(guildId) {
       approvedRoleIds: [],
       removeRoleIds: [],
       recruiterRoleId: null,
-      requireImage: false,
+      requireImage: true,
       questions: QUESTIONS.slice(),
       panel: null,
       applications: {}
