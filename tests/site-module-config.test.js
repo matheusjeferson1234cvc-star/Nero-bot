@@ -6,7 +6,7 @@ const role='123456789012345678',channel='223456789012345678',category='323456789
 test('atendimento recebe ajustes sem apagar painel, opções existentes ou tickets',()=>{
  const g={neroModules:{panels:{support:{channelId:channel,messageId:'msg123',options:[{label:'Ajuda',value:'ajuda',emoji:'🎫',roleIds:[role],categoryId:category}]}},tickets:{t1:{id:'t1'}}}};
  modules.apply(g,{support:{title:'Central BOPE',categoryId:category,logChannelId:channel,roleIds:[role],limit:3,deleteDelay:10,mentionStaff:true,allowClaim:true,allowOwnerClose:false,allowTransfer:true,requestRating:false,inactivity:24}});
- assert.equal(g.neroModules.panels.support.title,'Central BOPE');assert.equal(g.neroModules.panels.support.channelId,channel);assert.equal(g.neroModules.panels.support.messageId,'msg123');assert.deepEqual(g.neroModules.panels.support.options,[{label:'Ajuda',value:'ajuda',emoji:'🎫',roleIds:[role],categoryId:category,description:''}]);assert.ok(g.neroModules.tickets.t1);
+ assert.equal(g.neroModules.panels.support.title,'Central BOPE');assert.equal(g.neroModules.panels.support.channelId,channel);assert.equal(g.neroModules.panels.support.messageId,'msg123');assert.deepEqual(g.neroModules.panels.support.options,[{label:'Ajuda',value:'ajuda',emoji:'🎫',roleIds:[role],categoryId:category}]);assert.ok(g.neroModules.tickets.t1);
 });
 test('reuniões, hierarquia, competições, provas e boletins recebem configurações sem apagar histórico',()=>{
  const g={meetingsV2:{items:{m1:{id:'m1'}},panel:null},hierarchy:{roles:[role],history:[{id:'h1'}]},competitions:{events:{e1:{id:'e1'}},settings:{}},examsV1:{exams:{p1:{id:'p1'}},settings:{}},boletins:{records:[{id:'b1'}]}};
