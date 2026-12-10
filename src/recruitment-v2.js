@@ -66,7 +66,8 @@ function state(guildId) {
   s.removeRoleIds = Array.isArray(s.removeRoleIds) ? s.removeRoleIds : [];
   s.recruiterRoleId = s.recruiterRoleId || (Array.isArray(s.reviewRoles) ? s.reviewRoles[0] : null) || null;
   s.requireImage = Boolean(s.requireImage);
-  s.questions = Array.isArray(s.questions) ? s.questions.slice(0, MAX_QUESTIONS) : QUESTIONS.slice();
+  s.bannerUrl = typeof s.bannerUrl === 'string' && /^https:\/\//i.test(s.bannerUrl) && s.bannerUrl.length <= 500 ? s.bannerUrl : null;
+  s.questions = Array.isArray(s.questions) ? s.questions.filter(q => typeof q === 'string' && q.trim().length >= 5).slice(0, MAX_QUESTIONS) : QUESTIONS.slice();
   s.applications = s.applications && typeof s.applications === 'object' ? s.applications : {};
   return s;
 }
@@ -75,6 +76,19 @@ function saveSettings(s, guildId, client) {
   s.updatedAt = new Date().toISOString();
   store.save();
   siteSync.requestRecruitmentUpdate(client, guildId);
+  refreshPublicPanel(client, guildId, s).catch(error => console.warn('[Recrutamento] Configuração salva; atualização do painel pendente:', error.message));
+}
+
+async function refreshPublicPanel(client, guildId, s) {
+  if (!s.panel?.channelId || !s.panel?.messageId) return false;
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return false;
+  const channel = await guild.channels.fetch(s.panel.channelId).catch(() => null);
+  if (!channel?.isTextBased()) return false;
+  const message = await channel.messages.fetch(s.panel.messageId).catch(() => null);
+  if (!message || message.author?.id !== client.user.id) return false;
+  await message.edit({ ...publicPanel(s, guild), attachments: [] });
+  return true;
 }
 
 const validId = value => /^\d{15,25}$/.test(String(value || ''));
@@ -105,13 +119,10 @@ function updateView(i, payload) {
 function publicPanel(s, guild) {
   const c = new D.ContainerBuilder().setAccentColor(0xc83b46);
   const bannerPath = path.join(__dirname, '..', 'assets', 'banners', 'org-recrutamento.gif');
-  c.addMediaGalleryComponents(
-    new D.MediaGalleryBuilder().addItems(
-      new D.MediaGalleryItemBuilder()
-        .setURL('attachment://org-recrutamento-banner.gif')
-        .setDescription('Banner RECRUTAMENTO')
-    )
-  );
+  const bannerItem = new D.MediaGalleryItemBuilder().setDescription('Banner RECRUTAMENTO');
+  if (s.bannerUrl) bannerItem.setURL(s.bannerUrl);
+  else bannerItem.setURL('attachment://org-recrutamento-banner.gif');
+  c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(bannerItem));
   const serverIcon = guild.iconURL({ extension: 'png', size: 256 });
   const icon = serverIcon || 'https://cdn.discordapp.com/embed/avatars/0.png';
   const section = new D.SectionBuilder()
@@ -128,12 +139,9 @@ function publicPanel(s, guild) {
   ));
   c.addSeparatorComponents(separator());
   c.addTextDisplayComponents(text('-# 🤖 Organizações • Roleplay | Cetus'));
-  return {
-    components: [c],
-    files: [new D.AttachmentBuilder(bannerPath, { name: 'org-recrutamento-banner.gif' })],
-    flags: V2,
-    allowedMentions: { parse: [] }
-  };
+  const payload = { components: [c], flags: V2, allowedMentions: { parse: [] } };
+  if (!s.bannerUrl) payload.files = [new D.AttachmentBuilder(bannerPath, { name: 'org-recrutamento-banner.gif' })];
+  return payload;
 }
 
 function settingsMenu(s) {
@@ -148,6 +156,7 @@ function settingsMenu(s) {
   c.addActionRowComponents(row(button('status', '⚙️ Configuração', B.Secondary)));
   c.addActionRowComponents(row(button('define', '🛠️ Definir configurações', B.Primary)));
   c.addActionRowComponents(row(button('questions', '❓ Gerenciar perguntas', B.Secondary)));
+  c.addActionRowComponents(row(button('banner', '🖼️ Banner do painel', B.Secondary)));
   c.addActionRowComponents(row(button('toggle', s.open ? 'Fechar recrutamento' : 'Reabrir recrutamento', s.open ? B.Danger : B.Success)));
   c.addSeparatorComponents(separator());
   c.addTextDisplayComponents(text(
@@ -270,33 +279,59 @@ function statusView(s) {
   );
 }
 
-function questionsView(s, showList = false, notice = '') {
+function questionsView(s, page = 0, notice = '') {
+  const pageSize = 25;
+  const pages = Math.max(1, Math.ceil(s.questions.length / pageSize));
+  const current = Math.max(0, Math.min(pages - 1, Number(page) || 0));
+  const start = current * pageSize;
   const c = new D.ContainerBuilder().setAccentColor(0x555b66);
   c.addTextDisplayComponents(text('## ❓ Gerenciar Perguntas'));
-  let summary = 'Controle as perguntas utilizadas no formulário de recrutamento.\n\n' +
-    '📋 **Perguntas: ' + s.questions.length + '/' + MAX_QUESTIONS + '**';
-  if (!s.questions.length) summary += '\n\n🪫 Nenhuma pergunta cadastrada.';
-  if (notice) summary += '\n\n' + notice;
-  c.addTextDisplayComponents(text(summary));
-  if (showList && s.questions.length) {
-    for (let start = 0; start < s.questions.length; start += 4) {
-      const group = s.questions.slice(start, start + 4);
-      c.addTextDisplayComponents(text(group.map((q, offset) =>
-        '**' + (start + offset + 1) + '.** ' + safe(q)
-      ).join('\n\n')));
-    }
+  c.addTextDisplayComponents(text(
+    'Edite, reorganize ou remova qualquer pergunta. As alterações são salvas no banco do servidor e sincronizadas com o site.\\n\\n' +
+    '📋 **Perguntas: ' + s.questions.length + '/' + MAX_QUESTIONS + '** · Página ' + (current + 1) + '/' + pages +
+    (notice ? '\\n\\n' + notice : '')
+  ));
+  if (s.questions.length) {
+    const picker = new D.StringSelectMenuBuilder()
+      .setCustomId('recruit:qselect:' + current)
+      .setPlaceholder('Selecione uma pergunta para editar')
+      .setMinValues(1)
+      .setMaxValues(1);
+    s.questions.slice(start, start + pageSize).forEach((question, offset) => {
+      const index = start + offset;
+      picker.addOptions({ label: (index + 1) + '. ' + String(question).slice(0, 92), value: String(index), description: 'Abrir opções desta pergunta' });
+    });
+    c.addActionRowComponents(row(picker));
   }
   c.addSeparatorComponents(separator());
+  const controls = [button('qadd', '➕ Adicionar', B.Success)];
+  if (s.questions.length) controls.push(button('qremoveLast', '➖ Remover última', B.Danger));
+  if (pages > 1) {
+    controls.push(button('qpage:' + Math.max(0, current - 1), '◀ Anterior', B.Secondary, current === 0));
+    controls.push(button('qpage:' + Math.min(pages - 1, current + 1), 'Próxima ▶', B.Secondary, current === pages - 1));
+  }
+  controls.push(button('settings', '↩️ Voltar', B.Secondary));
+  c.addActionRowComponents(row(...controls.slice(0, 5)));
+  return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
+}
+
+function questionActionsView(s, index, notice = '') {
+  const question = s.questions[index];
+  if (typeof question !== 'string') throw new Error('Pergunta não encontrada.');
+  const c = new D.ContainerBuilder().setAccentColor(0x7161b5);
+  c.addTextDisplayComponents(text('## ✏️ Editar pergunta ' + (index + 1) + '/' + s.questions.length));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text('**Pergunta atual:**\\n' + safe(question) + (notice ? '\\n\\n' + notice : '')));
   c.addActionRowComponents(row(
-    button('qadd', '➕ Adicionar', B.Success),
-    button('qremove', '➖ Remover última', B.Danger)
-  ));
-  c.addActionRowComponents(row(
-    button(showList ? 'qview:hide' : 'qview:show', showList ? '📋 Ocultar perguntas' : '📋 Ver perguntas', B.Secondary),
-    button('settings', '↩️ Voltar', B.Secondary)
+    button('qedit:' + index, '✏️ Editar texto', B.Primary),
+    button('qremove:' + index, '🗑️ Remover', B.Danger),
+    button('qup:' + index, '⬆️ Subir', B.Secondary, index === 0),
+    button('qdown:' + index, '⬇️ Descer', B.Secondary, index === s.questions.length - 1),
+    button('qpage:' + Math.floor(index / 25), '↩️ Voltar', B.Secondary)
   ));
   return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
 }
+
 function modalText(id, label, required, maxLength, paragraph = false, value = null) {
   const input = new D.TextInputBuilder()
     .setCustomId(id)
@@ -332,6 +367,28 @@ function questionModal() {
   const m = new D.ModalBuilder().setCustomId('recruit:qaddSubmit').setTitle('Adicionar pergunta');
   m.addLabelComponents(modalText('question', 'Texto da pergunta', true, 900, true));
   return m;
+}
+
+function questionEditModal(index, value) {
+  const m = new D.ModalBuilder().setCustomId('recruit:qeditSubmit:' + index).setTitle('Editar pergunta ' + (index + 1));
+  m.addLabelComponents(modalText('question', 'Texto da pergunta', true, 900, true, value));
+  return m;
+}
+
+function bannerModal() {
+  const upload = new D.FileUploadBuilder().setCustomId('bannerFile').setMinValues(1).setMaxValues(1).setRequired(true);
+  const m = new D.ModalBuilder().setCustomId('recruit:bannerSubmit').setTitle('Anexar banner do recrutamento');
+  m.addLabelComponents(new D.LabelBuilder().setLabel('Imagem do banner').setDescription('PNG, JPG, WEBP ou GIF · até 8 MB').setFileUploadComponent(upload));
+  return m;
+}
+
+function bannerView(s, notice = '') {
+  const c = new D.ContainerBuilder().setAccentColor(0xc83b46);
+  c.addTextDisplayComponents(text('## 🖼️ Banner do recrutamento'));
+  c.addSeparatorComponents(separator());
+  c.addTextDisplayComponents(text((s.bannerUrl ? '🟢 Banner personalizado ativo.' : '⚪ Banner padrão do Nero ativo.') + (notice ? '\\n\\n' + notice : '') + '\\n\\nAnexe uma imagem para atualizar o painel público. O bot editará a mensagem publicada, sem criar outra.'));
+  c.addActionRowComponents(row(button('banner', '📎 Anexar nova imagem', B.Primary), button('bannerDefault', 'Restaurar padrão', B.Danger, !s.bannerUrl), button('settings', '↩️ Voltar', B.Secondary)));
+  return { components: [c], flags: V2 | EPHEMERAL, allowedMentions: { parse: [] } };
 }
 
 function resultModal(action, applicationId) {
@@ -664,11 +721,19 @@ async function handle(i, client) {
     await i.deferReply({ flags: EPHEMERAL });
     const channel = i.options.getChannel('canal') || i.channel;
     if (!channel?.isTextBased()) throw new Error('Selecione um canal de texto válido.');
-    const message = await channel.send(publicPanel(state(i.guildId), i.guild));
     const s = state(i.guildId);
+    let message = null;
+    if (s.panel?.channelId === channel.id && s.panel?.messageId) {
+      const previous = await channel.messages.fetch(s.panel.messageId).catch(() => null);
+      if (previous?.author?.id === client.user.id) {
+        await previous.edit({ ...publicPanel(s, i.guild), attachments: [] });
+        message = previous;
+      }
+    }
+    if (!message) message = await channel.send(publicPanel(s, i.guild));
     s.panel = { channelId: channel.id, messageId: message.id };
     store.save();
-    await i.editReply('✅ Painel enviado com sucesso.');
+    await i.editReply(message ? '✅ Painel publicado/atualizado com sucesso.' : '✅ Painel enviado com sucesso.');
     return true;
   }
 
@@ -716,14 +781,62 @@ async function handle(i, client) {
 
   if (action === 'questions') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    await updateView(i, questionsView(s));
+    await updateView(i, questionsView(s, 0));
     return true;
   }
 
-  if (action === 'qview:show' || action === 'qview:hide') {
+  if (action.startsWith('qpage:') && i.isButton()) {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    const show = action === 'qview:show';
-    await updateView(i, questionsView(s, show));
+    await updateView(i, questionsView(s, Number(action.split(':')[1]) || 0));
+    return true;
+  }
+
+  if (action.startsWith('qselect:') && i.isStringSelectMenu()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const index = Number(i.values[0]);
+    if (!Number.isInteger(index) || index < 0 || index >= s.questions.length) throw new Error('Pergunta selecionada inválida.');
+    await updateView(i, questionActionsView(s, index));
+    return true;
+  }
+
+  if (action.startsWith('qedit:') && i.isButton()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const index = Number(action.split(':')[1]);
+    if (!Number.isInteger(index) || !s.questions[index]) throw new Error('Pergunta não encontrada.');
+    await i.showModal(questionEditModal(index, s.questions[index]));
+    return true;
+  }
+
+  if (action.startsWith('qeditSubmit:') && i.isModalSubmit()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const index = Number(action.split(':')[1]);
+    const question = i.fields.getTextInputValue('question').trim();
+    if (!Number.isInteger(index) || index < 0 || index >= s.questions.length) throw new Error('Pergunta não encontrada.');
+    if (question.length < 5) throw new Error('A pergunta precisa ter pelo menos 5 caracteres.');
+    s.questions[index] = question;
+    saveSettings(s, i.guildId, client);
+    await i.reply(questionsView(s, Math.floor(index / 25), '✅ Pergunta editada e salva.'));
+    return true;
+  }
+
+  if (action.startsWith('qremove:') && i.isButton()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const index = Number(action.split(':')[1]);
+    if (!Number.isInteger(index) || index < 0 || index >= s.questions.length) throw new Error('Pergunta não encontrada.');
+    if (s.questions.length <= 1) throw new Error('É necessário manter pelo menos uma pergunta.');
+    const removed = s.questions.splice(index, 1)[0];
+    saveSettings(s, i.guildId, client);
+    await updateView(i, questionsView(s, Math.floor(Math.min(index, s.questions.length - 1) / 25), '🗑️ Removida: ' + safe(removed)));
+    return true;
+  }
+
+  if ((action.startsWith('qup:') || action.startsWith('qdown:')) && i.isButton()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const index = Number(action.split(':')[1]), delta = action.startsWith('qup:') ? -1 : 1, next = index + delta;
+    if (!Number.isInteger(index) || index < 0 || index >= s.questions.length || next < 0 || next >= s.questions.length) throw new Error('Movimento de pergunta inválido.');
+    [s.questions[index], s.questions[next]] = [s.questions[next], s.questions[index]];
+    saveSettings(s, i.guildId, client);
+    await updateView(i, questionActionsView(s, next, '↕️ Ordem atualizada e salva.'));
     return true;
   }
 
@@ -737,15 +850,39 @@ async function handle(i, client) {
     return true;
   }
 
-  if (action === 'qremove') {
+  if (action === 'qremoveLast') {
     if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
-    if (!s.questions.length) {
-      await updateView(i, questionsView(s, false, '🪫 Nenhuma pergunta cadastrada.'));
-      return true;
-    }
+    if (s.questions.length <= 1) throw new Error('É necessário manter pelo menos uma pergunta.');
     const removed = s.questions.pop();
     saveSettings(s, i.guildId, client);
-    await updateView(i, questionsView(s, false, '➖ Última pergunta removida: ' + safe(removed)));
+    await updateView(i, questionsView(s, Math.floor((s.questions.length - 1) / 25), '➖ Última pergunta removida: ' + safe(removed)));
+    return true;
+  }
+
+  if (action === 'banner') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    await i.showModal(bannerModal());
+    return true;
+  }
+
+  if (action === 'bannerSubmit' && i.isModalSubmit()) {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    const image = i.fields.getUploadedFiles('bannerFile', true)?.first();
+    if (!image) throw new Error('Anexe uma imagem para continuar.');
+    if (image.contentType && !image.contentType.startsWith('image/')) throw new Error('O banner precisa ser uma imagem.');
+    if (image.size > MAX_IMAGE_SIZE) throw new Error('O banner ultrapassa o limite de 8 MB.');
+    if (!/^https:\/\//i.test(String(image.url || '')) || String(image.url).length > 500) throw new Error('O anexo retornou um endereço inválido.');
+    s.bannerUrl = image.url;
+    saveSettings(s, i.guildId, client);
+    await i.reply(bannerView(s, '✅ Banner anexado. O painel público está sendo atualizado.'));
+    return true;
+  }
+
+  if (action === 'bannerDefault') {
+    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    s.bannerUrl = null;
+    saveSettings(s, i.guildId, client);
+    await updateView(i, bannerView(s, '✅ Banner padrão restaurado.'));
     return true;
   }
 
@@ -1019,7 +1156,13 @@ async function install(client) {
       running = false;
     }
   };
-  ready.register(client, tick);
+  ready.register(client, async () => {
+    for (const guild of client.guilds.cache.values()) {
+      const s = state(guild.id);
+      if (!s.updatedAt) saveSettings(s, guild.id, client);
+    }
+    await tick();
+  });
   setInterval(tick, 30000).unref?.();
 }
 
@@ -1037,6 +1180,9 @@ module.exports = {
   handle,
   state,
   candidateModal,
+  questionActionsView,
+  questionsView,
+  bannerModal,
   publicPanel,
   onMessage,
   install,
