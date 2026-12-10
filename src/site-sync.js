@@ -53,7 +53,7 @@ function requestRecruitmentUpdate(client,guildId,delayMs=1800){
   try{
    const config=store.get(key).recruitmentV2;if(!config)return;
    const updatedAt=config.updatedAt||new Date().toISOString();config.updatedAt=updatedAt;store.save();
-   await post({type:'recruitment-v2-settings',guildId:key,config:{open:config.open!==false,categoryId:config.categoryId||null,reportChannelId:config.reportChannelId||null,announcementChannelId:config.announcementChannelId||null,approvedRoleIds:Array.isArray(config.approvedRoleIds)?config.approvedRoleIds:[],removeRoleIds:Array.isArray(config.removeRoleIds)?config.removeRoleIds:[],recruiterRoleId:config.recruiterRoleId||null,requireImage:!!config.requireImage,questions:Array.isArray(config.questions)?config.questions.slice(0,30):[]},updatedAt});
+   await post({type:'recruitment-v2-settings',guildId:key,config:{open:config.open!==false,categoryId:config.categoryId||null,reportChannelId:config.reportChannelId||null,announcementChannelId:config.announcementChannelId||null,approvedRoleIds:Array.isArray(config.approvedRoleIds)?config.approvedRoleIds:[],removeRoleIds:Array.isArray(config.removeRoleIds)?config.removeRoleIds:[],recruiterRoleId:config.recruiterRoleId||null,requireImage:!!config.requireImage,bannerUrl:config.bannerUrl||null,questions:Array.isArray(config.questions)?config.questions.slice(0,30):[]},updatedAt});
   }catch(e){console.warn('[Recrutamento] Sincronização com o site pendente:',e.message);}
  },Math.max(500,Math.min(30000,Number(delayMs)||1800)));
  timer.unref?.();recruitmentTimers.set(key,timer);return true;
