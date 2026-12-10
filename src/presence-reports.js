@@ -1,4 +1,5 @@
 'use strict';
+const ready=require('./ready');
 // Um canal de logs por servidor; registros persistentes evitam publicações duplicadas.
 const core=require('./core');
 const attendance=require('./attendance');
@@ -107,7 +108,7 @@ async function runAll(client,now=Date.now()){
  finally{running=false}
 }
 function install(client){
- client.once('clientReady',()=>{
+ ready.register(client,()=>{
   setTimeout(()=>runAll(client).catch(console.error),15000).unref?.();
   setInterval(()=>runAll(client).catch(console.error),60000).unref?.();
  });
