@@ -4,6 +4,7 @@ const core=require('./core');
 const attendance=require('./attendance');
 const store=require('./store');
 const ui=require('./ui');
+const memberSnapshot=require('./member-snapshot');
 const MINUTE=60000,HOUR=3600000;
 let running=false;
 function windowFor(date,shift,settings){
@@ -69,7 +70,7 @@ function chunks(report){
 async function ensureTodayRoster(guild,g,now){
  const today=attendance.localDay(now,g.settings.timezone);
  if(g.attendance.rosters[today])return;
- const members=await guild.members.fetch();
+ const members=await memberSnapshot.fetchMembers(guild);
  if(attendance.rosterSnapshot(g,[...members.values()],now))store.save();
 }
 async function runGuild(guild,now=Date.now()){
