@@ -22,7 +22,10 @@ function apply(g,raw,revision){
   panel:{...current.panel,...(source.panel||{})},
   welcome:{...current.welcome,...(source.welcome||{}),join:{...current.welcome.join,...(source.welcome?.join||{})},leave:{...current.welcome.leave,...(source.welcome?.leave||{})}}
  };
- const cfg=schema.normalize({...mergedSource,welcome:mergedWelcome,mandatoryMinutes:source.mandatoryMinutes===undefined?current.mandatoryMinutes:source.mandatoryMinutes,presenceLogChannelId:source.presenceLogChannelId===undefined?current.presenceLogChannelId:source.presenceLogChannelId,
+ const legacyHours=Number.isInteger(source.requiredHours)?source.requiredHours:null;
+ const incomingMinutes=source.mandatoryMinutes===undefined?(legacyHours===null?current.mandatoryMinutes:legacyHours*60):source.mandatoryMinutes;
+ const incomingPresence=source.presenceLogChannelId===undefined?(source.presenceChannelId===undefined?current.presenceLogChannelId:source.presenceChannelId):source.presenceLogChannelId;
+ const cfg=schema.normalize({...mergedSource,welcome:mergedWelcome,mandatoryMinutes:incomingMinutes,presenceLogChannelId:incomingPresence,
   presenceReportsEnabled:source.presenceReportsEnabled===undefined?current.presenceReportsEnabled:source.presenceReportsEnabled});
  const changed=JSON.stringify(cfg)!==JSON.stringify(current);
  if(changed){
