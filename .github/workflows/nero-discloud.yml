@@ -45,6 +45,9 @@ jobs:
           node --check src/competitions.js
           node --test test/competitions.test.js
           node --check src/exams.js
+          node --check src/site-sync.js
+          node --test tests/site-sync-config-snapshot.test.js
+          node --test tests/recruitment-v2-panel.test.js
           node --test test/exams.test.js
           node --check src/nero-modules.js
           node --check src/meeting-v2.js

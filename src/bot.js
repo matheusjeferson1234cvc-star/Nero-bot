@@ -626,7 +626,7 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
    return present(i,ui.mandatoryConfig(s));
   }
   if(verb==='hours'){core.timeMinute(i.fields.getTextInputValue('start'));core.timeMinute(i.fields.getTextInputValue('end'));
-   s.shifts[arg].start=i.fields.getTextInputValue('start');s.shifts[arg].end=i.fields.getTextInputValue('end');store.save();return present(i,ui.shiftConfig(s,arg));}
+   s.shifts[arg].start=i.fields.getTextInputValue('start');s.shifts[arg].end=i.fields.getTextInputValue('end');store.save();siteSync.requestUpdate(client);return present(i,ui.shiftConfig(s,arg));}
   if(verb==='rules'){
    const min=Number(i.fields.getTextInputValue('min')),max=Number(i.fields.getTextInputValue('max')),minutes=Number(i.fields.getTextInputValue('minutes')),timezone=i.fields.getTextInputValue('timezone').trim();
    if(!Number.isInteger(min)||!Number.isInteger(max)||min<2||max>4||min>max)throw Error('Equipe deve ter entre 2 e 4 pessoas.');
