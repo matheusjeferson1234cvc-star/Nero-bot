@@ -1,4 +1,5 @@
 'use strict';
+const ready=require('./ready');
 
 const D = require('discord.js');
 const store = require('./store');
@@ -394,21 +395,27 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
     createdAt: Date.now(),
     questionDeadline: null
   };
+  const category = await i.guild.channels.fetch(s.categoryId);
+  if (!category || category.type !== D.ChannelType.GuildCategory || category.guildId !== i.guild.id) throw new Error('A categoria de recrutamento não é válida.');
+  const access = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles];
+  const allowedRoles = s.recruiterRoleId ? [s.recruiterRoleId] : [];
+  const denied = new Set();
+  for (const role of i.guild.roles.cache.values()) if (role.id !== i.guild.id && !allowedRoles.includes(role.id) && role.permissions.has(P.ViewChannel)) denied.add(role.id);
+  for (const [roleId, overwrite] of category.permissionOverwrites.cache) if (roleId !== i.guild.id && !allowedRoles.includes(roleId) && overwrite.allow.has(P.ViewChannel)) denied.add(roleId);
+  if (denied.size + allowedRoles.length + 3 > 100) throw new Error('A categoria de recrutamento possui permissões demais. Use uma categoria privada sem cargos públicos.');
   const overwrites = [
     { id: i.guild.id, deny: [P.ViewChannel] },
-    { id: client.user.id, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.ManageChannels, P.AttachFiles] },
-    { id: i.user.id, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles] }
+    ...Array.from(denied, id => ({ id, deny: [P.ViewChannel] })),
+    { id: client.user.id, allow: [...access, P.ManageChannels, P.ManageRoles] },
+    { id: i.user.id, allow: access },
+    ...allowedRoles.map(id => ({ id, allow: access }))
   ];
-  if (s.recruiterRoleId) overwrites.push({
-    id: s.recruiterRoleId,
-    allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles]
-  });
   const ticket = await i.guild.channels.create({
     name: 'recrutamento-' + String(rpId).replace(/[^a-z0-9-]/gi, '').slice(0, 35),
     type: D.ChannelType.GuildText,
     parent: s.categoryId,
     permissionOverwrites: overwrites,
-    reason: 'Inscrição no sistema de recrutamento'
+    reason: 'Inscrição privada no sistema de recrutamento'
   });
   app.channelId = ticket.id;
   s.applications[appId] = app;
@@ -568,19 +575,34 @@ function scheduleApplicationClose(guild,app){
   const timer=setTimeout(()=>{timers.delete(key);finishApplication(guild,state(guild.id),app).catch(e=>console.warn('[Recrutamento fechamento]',e.message));},Math.max(0,(app.closeAfter||Date.now())-Date.now()));
   timers.set(key,timer);
 }
+async function closeApplicationTicket(guild,app,reason='Inscrição finalizada') {
+  if (app.ticketClosed) return true;
+  const ticket = app.channelId ? await guild.channels.fetch(app.channelId).catch(() => null) : null;
+  if (ticket?.isTextBased()) await ticket.delete(reason);
+  app.ticketClosed = true;
+  app.ticketClosedAt = Date.now();
+  clearTimer('close:' + app.id);
+  store.save();
+  return true;
+}
 async function finishApplication(guild,s,app){
-  if(!app.logMessageId){
-    const channel=s.reportChannelId?await guild.channels.fetch(s.reportChannelId).catch(()=>null):null;
-    if(!channel?.isTextBased())throw new Error('Configure um canal de relatórios válido para receber as fichas de recrutamento.');
-    const log=await channel.send(resultPanel(app,true,false));app.logMessageId=log.id;store.save();
-  }
+  // O fechamento do ticket é independente do canal de relatórios. Um erro de log
+  // nunca pode deixar o canal privado aberto indefinidamente.
   if(!app.ticketClosed){
     const ticket=app.channelId?await guild.channels.fetch(app.channelId).catch(()=>null):null;
-    if(ticket?.isTextBased()&&!app.closeAfter){await ticket.send(completionPanel(app));app.closeAfter=Date.now()+10000;store.save();}
+    if(ticket?.isTextBased()&&!app.closeAfter){
+      await ticket.send(completionPanel(app)).catch(error=>console.warn('[Recrutamento aviso de conclusão]',error.message));
+      app.closeAfter=Date.now()+10000;store.save();
+    }
     if(ticket?.isTextBased()&&Date.now()<app.closeAfter){scheduleApplicationClose(guild,app);return;}
-    clearTimer('close:'+app.id);
-    if(ticket?.isTextBased())await ticket.delete('Inscrição encaminhada para avaliação');
-    app.ticketClosed=true;store.save();
+    await closeApplicationTicket(guild,app,'Inscrição encaminhada para avaliação');
+  }
+  if(!app.logMessageId){
+    const channel=s.reportChannelId?await guild.channels.fetch(s.reportChannelId).catch(()=>null):null;
+    if(channel?.isTextBased()){
+      try{const log=await channel.send(resultPanel(app,true,false));app.logMessageId=log.id;app.reportPending=false;store.save();}
+      catch(error){app.reportPending=true;store.save();console.warn('[Recrutamento relatório pendente]',error.message);}
+    }else{app.reportPending=true;store.save();console.warn('[Recrutamento] Configure um canal de relatórios válido para receber as fichas.');}
   }
   await submissionNotice(guild,app);
 }
@@ -945,6 +967,7 @@ async function onMessage(message) {
     app.expiredAt = Date.now();
     store.save();
     await message.reply('⌛ O prazo de 1 minuto terminou. Sua inscrição foi encerrada.');
+    await closeApplicationTicket(message.guild, app, 'Tempo da pergunta esgotado').catch(error => console.warn('[Recrutamento fechamento por tempo]', error.message));
     return;
   }
   const answer = String(message.content || '').trim();
@@ -982,7 +1005,8 @@ async function install(client) {
         const s = state(guild.id);
         for (const app of Object.values(s.applications)) {
           try {
-            if (app.status === 'pending' && !app.ticketClosed) await finishApplication(guild, s, app);
+            if (app.status === 'pending' && (!app.ticketClosed || !app.logMessageId)) await finishApplication(guild, s, app);
+            else if (app.status === 'expired' && !app.ticketClosed) await closeApplicationTicket(guild, app, 'Inscrição expirada');
             else if (app.status === 'pending' && app.submissionNoticePending && app.ticketClosed) await submissionNotice(guild, app);
             else if (['approved', 'rejected'].includes(app.status)) await dispatchResult(guild, s, app);
           } catch (error) {
@@ -994,7 +1018,7 @@ async function install(client) {
       running = false;
     }
   };
-  client.once(D.Events.ClientReady, tick);
+  ready.register(client, tick);
   setInterval(tick, 30000).unref?.();
 }
 
