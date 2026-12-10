@@ -19,4 +19,10 @@ test('snapshot exporta apenas configurações e permite reaplicar sem duplicar r
  const snap=modules.snapshot(g);assert.equal(JSON.stringify(snap).includes('secret'),false);assert.equal(JSON.stringify(snap).includes('private'),false);
  const target={};modules.apply(target,snap);assert.deepEqual(modules.snapshot(target),snap);
 });
+test('valida cargos e canais no servidor antes de aceitar a sincronização',()=>{
+ const cfg=modules.normalize({support:{categoryId:category,logChannelId:channel,roleIds:[role]}});
+ assert.doesNotThrow(()=>modules.assertResources(cfg,[{id:role,managed:false}], [{id:channel,type:0},{id:category,type:4}], '999999999999999999'));
+ assert.throws(()=>modules.assertResources(cfg,[],[{id:channel,type:0},{id:category,type:4}],'999999999999999999'),/cargo inválido/);
+ assert.throws(()=>modules.assertResources(cfg,[{id:role,managed:false}],[{id:channel,type:0}],'999999999999999999'),/canal ou categoria inválida/);
+});
 test('rejeita IDs malformados e URLs não HTTPS',()=>{assert.throws(()=>modules.normalize({meetings:{noticeChannelId:'abc'}}),/inválido/);assert.throws(()=>modules.normalize({support:{bannerUrl:'http://example.com/a.png'}}),/HTTPS/);});
