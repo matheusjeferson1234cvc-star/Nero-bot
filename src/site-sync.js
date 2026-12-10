@@ -93,7 +93,7 @@ async function pullSiteSettings(guild,g){
   try{const ref=g.neroModules.panels.support,ch=await guild.channels.fetch(ref.channelId),msg=await ch.messages.fetch(ref.messageId);if(msg.author.id===guild.client.user.id)await msg.edit({...neroModules.supportPanel(guild,ref),attachments:[]});}
   catch(e){console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado:',e.message);}
  }
- if(moduleChanged&&g.hierarchy?.publication?.channelId){try{await hierarchy.refresh(guild);}catch(e){console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado:',e.message);}}
+ if(moduleChanged&&g.hierarchy?.siteChannelId){try{const target=await guild.channels.fetch(g.hierarchy.siteChannelId);await hierarchy.refresh(guild,true,target);delete g.hierarchy.siteChannelId;store.save();}catch(e){console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado; nova tentativa será feita:',e.message);}}else if(moduleChanged&&g.hierarchy?.publication?.channelId){try{await hierarchy.refresh(guild);}catch(e){console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado:',e.message);}}
  if(changed&&g.settings.panel.published?.channelId){
   try{
    const ref=g.settings.panel.published;
