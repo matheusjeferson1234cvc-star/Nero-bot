@@ -4,6 +4,7 @@ const D=require('discord.js'),store=require('./store'),{randomUUID}=require('nod
 const P=D.PermissionFlagsBits,B=D.ButtonStyle,V=D.MessageFlags.IsComponentsV2,E=D.MessageFlags.Ephemeral;
 const commands=[new D.SlashCommandBuilder().setName('aplicarprova').setDescription('Publicar uma prova para todos os integrantes autorizados')].map(x=>x.setDefaultMemberPermissions(P.Administrator));
 const id=()=>randomUUID().slice(0,12),sid=x=>/^\d{15,25}$/.test(String(x||'')),safe=x=>String(x??'').replace(/([\\*_~|#<>])/g,'\\$1').replace(/@/g,'@\u200b'),stamp=x=>'<t:'+Math.floor(x/1000)+':f>';
+const apiBase=value=>String(value||'').trim().replace(/\\/+$/,'').replace(/\\/api$/i,'');
 const state=g=>{const db=store.get(g);return db.examsV1??={settings:{reviewRoles:[]},exams:{},attempts:{},jobs:{}};};
 const box=()=>new D.ContainerBuilder().setAccentColor(0x7764c6),td=x=>new D.TextDisplayBuilder().setContent(x),sep=()=>new D.SeparatorBuilder().setDivider(true),row=(...x)=>new D.ActionRowBuilder().addComponents(...x),btn=(k,l,style=B.Secondary)=>new D.ButtonBuilder().setCustomId('nx:'+k).setLabel(l).setStyle(style);
 const payload=(o,priv=false)=>({components:[o],flags:V|(priv?E:0),allowedMentions:{parse:[]}});
