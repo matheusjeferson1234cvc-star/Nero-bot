@@ -14,6 +14,7 @@ const panelSync=require('./panel-sync');
 const memberSnapshot=require('./member-snapshot');
 const ui=require('./ui');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
+const apiBase=value=>String(value||'').trim().replace(/\\/+$/,'').replace(/\\/api$/i,'');
 let running=false;
 let scheduled=null;
 // O snapshot completo de membros é caro no Gateway. Atualizamos no máximo a cada 15 minutos;
