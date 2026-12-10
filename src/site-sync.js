@@ -109,7 +109,44 @@ function modulesSnapshot(g){
  });
  const courses=[]; // Histórico local preservado.
  const tickets=Object.values(g.neroModules?.tickets||{}).sort(byRecent).slice(0,100).map(x=>({id:x.id,createdAt:x.createdAt,closed:x.closed,closedAt:x.closedAt||null,assigned:!!x.assignee}));
- return {meetings,courses,tickets};
+ const settings=JSON.parse(JSON.stringify(g.settings||{}));
+ if(settings.panel)delete settings.panel.published;
+ if(settings.justifications)delete settings.justifications.panel;
+ const recruitment=g.recruitmentV2||{};
+ const support=JSON.parse(JSON.stringify(g.neroModules?.panels?.support||{}));
+ delete support.channelId;delete support.messageId;
+ const hierarchy=g.hierarchy||{};
+ const boletins=g.boletins||{};
+ const configs={
+  bateponto:settings,
+  recrutamento:{
+   open:recruitment.open!==false,requireImage:recruitment.requireImage!==false,
+   categoryId:recruitment.categoryId||null,reportChannelId:recruitment.reportChannelId||null,
+   announcementChannelId:recruitment.announcementChannelId||null,recruiterRoleId:recruitment.recruiterRoleId||null,
+   approvedRoleIds:Array.isArray(recruitment.approvedRoleIds)?recruitment.approvedRoleIds:[],
+   removeRoleIds:Array.isArray(recruitment.removeRoleIds)?recruitment.removeRoleIds:[],
+   questions:Array.isArray(recruitment.questions)?recruitment.questions:[]
+  },
+  provas:{reviewRoles:Array.isArray(g.examsV1?.settings?.reviewRoles)?g.examsV1.settings.reviewRoles:[]},
+  metas:{source:'site-managed'},
+  atendimento:support,
+  reunioes:{categoryId:g.meetingsV2?.categoryId||null,panel:g.meetingsV2?.panel||null,logs:g.meetingsV2?.logs||{}},
+  hierarquia:{
+   roles:Array.isArray(hierarchy.roles)?hierarchy.roles:[],
+   managerRoles:Array.isArray(hierarchy.managerRoles)?hierarchy.managerRoles:[],
+   showEmpty:hierarchy.showEmpty===true,count:hierarchy.count!==false,
+   titleStyle:hierarchy.titleStyle||'upper',banner:hierarchy.banner!==false,
+   order:hierarchy.order||'discord',promoteChannel:hierarchy.promoteChannel||null,
+   demoteChannel:hierarchy.demoteChannel||null
+  },
+  competicao:g.competitions?.settings||{},
+  boletins:{
+   prisonChannelId:boletins.prisonChannelId||null,vehicleChannelId:boletins.vehicleChannelId||null,
+   prisonRoleId:boletins.prisonRoleId||null,vehicleRoleId:boletins.vehicleRoleId||null
+  },
+  boasVindas:settings.welcome||{}
+ };
+ return {meetings,courses,tickets,configs};
 }
 async function syncOne(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
