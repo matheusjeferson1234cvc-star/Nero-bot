@@ -78,6 +78,8 @@ async function pullSiteSettings(guild,g){
   if(Number.isInteger(reply.configRevision)&&reply.configRevision>0){
    try{await post({type:'config-ack',guildId:guild.id,revision:reply.configRevision})}
    catch(e){console.warn('[Configuração web] Confirmação pendente:',e.message)}
+  }else if(g.recruitmentV2){
+   requestRecruitmentUpdate(guild.client,guild.id,1200);
   }
  }
  if(changed&&g.settings.panel.published?.channelId){
