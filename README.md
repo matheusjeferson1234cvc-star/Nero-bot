@@ -1,15 +1,33 @@
-# CENTRAL DE HORAS — Nero Bot v4.5.5
+# NERO BOT — Discord
 
-Bot Discord.js de ponto por turnos, com equipes opcionais, convites no próprio servidor e painel web na Vercel.
+Bot Discord do ecossistema Nero, hospedado na **Discloud**.
 
-## Monitoramento oficial
+## Inicialização
 
-O painel de status consulta a rota explícita \`/api/health?check=database\` do site e verifica separadamente a conexão do Discord. O domínio oficial de produção é usado como fallback quando \`CENTRAL_API_URL\` e \`NERO_STATUS_SITE_URL\` não estão definidos.
+- Entrada real: `index.js` → `src/bot.js`
+- Inicialização: `npm start`
+- Node: 22.12 ou superior
+- Arquivo de configuração: `discloud.config`
+- O workflow `Nero - Pacote Discloud` valida o código e monta o ZIP. A publicação depende do Auto Deploy configurado na Discloud ou do envio do pacote; o workflow não usa token de deploy.
 
-A latência do Discord é medida novamente a cada ciclo. Falhas de verificação não são tratadas como disponibilidade confirmada.
+## Variáveis na aplicação do bot na Discloud
 
-## Integração
+- `DISCORD_TOKEN`: token de login do bot.
+- `NERO_BOT_API`: URL HTTPS pública do Nero Site, sem `/api`.
+- `BOT_SYNC_SECRET`: mesmo segredo configurado na aplicação do site.
+- `DATA_DIR`: diretório de dados persistentes, se configurado na hospedagem.
+- `BOT_OWNER_DISCORD_ID`, `NERO_OFFICIAL_GUILD_ID`, `NERO_SUPPORT_URL`: opcionais.
 
-A proteção por turno é aplicada pelo servidor da API da Vercel, e não apenas pela tela. A sincronização do bot com o site usa \`CENTRAL_API_URL\` e \`BOT_SYNC_SECRET\`.
+## Fluxo com o Nero Site
 
-Consulte os arquivos de instalação e as variáveis privadas da Discloud antes de atualizar o bot.
+O bot mantém os módulos e operações do Discord. O site administra configurações permitidas e consulta dados sincronizados. A comunicação usa `NERO_BOT_API` e `BOT_SYNC_SECRET`.
+
+**Não confunda os tokens:** o processo do bot usa `DISCORD_TOKEN`; a aplicação do site usa `DISCORD_BOT_TOKEN` para suas chamadas administrativas à API do Discord. Configure o token do mesmo bot nas duas aplicações.
+
+## Verificação
+
+```bash
+npm run verify
+```
+
+Nunca coloque tokens ou segredos no código, no GitHub ou em mensagens.
