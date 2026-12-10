@@ -1,4 +1,5 @@
 'use strict';
+const ready=require('./ready');
 
 const D = require('discord.js');
 const store = require('./store');
@@ -994,7 +995,7 @@ async function install(client) {
       running = false;
     }
   };
-  client.once(D.Events.ClientReady, tick);
+  ready.register(client, tick);
   setInterval(tick, 30000).unref?.();
 }
 
