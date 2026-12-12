@@ -40,7 +40,7 @@ test('o Nero aplica o ícone do servidor como avatar do próprio membro naquele 
     const result = await branding.syncGuildAvatar(client, guild);
     assert.deepEqual(result, { changed: true });
     assert.equal(calls.length, 1);
-    assert.equal(calls[0][0], '/guilds/123456789012345678/members/@me');
+    assert.equal(calls[0][0], '/guilds/123456789012345678/members/%40me');
     assert.match(calls[0][1].body.avatar, /^data:image\/png;base64,/);
     assert.equal(Buffer.from(calls[0][1].body.avatar.split(',')[1], 'base64').toString(), 'imagem-do-servidor');
   } finally {
@@ -68,7 +68,7 @@ test('remove somente o avatar personalizado do Nero quando o servidor fica sem �
   const result = await branding.syncGuildAvatar(client, guild);
   assert.deepEqual(result, { changed: true, cleared: true });
   assert.deepEqual(calls, [[
-    '/guilds/123456789012345678/members/@me',
+    '/guilds/123456789012345678/members/%40me',
     { body: { avatar: null } }
   ]]);
 });
