@@ -6,7 +6,7 @@ const {
   AttachmentBuilder, ContainerBuilder, TextDisplayBuilder, MediaGalleryBuilder,
   MediaGalleryItemBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
   MessageFlags, StringSelectMenuBuilder, RoleSelectMenuBuilder,
-  ChannelSelectMenuBuilder, ChannelType, SeparatorBuilder, SeparatorSpacingSize
+  ChannelSelectMenuBuilder, ChannelType, SeparatorBuilder, SeparatorSpacingSize, SectionBuilder, ThumbnailBuilder
 } = require('discord.js');
 const core = require('./core');
 const {formatDateBR}=require('./date-br');
@@ -350,13 +350,21 @@ function justificationPanel(ephemeral=false,visual=null){
  c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
   new MediaGalleryItemBuilder().setURL(gif||`attachment://${banner}`).setDescription('NERO BOT • CENTRAL DE JUSTIFICATIVAS')
  ));
- c.addTextDisplayComponents(text('## 📋 '+title+'\n'+description+'\n-# CENTRAL DE HORAS · SOLICITAÇÕES E ACOMPANHAMENTO'));
+ const icon=v.iconUrl||'https://cdn.discordapp.com/embed/avatars/0.png';
+ c.addSectionComponents(new SectionBuilder()
+  .addTextDisplayComponents(
+   text('## 📋 '+title),
+   text(description+'\n\n**Sistema Oficial de Justificativas**')
+  )
+  .setThumbnailAccessory(new ThumbnailBuilder().setURL(icon).setDescription('Identidade da organização'))
+ );
  c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  c.addTextDisplayComponents(text('### 🕒 AUSÊNCIA EM TURNO\nInforme a data inicial, a quantidade de dias de serviço e o motivo. O sistema considera a escala e as folgas cadastradas.\n\n### 📅 AUSÊNCIA EM REUNIÃO\nSelecione a convocação correspondente e explique o motivo. A solicitação será analisada separadamente do registro de turno.'));
  c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  c.addTextDisplayComponents(text('### 📩 ACOMPANHAMENTO\nVocê receberá um protocolo e uma confirmação no privado. Após a análise, o resultado também será enviado por mensagem.\n-# Envie apenas as informações necessárias para explicar a ausência.'));
  c.addActionRowComponents(row(button('just:open','Enviar justificativa',ButtonStyle.Primary,'📝'),button('just:config','',ButtonStyle.Secondary,'⚙️')));
- c.addTextDisplayComponents(text('-# Organizações • Roleplay | Desenvolvido por Cetus'));
+ c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
+ c.addTextDisplayComponents(text('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
  return {components:[c],flags:MessageFlags.IsComponentsV2|(ephemeral?MessageFlags.Ephemeral:0),allowedMentions:mentions,
   ...(gif?{}:{files:[new AttachmentBuilder(path.join(__dirname,'..','assets',banner),{name:banner})]})};
 }
