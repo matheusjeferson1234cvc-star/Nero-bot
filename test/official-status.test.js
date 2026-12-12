@@ -34,7 +34,21 @@ test('painel V2 mostra a última verificação e estado de manutenção',()=>{
  assert.match(json,/Última verificação/);assert.match(json,/1700000000/);assert.match(json,/16 ms/);
  assert.match(JSON.stringify(render(data,true).components[0].toJSON()),/Em manutenção/);
 });
-
+test('usa NERO_BOT_API como endereço do Nero Site quando CENTRAL_API_URL e NERO_STATUS_SITE_URL não estão definidos',()=>{
+ const {siteAddress}=require('../src/official-status');
+ const keys=['CENTRAL_API_URL','NERO_STATUS_SITE_URL','NERO_BOT_API'];
+ const previous=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{
+  process.env.CENTRAL_API_URL='';
+  process.env.NERO_STATUS_SITE_URL='';
+  process.env.NERO_BOT_API='https://nero-site.example';
+  assert.equal(siteAddress(),'https://nero-site.example');
+  process.env.NERO_BOT_API='http://inseguro.example';
+  assert.equal(siteAddress(),'https://central-de-horas1.vercel.app');
+ }finally{
+  for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}
+ }
+});
 test('indicador animado é um GIF válido e aparece no título V2',async()=>{
  const sharp=require('sharp'),{pulseGif,statusEmoji}=require('../src/official-status-emoji');
  const {render}=require('../src/official-status');
@@ -50,7 +64,6 @@ test('indicador animado é um GIF válido e aparece no título V2',async()=>{
  const denied={id:'test-denied',emojis:{cache:new Map(),fetch:async()=>{throw Error('sem permissão');}}};
  assert.equal(await statusEmoji(denied,'offline'),'🔴');
 });
-
 test('layout compacto: logo em linha, três divisórias e site, sem miniatura grande ou banco',()=>{
  const {render}=require('../src/official-status');
  const p=render({discord:'online',site:'online',database:'unknown',ping:19,servers:3,checkedAt:1700000000000},false,{siteUrl:'https://example.com',logoEmoji:'<:nero_status_logo:123456789012345678>'});
@@ -61,7 +74,6 @@ test('layout compacto: logo em linha, três divisórias e site, sem miniatura gr
  assert.match(json,/Nero Bot OFICIAL/);assert.match(json,/Sistema ONLINE/);assert.match(json,/Site oficial/);
  assert.doesNotMatch(json,/Banco de dados|Servidores atendidos/);
 });
-
 test('latência medida novamente a cada ciclo, com fallback explícito e sem valor fictício',async()=>{
  const {measureDiscordLatency}=require('../src/official-status-latency');
  const client={isReady:()=>true,ws:{ping:19}};
