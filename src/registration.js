@@ -148,7 +148,7 @@ async function handle(i,client,siteSync){
   record.status='rejected';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.rejectionReason=reason;record.appliedTag='';s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
   await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
   const target=await g.members.fetch(record.userId).catch(()=>null);
-  const dm=target?await target.send({embeds:[new D.EmbedBuilder().setColor(0xb42332).setTitle('❌ | REGISTRO NÃO APROVADO').setDescription('A equipe de **'+safe(g.name)+'** analisou seu registro e solicitou correções.\n\n**Motivo informado pela equipe:**\n'+safe(reason)+'\n\nApós corrigir as informações, procure a administração para enviar um novo registro.').setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp()]}).then(()=>true).catch(()=>false):false;
+  const dm=target?await target.send({embeds:[new D.EmbedBuilder().setColor(0xb42332).setTitle('❌ | REGISTRO NÃO APROVADO').setDescription('A equipe de **'+safe(g.name)+'** analisou seu registro e solicitou correções.\n\n**Motivo informado pela equipe:**\n'+safe(reason)+'\n\nApós corrigir as informações, procure a administração para enviar um novo registro.').setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp()],allowedMentions:{parse:[]}}).then(()=>true).catch(()=>false):false;
   return i.editReply({content:'Registro reprovado.'+(dm?' PV enviado.':' Não foi possível enviar PV.')});
  }
  if(i.isButton()&&action==='settings'){
