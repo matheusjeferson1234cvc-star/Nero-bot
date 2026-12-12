@@ -1,8 +1,11 @@
 'use strict';
-const names=['painelstatus','manutencao'];
+const names=['painelstatus','manutencao','configurarmonitoramento','monitoramento','testemonitoramento'];
 const commands=[
  {name:'painelstatus',description:'Publicar ou atualizar o painel oficial de status do Nero',default_member_permissions:'8',options:[{type:7,name:'canal',description:'Canal de texto do painel oficial',required:false,channel_types:[0]}]},
- {name:'manutencao',description:'Alterar o estado de manutenção do Nero',default_member_permissions:'8',options:[{type:3,name:'estado',description:'Ativar ou desativar manutenção',required:true,choices:[{name:'Ativar',value:'on'},{name:'Desativar',value:'off'}]}]}
+ {name:'manutencao',description:'Alterar o estado de manutenção do Nero',default_member_permissions:'8',options:[{type:3,name:'estado',description:'Ativar ou desativar manutenção',required:true,choices:[{name:'Ativar',value:'on'},{name:'Desativar',value:'off'}]}]},
+ {name:'configurarmonitoramento',description:'Definir o canal de alertas automáticos do bot principal',default_member_permissions:'8',options:[{type:7,name:'canal',description:'Canal para receber alertas de erro',required:true,channel_types:[0]}]},
+ {name:'monitoramento',description:'Consultar o monitoramento do bot principal',default_member_permissions:'8'},
+ {name:'testemonitoramento',description:'Enviar um alerta de teste ao canal configurado',default_member_permissions:'8'}
 ];
 function official(id,configured=process.env.NERO_OFFICIAL_GUILD_ID){
  const expected=String(configured||'').trim();
