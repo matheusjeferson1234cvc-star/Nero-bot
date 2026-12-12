@@ -38,6 +38,7 @@ const result=await detectMessageContent(token);
 if(result.enabled)console.log('[Provas] Leitura de mensagens autorizada pelo Discord e solicitada no Gateway.');
 else console.warn('[Provas] Leitura de mensagens indisponível: '+result.reason+'. Confira Message Content Intent no Developer Portal e reinicie.');
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
+serverBranding.installClientBranding(client);
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
