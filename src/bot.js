@@ -38,7 +38,6 @@ const result=await detectMessageContent(token);
 if(result.enabled)console.log('[Provas] Leitura de mensagens autorizada pelo Discord e solicitada no Gateway.');
 else console.warn('[Provas] Leitura de mensagens indisponível: '+result.reason+'. Confira Message Content Intent no Developer Portal e reinicie.');
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
-serverBranding.installClientBranding(client);
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
@@ -706,12 +705,11 @@ async function handleDM(i){
  }finally{locks.delete(c.id);}
 }
 async function syncGuild(guild){return syncGuildCommands(guild);}
-ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){serverBranding.installGuildBranding(guild);if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
-client.on(Events.GuildCreate,async guild=>{serverBranding.installGuildBranding(guild);await syncGuild(guild);await refreshAllPanels(guild);});
-client.on(Events.ChannelCreate,channel=>{if(channel.guild)serverBranding.wrapChannel(channel,channel.guild);});
+ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
+client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));await syncGuild(guild);await refreshAllPanels(guild);});
+client.on(Events.GuildUpdate,async(_oldGuild,guild)=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));});
 client.on(Events.InteractionCreate,async i=>{
  try{
-  serverBranding.installInteractionBranding(i);
   if(i.isButton()&&/^(dm|dj):/.test(i.customId))return handleDM(i);
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return neroModules.handleRating(i);
   if(!i.inGuild())return;
