@@ -52,7 +52,7 @@ function settingsPanel(s){
 }
 function tagModal(s){
  const m=new D.ModalBuilder().setCustomId('nero-reg:tagmodal').setTitle('Adicionar TAG');
- const tag=new D.TextInputBuilder().setCustomId('tag').setLabel('Digite a TAG que será aplicada').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);
+ const tag=new D.TextInputBuilder().setCustomId('tag').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);
  if(s.nicknameTag)tag.setValue(s.nicknameTag);
  m.addLabelComponents(new D.LabelBuilder().setLabel('TAG do registro').setDescription('Será colocada junto ao nome da cidade e ao ID quando o registro for aprovado.').setTextInputComponent(tag));
  return m;
@@ -123,7 +123,7 @@ async function handle(i,client,siteSync){
   const record=s.records[arg];if(!record)return i.reply({...eph,content:'Registro não encontrado.'});
   const reviewer=await g.members.fetch(i.user.id);if(!canReview(reviewer,s.settings))return i.reply({...eph,content:'Você não tem permissão para analisar registros.'});
   if(record.status!=='pending')return i.reply({...eph,content:'Este registro já foi analisado.'});
-  if(action==='reject')return i.showModal(new D.ModalBuilder().setCustomId('nero-reg:reject:'+arg).setTitle('Reprovar registro').addComponents(row(new D.TextInputBuilder().setCustomId('reason').setLabel('Motivo da reprovação').setStyle(D.TextInputStyle.Paragraph).setMaxLength(500).setRequired(true))));
+  if(action==='reject'){const reasonField=new D.TextInputBuilder().setCustomId('reason').setStyle(D.TextInputStyle.Paragraph).setMaxLength(500).setRequired(true);return i.showModal(new D.ModalBuilder().setCustomId('nero-reg:reject:'+arg).setTitle('Reprovar registro').addLabelComponents(new D.LabelBuilder().setLabel('Motivo da reprovação').setTextInputComponent(reasonField)));}
   await i.deferReply(eph);
   const target=await g.members.fetch(record.userId).catch(()=>null);if(!target)throw Error('O membro não está mais no servidor.');
   const roleId=s.settings.approvedRoleId;if(!roleId)throw Error('Configure o cargo de aprovado no site antes de aprovar.');
