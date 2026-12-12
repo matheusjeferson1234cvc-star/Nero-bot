@@ -23,7 +23,7 @@ const defaults=[
 ];
 function state(g){g.neroModules??={};const m=g.neroModules;for(const k of ['panels','meetings','courses','tickets'])m[k]??={};m.audit??=[];return m;}
 function config(raw={}){
- return {...raw,title:raw.title||'Central de Atendimento',description:raw.description||'Olá! Seja bem-vindo(a) à nossa central de atendimento.\nSelecione uma opção e aguarde nossa equipe.',rules:raw.rules??'• Aguarde a resposta da equipe.\n• Evite marcações desnecessárias.\n• Não envie senhas ou documentos pessoais.',footer:raw.footer??'Nero Bot • Sistema de Atendimento',color:raw.color||'#DC2626',bannerUrl:raw.bannerUrl||null,iconUrl:raw.iconUrl||null,roleIds:Array.isArray(raw.roleIds)?raw.roleIds:raw.roleId?[raw.roleId]:[],options:(Array.isArray(raw.options)&&raw.options.length?raw.options:defaults).map(x=>({...x})),limit:raw.limit??1,deleteDelay:[0,5,10,30].includes(raw.deleteDelay)?raw.deleteDelay:5,mentionStaff:raw.mentionStaff??false,allowClaim:raw.allowClaim??true,allowOwnerClose:raw.allowOwnerClose??false,allowTransfer:raw.allowTransfer??true,requestRating:raw.requestRating??false,opening:raw.opening||'Seu atendimento foi aberto. Aguarde nossa equipe.',logChannelId:raw.logChannelId||null, inactivity:raw.inactivity??0};
+ return {...raw,title:raw.title||'Central de Atendimento',description:raw.description||'Olá! Seja bem-vindo(a) à nossa central de atendimento.\nSelecione uma opção e aguarde nossa equipe.',rules:raw.rules??'• Aguarde a resposta da equipe.\n• Evite marcações desnecessárias.\n• Não envie senhas ou documentos pessoais.',footer:raw.footer??'Nero Bot • Sistema de Atendimento',color:raw.color||'#DC2626',bannerUrl:raw.bannerUrl||null,iconUrl:raw.iconUrl||null,roleIds:Array.isArray(raw.roleIds)?raw.roleIds:raw.roleId?[raw.roleId]:[],responsibleRoleIds:Array.isArray(raw.responsibleRoleIds)?raw.responsibleRoleIds:[],options:(Array.isArray(raw.options)&&raw.options.length?raw.options:defaults).map(x=>({...x})),limit:raw.limit??1,deleteDelay:[0,5,10,30].includes(raw.deleteDelay)?raw.deleteDelay:5,mentionStaff:raw.mentionStaff??false,allowClaim:raw.allowClaim??true,allowOwnerClose:raw.allowOwnerClose??false,allowTransfer:raw.allowTransfer??true,requestRating:raw.requestRating??false,opening:raw.opening||'Seu atendimento foi aberto. Aguarde nossa equipe.',logChannelId:raw.logChannelId||null, inactivity:raw.inactivity??0};
 }
 const opt=(c,key)=>c.options.find(o=>o.value===key);
 function save(m,event,actor,ref){m.audit.push({kind:'support',event,actor,ref,at:Date.now()});store.save();}
@@ -143,7 +143,7 @@ async function staff(i,t){
  const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
  return Boolean(member&&ticketPolicy({
   userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,
-  memberRoleIds:[...member.roles.cache.keys()],ticketRoleIds:t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)
+  memberRoleIds:[...member.roles.cache.keys()],ticketRoleIds:[...new Set([...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...(config(m.panels.support).responsibleRoleIds||[])])]
  }).canClaim);
 }
 async function mayClose(i,t,cfg){
@@ -189,7 +189,7 @@ async function ticketLog(guild,cfg,t,event,actor){reportEvent(t,event,actor);sto
 async function refreshTicket(guild,t,cfg){if(!t.messageId)return;try{const ch=await guild.channels.fetch(t.channelId),msg=await ch.messages.fetch(t.messageId);if(msg.author.id===guild.client.user.id)await msg.edit({...ticketPanel(t,cfg),attachments:[]});}catch(e){console.warn('[Atendimento painel]',e.message);}}
 async function ticket(i,m,category){
  await defer(i);const cfg=config(m.panels.support),o=category?opt(cfg,category):null;if(category&&!o)throw Error('Opção removida. Abra novamente o painel.');
- const ids=o?.roleIds?.length?o.roleIds:cfg.roleIds;if(!ids.length)throw Error('A administração ainda precisa configurar os cargos de atendimento.');
+ const ids=[...new Set([...(o?.roleIds?.length?o.roleIds:cfg.roleIds),...(cfg.responsibleRoleIds||[])])];if(!ids.length)throw Error('A administração ainda precisa configurar os cargos de atendimento.');
  const roles=await validateRoles(i,ids);const subject=field(i,'subject');if(!subject)throw Error('Informe um assunto.');
  const key=i.guildId+':open:'+i.user.id;if(locks.has(key))throw Error('Abertura em andamento.');locks.add(key);
  try{if(Object.values(m.tickets).filter(t=>t.owner===i.user.id&&!t.closed).length>=cfg.limit)throw Error('Você atingiu seu limite de tickets.');
@@ -263,7 +263,7 @@ async function handle(i){
  if(!await staff(i,t))throw Error('Somente o dono do servidor, o responsável atual ou atendentes autorizados podem executar esta ação.');
  if(action==='transfer'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');await i.reply({content:'Selecione um atendente.',components:[row(new D.UserSelectMenuBuilder().setCustomId('n41:transferTo:'+t.id).setPlaceholder('Novo responsável').setMinValues(1).setMaxValues(1))],flags:E});return true;}
  await defer(i);if(t.closing||t.closed)throw Error('Ticket encerrado.');
- if(action==='claim'){if(!cfg.allowClaim||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,memberRoleIds:[...(await i.guild.members.fetch(i.user.id)).roles.cache.keys()],ticketRoleIds:t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)}).canClaim)throw Error('Somente o dono do servidor ou um atendente autorizado pode assumir este ticket.');t.assignee=i.user.id;}
+ if(action==='claim'){if(!cfg.allowClaim||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,memberRoleIds:[...(await i.guild.members.fetch(i.user.id)).roles.cache.keys()],ticketRoleIds:[...new Set([...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...(cfg.responsibleRoleIds||[])])]}).canClaim)throw Error('Somente o dono do servidor ou um atendente autorizado pode assumir este ticket.');t.assignee=i.user.id;}
  else if(action==='release'){if(!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode liberar este ticket.');t.assignee=null;}
  else if(action==='transferTo'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');const member=await i.guild.members.fetch(i.values[0]);if(t.closing||t.closed)throw Error('Ticket encerrado.');if(member.user.bot||!(member.id===i.guild.ownerId||(t.roleIds||[t.roleId].filter(Boolean)).some(r=>member.roles.cache.has(r))))throw Error('Escolha o dono do servidor ou um atendente autorizado.');t.assignee=member.id;}
  else throw Error('Ação inválida.');
