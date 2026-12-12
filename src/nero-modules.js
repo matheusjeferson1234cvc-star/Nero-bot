@@ -48,6 +48,7 @@ function channelMenu(key,placeholder,type){return new D.ChannelSelectMenuBuilder
 function settings(raw,tab='main',selected=null){
  const cfg=config(raw),titles={main:'Visão geral',visual:'Identidade visual',channels:'Canais e equipe',options:'Tipos de atendimento',option:'Editar opção',general:'Comportamento dos tickets'},c=new D.ContainerBuilder().setAccentColor(color(cfg)).addTextDisplayComponents(td('## ⚙️ CENTRAL DE ATENDIMENTO\n-# NERO BOT • '+titles[tab])).addSeparatorComponents(sep());
  const roles=cfg.roleIds.map(x=>'<@&'+x+'>').join(', ')||'Não configurados';
+ const responsibleRoles=cfg.responsibleRoleIds.map(x=>'<@&'+x+'>').join(', ')||'Não configurados';
  if(tab==='main'){
   c.addTextDisplayComponents(td('### 👥 Equipe e canais\n**Atendentes:** '+roles+'\n**Categoria:** '+(cfg.categoryId?'<#'+cfg.categoryId+'>':'Sem categoria')+'\n**Opções:** '+cfg.options.length+'\n**Excluir após fechar:** '+cfg.deleteDelay+'s'));
   c.addActionRowComponents(row(b('visual:support','Visual').setEmoji('🎨'),b('channels:support','Canais e cargos').setEmoji('📂')));
@@ -109,6 +110,7 @@ async function settingsAction(i,m,action,a){
  else if(action==='settingssavebanner'){c.bannerUrl=url(field(i,'url'));tab='visual';}
  else if(action==='saveOpening'){c.opening=field(i,'opening');if(!c.opening)throw Error('Mensagem vazia.');tab='visual';}
  else if(action==='settingsrole'){c.roleIds=await validateRoles(i,i.values);c.roleId=c.roleIds[0]||null;tab='channels';}
+ else if(action==='settingsresponsible'){c.responsibleRoleIds=await validateRoles(i,i.values);tab='channels';}
  else if(action==='settingschannel'){c.categoryId=(await validateChannel(i,i.values[0],D.ChannelType.GuildCategory))?.id||null;tab='channels';}
  else if(action==='settingslog'){const ch=await validateChannel(i,i.values[0],D.ChannelType.GuildText);if(ch&&ch.permissionsFor(i.guild.roles.everyone)?.has(P.ViewChannel))throw Error('Escolha um canal de logs privado.');c.logChannelId=ch?.id||null;tab='channels';}
  else if(action==='saveGeneral'){c.limit=integer(field(i,'limit'),1,5);const delay=integer(field(i,'delay'),0,30);if(![0,5,10,30].includes(delay))throw Error('Escolha 0, 5, 10 ou 30 segundos.');c.deleteDelay=delay;c.inactivity=integer(field(i,'inactivity'),0,168);tab='general';}
