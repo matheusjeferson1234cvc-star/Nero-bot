@@ -54,7 +54,7 @@ async function panel(config={},guild=null){
  );
  container.addSeparatorComponents(new SeparatorBuilder());
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-  '### REGISTRO DE METAS\nRegistre sua meta diária com nome, ID RP, descrição e imagem do comprovante.\n\n' +
+  '### REGISTRO DE METAS\nRegistre sua meta diária com nome, ID RP, quantidade, descrição e imagem do comprovante.\n\n' +
   '**🕛 Período:** das 00:00 às 00:00 do dia seguinte (horário de Brasília).\n' +
   '**📋 Análise:** os comprovantes serão avaliados pela administração.\n' +
   '**📊 Resultado:** o resultado diário será publicado automaticamente.'
