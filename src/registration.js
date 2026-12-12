@@ -9,11 +9,27 @@ const row=(...c)=>new D.ActionRowBuilder().addComponents(...c);
 const btn=(id,label,style=B.Secondary,emoji)=>{const b=new D.ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);if(emoji)b.setEmoji(emoji);return b;};
 const eph={flags:F.Ephemeral,allowedMentions:{parse:[]}};
 function publicPanel(g,s){
- const e=new D.EmbedBuilder().setColor(0xb42332).setTitle('🪪 | '+(s.panelTitle||'Central de Registro')).setDescription((s.panelDescription||'Realize seu registro oficial.')+'\n\nApós a análise, sua identificação será atualizada automaticamente.').setFooter({text:'NERO • Sistema Oficial de Registro'});
- if(s.bannerUrl)e.setImage(s.bannerUrl);
- const files=s.bannerUrl?[]:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','banners','org-registro.gif'),{name:'nero-registro.gif'})];
- if(!s.bannerUrl)e.setImage('attachment://nero-registro.gif');
- return {embeds:[e],components:[row(btn('nero-reg:apply','📝 Registre-se',B.Success),btn('nero-reg:settings','⚙️',B.Secondary))],files,allowedMentions:{parse:[]}};
+ const c=new D.ContainerBuilder().setAccentColor(0xb42332);
+ const bannerPath=path.join(__dirname,'..','assets','banners','org-registro.gif');
+ const banner=new D.MediaGalleryItemBuilder().setDescription('NERO REGISTRO');
+ banner.setURL(s.bannerUrl||'attachment://nero-registro.gif');
+ c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(banner));
+ const guildIcon=g.iconURL({extension:'png',size:256});
+ const section=new D.SectionBuilder()
+  .addTextDisplayComponents(
+   new D.TextDisplayBuilder().setContent('## 🪪 | '+safe(s.panelTitle||'Central de Registro')),
+   new D.TextDisplayBuilder().setContent(safe(s.panelDescription||'Utilize este painel para realizar seu registro oficial na organização.\nApós concluir o formulário, seus dados serão processados e sua identificação será atualizada automaticamente.'))
+  )
+  .setThumbnailAccessory(new D.ThumbnailBuilder().setURL(guildIcon||'https://cdn.discordapp.com/embed/avatars/0.png').setDescription('Ícone do servidor'));
+ c.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+ c.addSectionComponents(section);
+ c.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+ c.addActionRowComponents(row(btn('nero-reg:apply','Registre-se',B.Secondary,'📝'),btn('nero-reg:settings','',B.Secondary,'⚙️')));
+ c.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+ c.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
+ const payload={components:[c],flags:F.IsComponentsV2,allowedMentions:{parse:[]}};
+ if(!s.bannerUrl)payload.files=[new D.AttachmentBuilder(bannerPath,{name:'nero-registro.gif'})];
+ return payload;
 }
 function reviewEmbed(guild,r){
  return new D.EmbedBuilder().setColor(r.status==='pending'?0xd97706:r.status==='approved'?0x16a34a:0xdc2626).setTitle('📋 Novo Registro • '+(r.code||r.id))
