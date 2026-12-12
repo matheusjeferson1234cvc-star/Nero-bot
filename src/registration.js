@@ -1,0 +1,106 @@
+'use strict';
+const D=require('discord.js');
+const path=require('node:path');
+const store=require('./store');
+const {PermissionFlagsBits:P,ButtonStyle:B,MessageFlags:F}=D;
+const safe=v=>String(v??'').replace(/@/g,'@\u200b').replace(/[<>]/g,'').slice(0,900);
+const state=g=>{const root=store.get(g.id);root.registration??={settings:{enabled:true,logChannelId:null,approvedRoleId:null,reviewerRoleIds:[],nicknameTag:'',nicknameTemplate:'[{tag}] {name} | {id}',bannerUrl:null,panelTitle:'Central de Registro',panelDescription:'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.'},records:{},nextId:1,panel:null,history:[]};root.registration.settings??={};root.registration.records??={};root.registration.history??=[];return root.registration;};
+const row=(...c)=>new D.ActionRowBuilder().addComponents(...c);
+const btn=(id,label,style=B.Secondary,emoji)=>{const b=new D.ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);if(emoji)b.setEmoji(emoji);return b;};
+const eph={flags:F.Ephemeral,allowedMentions:{parse:[]}};
+function publicPanel(g,s){
+ const e=new D.EmbedBuilder().setColor(0xb42332).setTitle('🪪 | '+(s.panelTitle||'Central de Registro')).setDescription((s.panelDescription||'Realize seu registro oficial.')+'\n\nApós a análise, sua identificação será atualizada automaticamente.').setFooter({text:'NERO • Sistema Oficial de Registro'});
+ if(s.bannerUrl)e.setImage(s.bannerUrl);
+ const files=s.bannerUrl?[]:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','banners','org-registro.gif'),{name:'nero-registro.gif'})];
+ if(!s.bannerUrl)e.setImage('attachment://nero-registro.gif');
+ return {embeds:[e],components:[row(btn('nero-reg:apply','📝 Registre-se',B.Success),btn('nero-reg:settings','⚙️',B.Secondary))],files,allowedMentions:{parse:[]}};
+}
+function reviewEmbed(guild,r){
+ return new D.EmbedBuilder().setColor(r.status==='pending'?0xd97706:r.status==='approved'?0x16a34a:0xdc2626).setTitle('📋 Novo Registro • '+r.id)
+ .setDescription('**Nome na cidade:** '+safe(r.cityName)+'\n**ID:** '+safe(r.playerId)+'\n**WhatsApp:** '+safe(r.whatsapp)+'\n**Discord:** <@'+r.userId+'>\n**Status:** '+r.status.toUpperCase())
+ .setImage(r.evidenceUrl).setFooter({text:guild.name+' • NERO Registro'}).setTimestamp(new Date(r.submittedAt));
+}
+function canReview(member,s){return member.permissions.has(P.ManageGuild)||s.reviewerRoleIds.some(id=>member.roles.cache.has(id));}
+function registrationModal(){
+ const m=new D.ModalBuilder().setCustomId('nero-reg:submit').setTitle('Registro oficial');
+ const name=new D.TextInputBuilder().setCustomId('city').setLabel('Nome na cidade').setStyle(D.TextInputStyle.Short).setMaxLength(90).setRequired(true);
+ const id=new D.TextInputBuilder().setCustomId('playerId').setLabel('ID do jogador').setStyle(D.TextInputStyle.Short).setMaxLength(32).setRequired(true);
+ const whatsapp=new D.TextInputBuilder().setCustomId('whatsapp').setLabel('Número do WhatsApp').setStyle(D.TextInputStyle.Short).setMaxLength(24).setRequired(true);
+ m.addComponents(row(name),row(id),row(whatsapp));
+ return m;
+}
+async function handle(i,client){
+ if(i.isChatInputCommand()&&i.commandName==='painelregistro'){
+  if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem publicar o painel.'});
+  const s=state(i.guild),ch=i.options.getChannel('canal')||i.channel;
+  if(!ch?.isTextBased())return i.reply({...eph,content:'Escolha um canal de texto.'});
+  await i.deferReply(eph);
+  const payload=publicPanel(i.guild,s);
+  let msg=null;
+  if(s.panel?.channelId===ch.id&&s.panel?.messageId)msg=await ch.messages.fetch(s.panel.messageId).catch(()=>null);
+  if(msg?.author?.id===client.user.id)await msg.edit({...payload,attachments:[]});
+  else msg=await ch.send(payload);
+  s.panel={channelId:ch.id,messageId:msg.id};store.save();
+  return i.editReply({content:'✅ Painel de Registro publicado/atualizado em <#'+ch.id+'>.'});
+ }
+ if(!i.customId?.startsWith('nero-reg:'))return false;
+ const [ns,action,arg]=i.customId.split(':');
+ const g=i.guild,s=state(g),root=store.get(g.id);
+ if(i.isButton()&&action==='apply'){
+  if(s.settings.enabled===false)return i.reply({...eph,content:'As inscrições de registro estão temporariamente fechadas.'});
+  if(Object.values(s.records).some(r=>r.userId===i.user.id&&r.status==='pending'))return i.reply({...eph,content:'Você já possui um registro aguardando análise.'});
+  return i.showModal(registrationModal());
+ }
+ if(i.isModalSubmit()&&action==='submit'){
+  const cityName=i.fields.getTextInputValue('city').trim(),playerId=i.fields.getTextInputValue('playerId').trim(),whatsapp=i.fields.getTextInputValue('whatsapp').trim();
+  if(!cityName||!playerId||whatsapp.replace(/\D/g,'').length<8)return i.reply({...eph,content:'Confira o nome, ID e número do WhatsApp.'});
+  await i.reply({...eph,content:'📸 Agora envie a foto do registro como imagem nesta conversa, respondendo a esta mensagem. O registro só será encaminhado após receber a foto.'});
+  const prompt=await i.fetchReply();
+  const collected=await i.channel.awaitMessages({filter:m=>m.author.id===i.user.id&&m.attachments.some(a=>a.contentType?.startsWith('image/')),max:1,time:120000,errors:['time']}).catch(()=>null);
+  if(!collected?.size)return i.followUp({...eph,content:'⏱️ Tempo para enviar a foto expirou. Inicie novamente.'});
+  const photo=collected.first().attachments.find(a=>a.contentType?.startsWith('image/'));
+  const record={id:'REG-'+String(s.nextId++).padStart(6,'0'),guildId:g.id,userId:i.user.id,cityName,playerId,whatsapp,evidenceUrl:photo.url,status:'pending',submittedAt:Date.now(),reviewedBy:null,reviewedAt:null};
+  const logId=s.settings.logChannelId;if(!logId)return i.followUp({...eph,content:'⚠️ O canal de LOG ainda não foi configurado. Avise a administração.'});
+  const log=await g.channels.fetch(logId).catch(()=>null);if(!log?.isTextBased())return i.followUp({...eph,content:'⚠️ O canal de LOG configurado está indisponível.'});
+  const msg=await log.send({embeds:[reviewEmbed(g,record)],components:[row(btn('nero-reg:approve:'+record.id,'Aprovar',B.Success,'✅'),btn('nero-reg:reject:'+record.id,'Reprovar',B.Danger,'❌'))],allowedMentions:{parse:[]}});
+  record.messageId=msg.id;record.logChannelId=log.id;s.records[record.id]=record;s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();
+  return i.followUp({...eph,content:'✅ Registro enviado para análise. Você receberá o resultado no privado.'});
+ }
+ if(i.isButton()&&(action==='approve'||action==='reject')){
+  const record=s.records[arg];if(!record)return i.reply({...eph,content:'Registro não encontrado.'});
+  const reviewer=await g.members.fetch(i.user.id);if(!canReview(reviewer,s.settings))return i.reply({...eph,content:'Você não tem permissão para analisar registros.'});
+  if(record.status!=='pending')return i.reply({...eph,content:'Este registro já foi analisado.'});
+  if(action==='reject')return i.showModal(new D.ModalBuilder().setCustomId('nero-reg:reject:'+arg).setTitle('Reprovar registro').addComponents(row(new D.TextInputBuilder().setCustomId('reason').setLabel('Motivo da reprovação').setStyle(D.TextInputStyle.Paragraph).setMaxLength(500).setRequired(true))));
+  await i.deferReply(eph);
+  const target=await g.members.fetch(record.userId).catch(()=>null);if(!target)throw Error('O membro não está mais no servidor.');
+  const roleId=s.settings.approvedRoleId;if(!roleId)throw Error('Configure o cargo de aprovado no site antes de aprovar.');
+  const role=await g.roles.fetch(roleId);if(!role||!role.editable)throw Error('O cargo de aprovado não está acessível ou está acima do cargo do NERO.');
+  await target.roles.add(role,'Registro aprovado pelo NERO');
+  const template=s.settings.nicknameTemplate||'[{tag}] {name} | {id}';
+  const nick=template.replaceAll('{tag}',s.settings.nicknameTag||'').replaceAll('{name}',record.cityName).replaceAll('{id}',record.playerId).replace(/\s+/g,' ').trim().slice(0,32);
+  if(target.manageable&&nick)await target.setNickname(nick,'Registro aprovado pelo NERO');
+  record.status='approved';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.nicknameBefore=target.nickname;record.nicknameAfter=nick;record.appliedTag=s.settings.nicknameTag||'';
+  s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();
+  await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
+  const dm= new D.EmbedBuilder().setColor(0x16a34a).setTitle('🎉 REGISTRO APROVADO').setDescription('Seu registro foi aprovado com sucesso!\n\n**Nome:** '+safe(record.cityName)+'\n**ID:** '+safe(record.playerId)+'\n**TAG:** '+safe(record.appliedTag||'Não definida')+'\n\nSua identificação e seu cargo foram atualizados automaticamente. Seja bem-vindo(a)!');
+  const dmSent=await target.send({embeds:[dm]}).then(()=>true).catch(()=>false);
+  return i.editReply({content:'✅ Registro aprovado. Cargo e apelido atualizados.'+(dmSent?' PV enviado.':' Não foi possível enviar PV.')});
+ }
+ if(i.isModalSubmit()&&action==='reject'){
+  const record=s.records[arg];if(!record||record.status!=='pending')return i.reply({...eph,content:'Registro não encontrado ou já analisado.'});
+  const reviewer=await g.members.fetch(i.user.id);if(!canReview(reviewer,s.settings))return i.reply({...eph,content:'Você não tem permissão para analisar registros.'});
+  const reason=i.fields.getTextInputValue('reason').trim();await i.deferReply(eph);
+  record.status='rejected';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.rejectionReason=reason;s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();
+  await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
+  const target=await g.members.fetch(record.userId).catch(()=>null);
+  const dm=target?await target.send({embeds:[new D.EmbedBuilder().setColor(0xdc2626).setTitle('❌ REGISTRO REPROVADO').setDescription('Seu registro não foi aprovado.\n\n**Motivo:** '+safe(reason)+'\n\nCorrija as informações e procure a administração para realizar um novo registro.')]}).then(()=>true).catch(()=>false):false;
+  return i.editReply({content:'Registro reprovado.'+(dm?' PV enviado.':' Não foi possível enviar PV.')});
+ }
+ if(i.isButton()&&action==='settings'){
+  if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem abrir as configurações.'});
+  const e=new D.EmbedBuilder().setColor(0xb42332).setTitle('⚙️ Configuração do Registro').setDescription('As configurações completas de canais, cargos, TAG e banner são feitas no Nero Site.\\n\\n**LOG:** '+(s.settings.logChannelId?'<#'+s.settings.logChannelId+'>':'Não configurado')+'\\n**Cargo aprovado:** '+(s.settings.approvedRoleId?'<@&'+s.settings.approvedRoleId+'>':'Não configurado')+'\\n**TAG:** '+safe(s.settings.nicknameTag||'Não definida')+'\\n**Responsáveis:** '+(s.settings.reviewerRoleIds.length?s.settings.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores'));
+  return i.reply({...eph,embeds:[e]});
+ }
+ return false;
+}
+module.exports={handle,publicPanel};
