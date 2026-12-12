@@ -163,7 +163,7 @@ async function handle(i,client,siteSync){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem editar a TAG.'});
   const tag=i.fields.getTextInputValue('tag').trim();
   if(!tag)return i.reply({...eph,content:'Informe uma TAG válida.'});
-  s.settings.nicknameTag=tag;s.settings.nicknameTemplate='[{tag}] {name} | {id}';store.save();siteSync?.requestUpdate(client,1200);
+  s.settings.nicknameTag=tag;s.settings.nicknameTemplate='[{tag}] {name} | {id}';store.save();siteSync?.pushGuildSettings(g).catch(e=>console.warn('[Registro] Sincronização das configurações com o site pendente:',e.message));
   if(i.isFromMessage?.()){const view=settingsPanel(s.settings);return i.update({components:view.components,allowedMentions:view.allowedMentions});}
   return i.reply({...eph,content:'✅ TAG salva. Ela será aplicada automaticamente junto ao nome da cidade e ao ID quando o registro for aprovado.'});
  }
