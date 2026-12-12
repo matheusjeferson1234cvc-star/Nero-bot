@@ -42,8 +42,8 @@ function normalize(input={}){
  if(input.registration!==undefined){
   const x=object(input.registration,'Registro');
   const nicknameTag=str(x.nicknameTag,'',24,'TAG do registro');
-  const nicknameTemplate=str(x.nicknameTemplate,'『{tag}』 {name}',100,'Modelo de apelido');
-  if(!nicknameTemplate.includes('{name}'))throw Error('O modelo de apelido precisa conter {name}');
+  const nicknameTemplate=str(x.nicknameTemplate,'『{tag}』 {name} {id}',100,'Modelo de apelido');
+  if(!nicknameTemplate.includes('{name}')||!nicknameTemplate.includes('{id}'))throw Error('O modelo de apelido precisa conter {name} e {id}');
   out.registration={
    enabled:bool(x.enabled,true,'Registro ativado'),
    logChannelId:id(x.logChannelId,'Canal de LOG do registro'),
