@@ -346,7 +346,7 @@ function justificationPanel(ephemeral=false,visual=null){
  const title=safe(v.title||'Justificativa de ausência');
  const description=safe(v.description||'Envie seu pedido e acompanhe a decisão da administração.');
  const gif=v.customGif||null;
- const c=new ContainerBuilder().setAccentColor(COLORS.purple);
+ const c=new ContainerBuilder().setAccentColor(0xe32d4d);
  c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
   new MediaGalleryItemBuilder().setURL(gif||`attachment://${banner}`).setDescription('NERO BOT • CENTRAL DE JUSTIFICATIVAS')
  ));
