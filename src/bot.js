@@ -28,6 +28,7 @@ const errorMonitor=require('./error-monitor');
 const boletins=require('./boletins');
 const metas=require('./metas');
 const recruitment=require('./recruitment-v2');
+const registration=require('./registration');
 const inbox=require('./invite-inbox');
 const serverBranding=require('./server-branding');
 const token=String(process.env.DISCORD_TOKEN || '').trim();
@@ -721,6 +722,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(await competitions.handle(i))return;
   if(await exams.handle(i))return;
   if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
+  if(await registration.handle(i,client))return;
   if(await boletins.handle(i))return;
   if(await hierarchy.handle(i))return;
   if(await welcome.handle(i))return;
