@@ -97,3 +97,9 @@ test('mensagens editadas depois continuam usando o ícone do servidor correto', 
   assert.equal(edited.content, 'Aviso atualizado');
   assert.equal(edited.embeds[0].toJSON().author.icon_url, icon);
 });
+
+test('mensagens enviadas como texto simples também recebem a identidade do servidor', () => {
+  const result = branding.decoratePayload('Mensagem simples', guild);
+  assert.equal(result.content, 'Mensagem simples');
+  assert.equal(result.embeds[0].toJSON().author.icon_url, icon);
+});
