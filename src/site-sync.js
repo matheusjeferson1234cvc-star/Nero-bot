@@ -46,6 +46,16 @@ async function post(data){
  const res=await fetch(apiBase(url)+'/api/bot-sync',{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
  if(!res.ok)throw Error('HTTP '+res.status+': '+(await res.text()).slice(0,100));
 }
+async function pushGuildSettings(guild){
+ const g=store.get(guild.id),shifts=g.settings.shifts;
+ await post({type:'bot-settings',guildId:guild.id,
+  shiftRoles:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],v.roleIds])),
+  shiftHours:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],[v.start,v.end]])),
+  pointMode:g.settings.pointMode,
+  fullConfig:{...g.settings,modules:siteModuleConfig.snapshot(g)}
+ });
+}
+
 const recruitmentTimers=new Map();
 function requestRecruitmentUpdate(client,guildId,delayMs=1800){
  if(!client||!guildId||!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
@@ -220,7 +230,7 @@ async function syncOne(guild){
  await pullSiteSettings(guild,g);store.save();
  try{await post({type:'modules-v43',guildId:guild.id,snapshot:modulesSnapshot(g)});}catch(e){console.warn('[Módulos] Sincronização:',e.message);}
  // As configurações do bot são a fonte oficial dos cargos e horários.
- await post({type:'bot-settings',guildId:guild.id,shiftRoles:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],v.roleIds])),shiftHours:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],[v.start,v.end]])),pointMode:g.settings.pointMode,fullConfig:{...g.settings,modules:siteModuleConfig.snapshot(g)}});
+ await pushGuildSettings(guild);
  for(let i=0;i<relevant.length;i+=50){
   await post({type:'members',guildId:guild.id,members:relevant.slice(i,i+50).map(m=>({userId:m.id,displayName:m.displayName,avatarUrl:m.displayAvatarURL({size:128}),roleIds:[...m.roles.cache.keys()]}))});
  }
@@ -274,4 +284,4 @@ async function pushJustification(guildId,justification){
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
 }
-module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification,pushRegistrationRecord,syncMember};
+module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification,pushRegistrationRecord,pushGuildSettings,syncMember};
