@@ -4,7 +4,7 @@ const path=require('node:path');
 const store=require('./store');
 const {PermissionFlagsBits:P,ButtonStyle:B,MessageFlags:F}=D;
 const safe=v=>String(v??'').replace(/@/g,'@\u200b').replace(/[<>]/g,'').slice(0,900);
-const state=g=>{const root=store.get(g.id);root.registration??={settings:{enabled:true,logChannelId:null,approvedRoleId:null,reviewerRoleIds:[],removeRoleIds:[],nicknameTag:'',nicknameTemplate:'[{tag}] {name} | {id}',bannerUrl:null,panelTitle:'Central de Registro',panelDescription:'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.'},records:{},nextId:1,panel:null,history:[]};root.registration.settings??={};root.registration.records??={};root.registration.history??=[];return root.registration;};
+const state=g=>{const root=store.get(g.id);root.registration??={settings:{enabled:true,logChannelId:null,approvedRoleId:null,reviewerRoleIds:[],removeRoleIds:[],nicknameTag:'',nicknameTemplate:'『{tag}』 {name}',bannerUrl:null,panelTitle:'Central de Registro',panelDescription:'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.'},records:{},nextId:1,panel:null,history:[]};root.registration.settings??={};root.registration.records??={};root.registration.history??=[];return root.registration;};
 const row=(...c)=>new D.ActionRowBuilder().addComponents(...c);
 const btn=(id,label,style=B.Secondary,emoji)=>{const b=new D.ButtonBuilder().setCustomId(id).setStyle(style);if(label)b.setLabel(label);if(emoji)b.setEmoji(emoji);return b;};
 const eph={flags:F.Ephemeral,allowedMentions:{parse:[]}};
@@ -45,7 +45,7 @@ function settingsPanel(s){
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 📣 Responsáveis pela análise\n'+(s.reviewerRoleIds?.length?s.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores do servidor')));
  container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-reviewers').setPlaceholder('Selecionar cargos responsáveis').setMinValues(0).setMaxValues(25)));
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
- container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏷️ TAG e nome automático\n**TAG:** '+safe(s.nicknameTag||'Não definida')+'\n**Modelo:** '+safe(s.nicknameTemplate||'[{tag}] {name} | {id}')+'\nA TAG será aplicada junto ao nome e ID na aprovação.'));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏷️ TAG e nome automático\n**TAG:** '+safe(s.nicknameTag||'Não definida')+'\n**Apelido:** 『'+safe(s.nicknameTag||'TAG')+'』 Nome\nApenas TAG e nome, sem ID, ponto ou barra.'));
  container.addActionRowComponents(row(btn('nero-reg:tag','Adicionar / editar TAG',B.Primary,'🏷️')));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# NERO • Configuração exclusiva do Registro'));
  return {components:[container],flags:F.IsComponentsV2,allowedMentions:{parse:[]}};
@@ -54,7 +54,7 @@ function tagModal(s){
  const m=new D.ModalBuilder().setCustomId('nero-reg:tagmodal').setTitle('Adicionar TAG');
  const tag=new D.TextInputBuilder().setCustomId('tag').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);
  if(s.nicknameTag)tag.setValue(s.nicknameTag);
- m.addLabelComponents(new D.LabelBuilder().setLabel('TAG do registro').setDescription('Será colocada junto ao nome da cidade e ao ID quando o registro for aprovado.').setTextInputComponent(tag));
+ m.addLabelComponents(new D.LabelBuilder().setLabel('TAG do registro').setDescription('O apelido ficará no formato 『TAG』 Nome, sem ID, ponto ou barra.').setTextInputComponent(tag));
  return m;
 }
 function reviewEmbed(guild,r){
@@ -65,10 +65,11 @@ function reviewEmbed(guild,r){
 function canReview(member,s){return member.permissions.has(P.ManageGuild)||s.reviewerRoleIds.some(id=>member.roles.cache.has(id));}
 function saveHistory(s,record){const index=s.history.findIndex(item=>item.id===record.id);if(index>=0)s.history[index]={...record};else s.history.unshift({...record});s.history=s.history.slice(0,500);}
 function nicknameFor(settings,record){
- const tag=settings.nicknameTag||'',template=settings.nicknameTemplate||'[{tag}] {name} | {id}';
- let value=template.replaceAll('{tag}',tag).replaceAll('{name}',record.cityName).replaceAll('{id}',record.playerId).replace(/\s+/g,' ').trim();
- if(value.length>32){const prefix=tag?'['+tag+'] ':'',suffix=' | '+record.playerId,room=Math.max(1,32-prefix.length-suffix.length);value=(prefix+record.cityName.slice(0,room)+suffix).slice(0,32);}
- return value;
+ const rawTag=String(settings.nicknameTag||'').trim();
+ const tag=rawTag.replace(/^『+|』+$/g,'').trim();
+ const name=String(record.cityName||'').replace(/\s+/g,' ').trim();
+ const prefix=tag?'『'+tag+'』 ':'';
+ return Array.from(prefix+name).slice(0,32).join('').trim();
 }
 function registrationModal(){
  const m=new D.ModalBuilder().setCustomId('nero-reg:submit').setTitle('Registro oficial');
@@ -128,9 +129,16 @@ async function handle(i,client,siteSync){
   const target=await g.members.fetch(record.userId).catch(()=>null);if(!target)throw Error('O membro não está mais no servidor.');
   const roleId=s.settings.approvedRoleId;if(!roleId)throw Error('Configure o cargo de aprovado no site antes de aprovar.');
   const role=await g.roles.fetch(roleId);if(!role||!role.editable)throw Error('O cargo de aprovado não está acessível ou está acima do cargo do NERO.');
-  const previousNickname=target.nickname;for(const removeId of (s.settings.removeRoleIds||[])){if(removeId!==roleId&&target.roles.cache.has(removeId)){const oldRole=await g.roles.fetch(removeId).catch(()=>null);if(oldRole?.editable)await target.roles.remove(oldRole,'Atualização de cargos após registro aprovado pelo NERO');}}await target.roles.add(role,'Registro aprovado pelo NERO');
+  const botMember=g.members.me||await g.members.fetchMe().catch(()=>null);
+  if(!botMember?.permissions.has(P.ManageNicknames))return i.editReply({content:'❌ Não foi possível alterar o apelido: o NERO precisa da permissão **Gerenciar apelidos** no servidor.'});
+  if(!target.manageable)return i.editReply({content:'❌ Não foi possível alterar o apelido de '+safe(target.user.tag)+'. Coloque o cargo mais alto do NERO acima do cargo mais alto desse membro. O dono do servidor não pode ter o apelido alterado pelo bot.'});
   const nick=nicknameFor(s.settings,record);
-  if(target.manageable&&nick)await target.setNickname(nick,'Registro aprovado pelo NERO');
+  if(!nick)return i.editReply({content:'❌ O apelido ficou vazio. Confira o nome informado no registro.'});
+  const previousNickname=target.nickname;
+  try{await target.setNickname(nick,'Registro aprovado pelo NERO');}
+  catch(error){console.error('[Registro] Falha ao alterar apelido:',error.code||error.message);return i.editReply({content:'❌ O Discord recusou a alteração do apelido. Verifique a permissão **Gerenciar apelidos** e se o cargo do NERO está acima dos cargos do membro. Código: '+safe(error.code||'desconhecido')+'.'});}
+  for(const removeId of (s.settings.removeRoleIds||[])){if(removeId!==roleId&&target.roles.cache.has(removeId)){const oldRole=await g.roles.fetch(removeId).catch(()=>null);if(oldRole?.editable)await target.roles.remove(oldRole,'Atualização de cargos após registro aprovado pelo NERO');}}
+  await target.roles.add(role,'Registro aprovado pelo NERO');
   record.status='approved';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.nicknameBefore=previousNickname;record.nicknameAfter=nick;record.appliedTag=s.settings.nicknameTag||'';
   saveHistory(s,record);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
   await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
@@ -139,7 +147,7 @@ async function handle(i,client,siteSync){
    .addFields({name:'👤 Nome na cidade',value:safe(record.cityName),inline:true},{name:'🆔 ID',value:safe(record.playerId),inline:true},{name:'🏷️ TAG aplicada',value:safe(record.appliedTag||'Não configurada'),inline:true},{name:'🎖️ Cargo recebido',value:safe(role.name),inline:true},{name:'🪪 Seu nome no Discord',value:safe(nick),inline:false})
    .setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp();
   const dmSent=await target.send({embeds:[dm],allowedMentions:{parse:[]}}).then(()=>true).catch(()=>false);
-  return i.editReply({content:'✅ Registro aprovado. Cargo e apelido atualizados.'+(dmSent?' PV enviado.':' Não foi possível enviar PV.')});
+  return i.editReply({content:'✅ Registro aprovado. Apelido aplicado: **'+safe(nick)+'**. Cargo atribuído.'+(dmSent?' PV enviado.':' Não foi possível enviar PV.')});
  }
  if(i.isModalSubmit()&&action==='reject'){
   const record=s.records[arg];if(!record||record.status!=='pending')return i.reply({...eph,content:'Registro não encontrado ou já analisado.'});
@@ -163,9 +171,9 @@ async function handle(i,client,siteSync){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem editar a TAG.'});
   const tag=i.fields.getTextInputValue('tag').trim();
   if(!tag)return i.reply({...eph,content:'Informe uma TAG válida.'});
-  s.settings.nicknameTag=tag;s.settings.nicknameTemplate='[{tag}] {name} | {id}';store.save();siteSync?.pushGuildSettings(g).catch(e=>console.warn('[Registro] Sincronização das configurações com o site pendente:',e.message));
+  s.settings.nicknameTag=tag;s.settings.nicknameTemplate='『{tag}』 {name}';store.save();siteSync?.pushGuildSettings(g).catch(e=>console.warn('[Registro] Sincronização das configurações com o site pendente:',e.message));
   if(i.isFromMessage?.()){const view=settingsPanel(s.settings);return i.update({components:view.components,allowedMentions:view.allowedMentions});}
-  return i.reply({...eph,content:'✅ TAG salva. Ela será aplicada automaticamente junto ao nome da cidade e ao ID quando o registro for aprovado.'});
+  return i.reply({...eph,content:'✅ TAG salva. O apelido será aplicado no formato 『TAG』 Nome, sem ID, ponto ou barra.'});
  }
  if(i.isChannelSelectMenu()&&action==='config-log'){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
