@@ -35,7 +35,7 @@ function settingsPanel(s){
  const {ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,SeparatorSpacingSize,ChannelSelectMenuBuilder,RoleSelectMenuBuilder,ChannelType}=D;
  const container=new ContainerBuilder().setAccentColor(0xb42332);
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('# ⚙️ Configuração de Registro\nConfigure somente os recursos do registro. Sem turnos ou equipes.'));
- container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+ container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 📌 Canal de LOG\n'+(s.logChannelId?'<#'+s.logChannelId+'>':'Selecione onde chegam os registros e decisões.')));
  container.addActionRowComponents(row(new ChannelSelectMenuBuilder().setCustomId('nero-reg:config-log').setPlaceholder('Selecionar canal de LOG').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1)));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏅 Cargo após aprovação\n'+(s.approvedRoleId?'<@&'+s.approvedRoleId+'>':'Selecione o cargo Novato ou cargo inicial.')));
@@ -44,7 +44,7 @@ function settingsPanel(s){
  container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-remove').setPlaceholder('Selecionar cargos para remover').setMinValues(0).setMaxValues(25)));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 📣 Responsáveis pela análise\n'+(s.reviewerRoleIds?.length?s.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores do servidor')));
  container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-reviewers').setPlaceholder('Selecionar cargos responsáveis').setMinValues(0).setMaxValues(25)));
- container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+ container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏷️ TAG e nome automático\n**TAG:** '+safe(s.nicknameTag||'Não definida')+'\n**Modelo:** '+safe(s.nicknameTemplate||'[{tag}] {name} | {id}')+'\nA TAG será aplicada junto ao nome e ID na aprovação.'));
  container.addActionRowComponents(row(btn('nero-reg:tag','Adicionar / editar TAG',B.Primary,'🏷️')));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# NERO • Configuração exclusiva do Registro'));
