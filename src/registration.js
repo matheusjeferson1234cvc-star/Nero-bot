@@ -47,7 +47,7 @@ function settingsPanel(s){
 }
 function tagModal(s){
  const m=new D.ModalBuilder().setCustomId('nero-reg:tagmodal').setTitle('TAG e nome automático');
- const tag=new D.TextInputBuilder().setCustomId('tag').setLabel('TAG que será aplicada').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);tag.setValue(s.nicknameTag||'');
+ const tag=new D.TextInputBuilder().setCustomId('tag').setLabel('TAG que será aplicada').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);if(s.nicknameTag)tag.setValue(s.nicknameTag);
  const template=new D.TextInputBuilder().setCustomId('template').setLabel('Modelo: {tag}, {name}, {id}').setStyle(D.TextInputStyle.Short).setMaxLength(32).setRequired(true);template.setValue(s.nicknameTemplate||'[{tag}] {name} | {id}');
  m.addComponents(row(tag),row(template));return m;
 }
