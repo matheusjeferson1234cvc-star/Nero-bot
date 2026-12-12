@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'..');
-const files=['index.js','src/bot.js','src/meeting-v2.js','src/metas.js','src/core.js','src/store.js','src/ui.js','src/server-branding.js','src/recruitment-v2.js','src/registration.js','package.json','discloud.config','assets/central-de-ponto.gif','assets/banners/org-registro.gif'];
+const files=['index.js','src/bot.js','src/meeting-v2.js','src/metas.js','src/core.js','src/store.js','src/ui.js','src/server-branding.js','src/recruitment-v2.js','src/registration.js','package.json','discloud.config','assets/central-de-ponto.gif','assets/animados/org-registro.gif'];
 for(const name of files){const p=path.join(root,name);if(!fs.existsSync(p))throw Error(`Falta arquivo ${name}`);if(name.endsWith('.js'))cp.execFileSync(process.execPath,['--check',p]);}
 const gif=fs.readFileSync(path.join(root,'assets/central-de-ponto.gif'));if(!['GIF89a','GIF87a'].includes(gif.toString('ascii',0,6)))throw Error('Banner animado inválido.');
 const registrationGif=fs.readFileSync(path.join(root,'assets/banners/org-registro.gif'));if(!['GIF89a','GIF87a'].includes(registrationGif.toString('ascii',0,6)))throw Error('Banner do registro inválido.');
@@ -17,6 +17,10 @@ const recruitment=fs.readFileSync(path.join(root,'src/recruitment-v2.js'),'utf8'
 if(!recruitment.includes("setName('painelrecrutamento')")||!recruitment.includes('QUESTIONS = [')||!recruitment.includes('async function onMessage'))throw Error('Módulo de recrutamento incompleto.');
 for(const feature of ['ContainerBuilder','SectionBuilder','ThumbnailBuilder','TextDisplayBuilder','SeparatorBuilder','ActionRowBuilder','IsComponentsV2','candidateModal','setFileUploadComponent(imageUpload)', 'welcomePrompt(app)','start:','questionPrompt(app, 0)','applyConfiguredRoles','rolesRetry:',"getUploadedFiles('rpImage'", 'recruit:pick:category','recruit:pick:reports','recruit:pick:announcements','recruit:pick:approved','recruit:pick:remove','recruit:pick:recruiter','imageToggle','MAX_QUESTIONS = 30','function updateView','recruit:qselect:','qeditSubmit:','qremove:','qup:','qdown:','bannerSubmit','bannerDefault','refreshPublicPanel','i.isFromMessage?.()','questionDeadline','hasUnresolvedApplication','candidateLocks','reportChannelId','announcementChannelId','approvedRoleIds','removeRoleIds','recruiterRoleId','requireImage','Cetus','Central de Recrutamento'])if(!recruitment.includes(feature))throw Error('Recurso de recrutamento ausente: '+feature);
 if(!recruitment.includes("setRequired(s.requireImage)")||!recruitment.includes("getUploadedFiles('rpImage', s.requireImage)"))throw Error('Upload de imagem no formulário de recrutamento ausente.');
+const registration=fs.readFileSync(path.join(root,'src/registration.js'),'utf8');
+for(const feature of ["setName('painelregistro')","function settingsPanel","function tagModal","new D.FileUploadBuilder()","getUploadedFiles('evidence',true)","function saveHistory","function nicknameFor","Seu registro foi analisado e aprovado","assets','animados','org-registro.gif","siteSync?.requestUpdate(client,1200)"])if(!registration.includes(feature))throw Error('Recurso do registro ausente: '+feature);
+if(registration.includes('awaitMessages({filter:m=>m.author.id===i.user.id'))throw Error('A foto do registro deve ser anexada no próprio formulário, sem etapa extra por DM.');
+
 if(recruitment.includes('Selecione um campo acima para habilitar este seletor')||recruitment.includes('recruit:channelTarget')||recruitment.includes('recruit:roleTarget'))throw Error('Seletores antigos em duas etapas ainda estão ativos.');
 if(recruitment.includes('Desenvolvido por Álvaro')||recruitment.includes("arenaName:'Cetus'"))throw Error('Crédito ou nome padrão incorreto no recrutamento.');
 const registration=fs.readFileSync(path.join(root,'src/registration.js'),'utf8');
