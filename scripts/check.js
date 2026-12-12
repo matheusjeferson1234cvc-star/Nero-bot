@@ -18,7 +18,8 @@ for(const feature of ['ContainerBuilder','SectionBuilder','ThumbnailBuilder','Te
 if(!recruitment.includes("setRequired(s.requireImage)")||!recruitment.includes("getUploadedFiles('rpImage', s.requireImage)"))throw Error('Upload de imagem no formulário de recrutamento ausente.');
 if(recruitment.includes('Selecione um campo acima para habilitar este seletor')||recruitment.includes('recruit:channelTarget')||recruitment.includes('recruit:roleTarget'))throw Error('Seletores antigos em duas etapas ainda estão ativos.');
 if(recruitment.includes('Desenvolvido por Álvaro')||recruitment.includes("arenaName:'Cetus'"))throw Error('Crédito ou nome padrão incorreto no recrutamento.');
-const registration=fs.readFileSync(path.join(root,'src/registration.js'),'utf8');\nif(!registration.includes("setName('painelregistro')")&&!fs.readFileSync(path.join(root,'src/commands.js'),'utf8').includes("setName('painelregistro')"))throw Error('Comando /painelregistro não registrado.');
+const registration=fs.readFileSync(path.join(root,'src/registration.js'),'utf8');
+if(!registration.includes("setName('painelregistro')")&&!fs.readFileSync(path.join(root,'src/commands.js'),'utf8').includes("setName('painelregistro')"))throw Error('Comando /painelregistro não registrado.');
 for(const feature of ['nero-reg:apply','nero-reg:submit','nero-reg:approve','nero-reg:reject','pushRegistrationRecord','nicknameTemplate','Central de Registro'])if(!registration.includes(feature))throw Error('Recurso de registro ausente: '+feature);
 const commands=fs.readFileSync(path.join(root,'src/commands.js'),'utf8');if(!commands.includes('recruitment.command')||!commands.includes("'painelrecrutamento'"))throw Error('Comando /painelrecrutamento não registrado.');
 if(recruitment.includes('## 📋 FORMULÁRIO RECEBIDO'))throw Error('Painel extra de formulário ainda aparece no ticket.');
