@@ -47,7 +47,7 @@ function normalize(input={}){
   out.registration={
    enabled:bool(x.enabled,true,'Registro ativado'),
    logChannelId:id(x.logChannelId,'Canal de LOG do registro'),
-   approvedRoleId:id(x.approvedRoleId,'Cargo de aprovado no registro'),
+   approvedRoleIds:ids(x.approvedRoleIds??(x.approvedRoleId?[x.approvedRoleId]:[]),25,'Cargos de aprovado no registro'),
    removeRoleIds:ids(x.removeRoleIds||[],25,'Cargos removidos após aprovação'),
    reviewerRoleIds:ids(x.reviewerRoleIds||[],25,'Cargos responsáveis pelo registro'),
    nicknameTag,
@@ -71,7 +71,7 @@ function assertResources(config,roles,channels,guildId){
  if(config.hierarchy){checkRoles(config.hierarchy.managerRoles);checkRoles(config.hierarchy.rankRoles);checkChannels([[config.hierarchy.channelId,text]]);if(config.hierarchy.warnings){checkRoles(config.hierarchy.warnings.managerRoles);checkRoles(config.hierarchy.warnings.roleIds.filter(Boolean));checkChannels([[config.hierarchy.warnings.publicationChannelId,text]]);}}
  if(config.competitions){checkRoles(config.competitions.roleIds);checkChannels([[config.competitions.announce,text],[config.competitions.logs,text],[config.competitions.winners,text]]);}
  if(config.exams){checkRoles(config.exams.reviewRoles);checkChannels([[config.exams.category,category],[config.exams.logs,text],[config.exams.approved,text],[config.exams.rejected,text]]);}
- if(config.registration){checkRoles([config.registration.approvedRoleId].filter(Boolean));checkRoles(config.registration.reviewerRoleIds);checkRoles(config.registration.removeRoleIds);checkChannels([[config.registration.logChannelId,text]]);}
+ if(config.registration){checkRoles(config.registration.approvedRoleIds);checkRoles(config.registration.reviewerRoleIds);checkRoles(config.registration.removeRoleIds);checkChannels([[config.registration.logChannelId,text]]);}
  if(config.boletins){checkRoles([config.boletins.prisonRoleId,config.boletins.vehicleRoleId].filter(Boolean));checkChannels([[config.boletins.prisonChannelId,text],[config.boletins.vehicleChannelId,text]]);}
 }
 function apply(guildState,raw){
