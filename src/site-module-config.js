@@ -42,8 +42,8 @@ function normalize(input={}){
  if(input.registration!==undefined){
   const x=object(input.registration,'Registro');
   const nicknameTag=str(x.nicknameTag,'',24,'TAG do registro');
-  const nicknameTemplate=str(x.nicknameTemplate,'[{tag}] {name} | {id}',100,'Modelo de apelido');
-  if(!nicknameTemplate.includes('{name}')||!nicknameTemplate.includes('{id}'))throw Error('O modelo de apelido precisa conter {name} e {id}');
+  const nicknameTemplate=str(x.nicknameTemplate,'『{tag}』 {name}',100,'Modelo de apelido');
+  if(!nicknameTemplate.includes('{name}'))throw Error('O modelo de apelido precisa conter {name}');
   out.registration={
    enabled:bool(x.enabled,true,'Registro ativado'),
    logChannelId:id(x.logChannelId,'Canal de LOG do registro'),
@@ -51,7 +51,7 @@ function normalize(input={}){
    removeRoleIds:ids(x.removeRoleIds||[],25,'Cargos removidos após aprovação'),
    reviewerRoleIds:ids(x.reviewerRoleIds||[],25,'Cargos responsáveis pelo registro'),
    nicknameTag,
-   nicknameTemplate,
+   nicknameTemplate:'『{tag}』 {name}',
    bannerUrl:https(x.bannerUrl,'Banner do registro'),
    panelTitle:str(x.panelTitle,'Central de Registro',100,'Título do painel de registro'),
    panelDescription:str(x.panelDescription,'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.',1000,'Descrição do painel de registro')
