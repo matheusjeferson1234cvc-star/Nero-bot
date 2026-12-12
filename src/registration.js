@@ -179,7 +179,7 @@ async function handle(i,client,siteSync){
   if(action==='config-role')s.settings.approvedRoleId=i.values[0]||null;
   if(action==='config-remove')s.settings.removeRoleIds=i.values;
   if(action==='config-reviewers')s.settings.reviewerRoleIds=i.values;
-  store.save();siteSync?.requestUpdate(client,1200);return i.update(settingsPanel(s.settings));
+  store.save();siteSync?.requestUpdate(client,1200);const view=settingsPanel(s.settings);return i.update({components:view.components,allowedMentions:view.allowedMentions});
  }
  return false;
 }
