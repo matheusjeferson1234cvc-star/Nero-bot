@@ -145,7 +145,7 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
  }
  if(g.registration?.siteRefreshPending){
   const ref=g.registration.panel;
-  if(ref?.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload=registration.publicPanel(guild,g.registration.settings||{});if(msg?.author.id===guild.client.user.id)await msg.edit({...payload,attachments:[]});else{msg=await ch.send(payload);ref.messageId=msg.id;}delete g.registration.siteRefreshPending;store.save();}catch(e){console.warn('[Registro] Configuração salva, mas o painel ainda não foi atualizado:',e.message);}}
+  if(ref?.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload=registration.publicPanel(guild,g.registration.settings||{},guild.client);if(msg?.author.id===guild.client.user.id)await msg.edit({...payload,attachments:[]});else{msg=await ch.send(payload);ref.messageId=msg.id;}delete g.registration.siteRefreshPending;store.save();}catch(e){console.warn('[Registro] Configuração salva, mas o painel ainda não foi atualizado:',e.message);}}
   else delete g.registration.siteRefreshPending;
  }
  if(g.neroModules?.panels?.support?.siteRefreshPending){
