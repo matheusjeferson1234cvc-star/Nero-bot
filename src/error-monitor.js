@@ -28,17 +28,21 @@ function details(error) {
   let raw; try { raw = typeof error === 'string' ? error : JSON.stringify(error); } catch { raw = String(error); }
   return { message: sanitize(raw, 1000), stack: sanitize(raw, 3500) };
 }
-function embedFor({ source, error, guildId, event }) {
+function embedFor({ system = 'NERO BOT', source, error, guildId, event, forwardedBy = 'Nero Bot • Monitoramento automático' }) {
   const d = details(error), safe = s => s.replaceAll(fence, "'''");
-  const embed = new D.EmbedBuilder().setColor(0xef4444).setTitle('🚨 ALERTA DE ERRO • NERO BOT')
-    .setDescription('Uma falha foi detectada automaticamente no processo principal.')
+  const normalizedSystem = String(system).toUpperCase() === 'NERO SITE' ? 'NERO SITE' : 'NERO BOT';
+  const embed = new D.EmbedBuilder().setColor(0xef4444)
+    .setTitle('🚨 ALERTA DE ERRO • ' + normalizedSystem)
+    .setDescription('Falha detectada e encaminhada automaticamente pelo monitoramento do Nero.')
     .addFields(
-      { name: 'Origem', value: sanitize(source || 'Bot principal', 200), inline: true },
+      { name: 'Sistema afetado', value: normalizedSystem, inline: true },
+      { name: 'Origem técnica', value: sanitize(source || 'Processo principal', 200), inline: true },
       { name: 'Evento', value: sanitize(event || 'Erro capturado', 200), inline: true },
+      { name: 'Encaminhado por', value: sanitize(forwardedBy, 200), inline: true },
       { name: 'Horário', value: '<t:' + Math.floor(Date.now() / 1000) + ':F>', inline: false },
       { name: 'Mensagem', value: fence + '\n' + safe(d.message).slice(0, 1000) + '\n' + fence, inline: false },
       { name: 'Detalhes técnicos', value: fence + '\n' + safe(d.stack).slice(0, 950) + '\n' + fence, inline: false }
-    ).setFooter({ text: 'NERO • Monitoramento automático' });
+    ).setFooter({ text: 'NERO • Central de monitoramento' });
   if (guildId && /^\d{17,20}$/.test(String(guildId))) embed.addFields({ name: 'Servidor relacionado', value: String(guildId), inline: true });
   return embed;
 }
@@ -56,15 +60,16 @@ async function send(client, payload) {
 }
 async function report(error, options = {}) {
   if (!clientRef) return false;
-  const d = details(error), source = options.source || 'Bot principal';
-  const key = crypto.createHash('sha256').update(source + '|' + d.message + '|' + d.stack).digest('hex');
+  const d = details(error), source = options.source || 'Processo principal';
+  const system = String(options.system || 'NERO BOT').toUpperCase() === 'NERO SITE' ? 'NERO SITE' : 'NERO BOT';
+  const key = crypto.createHash('sha256').update(system + '|' + source + '|' + d.message + '|' + d.stack).digest('hex');
   const now = Date.now();
   for (const [id, at] of recent) if (now - at > DEDUPE_MS) recent.delete(id);
   if (recent.has(key)) return false;
   if (now - minuteWindow.start >= 60000) minuteWindow = { start: now, count: 0 };
   if (minuteWindow.count >= MAX_PER_MINUTE) return false;
   minuteWindow.count++; recent.set(key, now);
-  try { return await send(clientRef, embedFor({ ...options, source, error })); }
+  try { return await send(clientRef, embedFor({ ...options, system, source, error })); }
   catch (sendError) { console.error('[Nero Error Monitor] Falha ao publicar alerta:', sanitize(sendError.message, 300)); return false; }
 }
 async function handle(i) {
