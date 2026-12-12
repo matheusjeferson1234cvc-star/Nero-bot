@@ -22,7 +22,8 @@ function validUrl(value){
  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u:null;}catch{return null;}
 }
 function siteAddress(){
- const configured=validUrl(process.env.CENTRAL_API_URL)||validUrl(process.env.NERO_STATUS_SITE_URL);
+ // NERO_BOT_API é a variável documentada no .env.example para apontar ao Nero Site.
+ const configured=validUrl(process.env.CENTRAL_API_URL)||validUrl(process.env.NERO_STATUS_SITE_URL)||validUrl(process.env.NERO_BOT_API);
  return (configured||new URL('https://central-de-horas1.vercel.app')).origin;
 }
 async function inspectWeb(){
@@ -131,4 +132,4 @@ function install(client){
  ready.register(client,()=>{tick().catch(console.warn);});
  const timer=setInterval(()=>tick().catch(console.warn),interval);timer.unref?.();
 }
-module.exports={handle,install,render};
+module.exports={handle,install,render,siteAddress};
