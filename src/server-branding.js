@@ -40,7 +40,17 @@ function decoratePayload(payload, guild) {
     next.embeds = next.embeds.map(embed => {
       const source = embed && typeof embed.toJSON === 'function' ? embed.toJSON() : embed;
       const branded = new EmbedBuilder(source || {});
-      branded.setThumbnail(icon);
+      if (!source?.thumbnail) branded.setThumbnail(icon);
+      else if (!source?.author) branded.setAuthor({
+        name: String(guild.name || 'Servidor Discord').slice(0, 256), iconURL: icon
+      });
+      else if (!source?.footer) branded.setFooter({
+        text: String(guild.name || 'Servidor Discord').slice(0, 2048), iconURL: icon
+      });
+      else branded.setFooter({
+        text: `${String(source.footer.text || '').slice(0, 1800)} · ${String(guild.name || 'Servidor Discord').slice(0, 200)}`,
+        iconURL: icon
+      });
       return branded;
     });
   }
