@@ -22,13 +22,15 @@ function validUrl(value){
  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u:null;}catch{return null;}
 }
 function siteAddress(){
- // NERO_BOT_API é a variável documentada no .env.example para apontar ao Nero Site.
+ // Prioriza o endereço público atual do Nero Site na Discloud.
+ // Não consulta mais o domínio antigo da Vercel como fallback silencioso.
  const configured=validUrl(process.env.CENTRAL_API_URL)||validUrl(process.env.NERO_STATUS_SITE_URL)||validUrl(process.env.NERO_BOT_API);
- return (configured||new URL('https://central-de-horas1.vercel.app')).origin;
+ return configured ? configured.origin : null;
 }
 async function inspectWeb(){
  const base=siteAddress();
  let site='unknown',database='unknown';
+ if(!base)return {site,database};
  try{
   // Health é uma rota explícita da Vercel e verifica a API sem depender do HTML da página.
   const response=await fetch(base+'/api/health?check=database',{headers:{Accept:'application/json'},cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(7000)});
