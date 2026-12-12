@@ -20,49 +20,55 @@ async function imageData(url) {
   return `data:${contentType};base64,${buffer.toString('base64')}`;
 }
 
+async function avatarMatches(member, icon) {
+  if (!member?.avatar || !icon || typeof member.avatarURL !== 'function') return false;
+  const currentAvatar = member.avatarURL({ extension: 'png', size: 256, forceStatic: true });
+  if (!currentAvatar) return false;
+  try {
+    const [currentResponse, nextResponse] = await Promise.all([fetch(currentAvatar), fetch(icon)]);
+    if (!currentResponse.ok || !nextResponse.ok) return false;
+    const [currentBytes, nextBytes] = await Promise.all([
+      currentResponse.arrayBuffer(), nextResponse.arrayBuffer()
+    ]);
+    return Buffer.from(currentBytes).equals(Buffer.from(nextBytes));
+  } catch (error) {
+    console.warn(`[Perfil por servidor] Não foi possível comparar imagens em ${member.guild?.id || 'servidor'}: ${error.message}`);
+    return false;
+  }
+}
+
 /**
- * Sets the bot's guild-specific profile avatar to this server's icon.
- * It changes only the bot member profile in this guild, never messages,
- * embeds, panels, banners, or the bot's global account avatar.
+ * Synchronizes only the bot's guild-specific member profile:
+ * - avatar = server icon
+ * - nickname = server name (up to Discord's 32-character limit)
+ * It never edits messages, embeds, panels, banners, or the global bot profile.
  */
-async function syncGuildAvatar(client, guild) {
+async function syncGuildProfile(client, guild) {
   if (!client?.rest || !guild?.id) return { changed: false, reason: 'missing-client-or-guild' };
 
   const me = guild.members?.me || await guild.members?.fetchMe?.();
   if (!me) throw new Error(`Não foi possível localizar o Nero no servidor ${guild.id}.`);
 
+  const body = {};
+  const desiredNickname = String(guild.name || '').trim().slice(0, 32);
+  const currentNickname = me.nickname || null;
+  if (desiredNickname && currentNickname !== desiredNickname) body.nick = desiredNickname;
+
   const icon = serverIcon(guild);
   if (!icon) {
-    if (!me.avatar) return { changed: false, reason: 'server-has-no-icon' };
-    await client.rest.patch(Routes.guildMember(guild.id, '@me'), { body: { avatar: null } });
-    console.log(`[Avatar por servidor] Avatar personalizado removido em ${guild.name || guild.id} (servidor sem ícone).`);
-    return { changed: true, cleared: true };
+    if (me.avatar) body.avatar = null;
+  } else if (!await avatarMatches(me, icon)) {
+    body.avatar = await imageData(icon);
   }
 
-  // Avoid needlessly re-uploading an unchanged avatar on every restart.
-  if (me.avatar && typeof me.avatarURL === 'function') {
-    const currentAvatar = me.avatarURL({ extension: 'png', size: 256, forceStatic: true });
-    if (currentAvatar) {
-      try {
-        const [currentResponse, nextResponse] = await Promise.all([fetch(currentAvatar), fetch(icon)]);
-        if (currentResponse.ok && nextResponse.ok) {
-          const [currentBytes, nextBytes] = await Promise.all([
-            currentResponse.arrayBuffer(), nextResponse.arrayBuffer()
-          ]);
-          if (Buffer.from(currentBytes).equals(Buffer.from(nextBytes))) {
-            return { changed: false, reason: 'already-current' };
-          }
-        }
-      } catch (error) {
-        console.warn(`[Avatar por servidor] Não foi possível comparar imagens em ${guild.id}: ${error.message}`);
-      }
-    }
-  }
+  if (!Object.keys(body).length) return { changed: false, reason: 'already-current' };
 
-  const avatar = await imageData(icon);
-  await client.rest.patch(Routes.guildMember(guild.id, '@me'), { body: { avatar } });
-  console.log(`[Avatar por servidor] Perfil do Nero atualizado em ${guild.name || guild.id}.`);
-  return { changed: true };
+  await client.rest.patch(Routes.guildMember(guild.id, '@me'), { body });
+  console.log(`[Perfil por servidor] Avatar/nome do Nero sincronizado em ${guild.name || guild.id}.`);
+  return { changed: true, fields: Object.keys(body) };
 }
 
-module.exports = { serverIcon, imageData, syncGuildAvatar };
+// Kept as an alias for existing callers and integrations.
+const syncGuildAvatar = syncGuildProfile;
+
+module.exports = { serverIcon, imageData, avatarMatches, syncGuildProfile, syncGuildAvatar };
