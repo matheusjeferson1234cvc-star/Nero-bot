@@ -39,7 +39,7 @@ function decoratePayload(payload, guild) {
   if (Array.isArray(next.embeds) && next.embeds.length) {
     next.embeds = next.embeds.map(embed => {
       const source = embed && typeof embed.toJSON === 'function' ? embed.toJSON() : embed;
-      const branded = EmbedBuilder.from(source);
+      const branded = new EmbedBuilder(source || {});
       branded.setThumbnail(icon);
       return branded;
     });
