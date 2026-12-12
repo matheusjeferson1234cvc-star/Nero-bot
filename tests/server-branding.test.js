@@ -74,3 +74,26 @@ test('mensagens públicas de texto preservam o conteúdo e mostram a identidade 
   assert.equal(result.embeds[0].toJSON().author.icon_url, icon);
   assert.equal(result.embeds[0].toJSON().author.name, 'Servidor Itália');
 });
+
+test('preserva a miniatura original do módulo e acrescenta a identidade do servidor', () => {
+  const originalThumbnail = 'https://cdn.example.com/report.png';
+  const result = branding.decoratePayload({
+    embeds: [new EmbedBuilder().setTitle('Relatório').setThumbnail(originalThumbnail)]
+  }, guild);
+  const embed = result.embeds[0].toJSON();
+  assert.equal(embed.thumbnail.url, originalThumbnail);
+  assert.equal(embed.author.icon_url, icon);
+});
+
+test('mensagens editadas depois continuam usando o ícone do servidor correto', async () => {
+  let edited;
+  const message = {
+    edit: async payload => { edited = payload; return message; }
+  };
+  const channel = { send: async () => message };
+  branding.wrapChannel(channel, guild);
+  const sent = await channel.send({ content: 'Aviso inicial' });
+  await sent.edit({ content: 'Aviso atualizado' });
+  assert.equal(edited.content, 'Aviso atualizado');
+  assert.equal(edited.embeds[0].toJSON().author.icon_url, icon);
+});
