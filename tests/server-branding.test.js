@@ -1,0 +1,55 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  EmbedBuilder, ContainerBuilder, TextDisplayBuilder, MessageFlags
+} = require('discord.js');
+const branding = require('../src/server-branding');
+
+const icon = 'https://cdn.discordapp.com/icons/123456789012345678/example.png';
+const guild = {
+  id: '123456789012345678',
+  name: 'Servidor Itália',
+  iconURL: options => {
+    assert.deepEqual(options, { extension: 'png', size: 256 });
+    return icon;
+  },
+  channels: { cache: new Map() }
+};
+
+test('embeds públicos recebem o ícone do servidor atual como thumbnail', () => {
+  const original = { embeds: [new EmbedBuilder().setTitle('Aviso')] };
+  const result = branding.decoratePayload(original, guild);
+  assert.notEqual(result, original);
+  assert.equal(result.embeds[0].toJSON().thumbnail.url, icon);
+  assert.equal(original.embeds[0].toJSON().thumbnail, undefined);
+});
+
+test('painéis Components V2 recebem a foto do servidor sem perder conteúdo', () => {
+  const container = new ContainerBuilder().addTextDisplayComponents(
+    new TextDisplayBuilder().setContent('Painel original')
+  );
+  const result = branding.decoratePayload({ components: [container], flags: MessageFlags.IsComponentsV2 }, guild);
+  const json = result.components[0].toJSON();
+  const serialized = JSON.stringify(json);
+  assert.match(serialized, /Painel original/);
+  assert.match(serialized, new RegExp(icon.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
+test('respostas efêmeras não recebem a identidade visual pública', () => {
+  const payload = { content: 'Configuração privada', flags: MessageFlags.Ephemeral };
+  assert.equal(branding.decoratePayload(payload, guild), payload);
+});
+
+test('servidor sem ícone mantém a mensagem original sem erro', () => {
+  const payload = { embeds: [new EmbedBuilder().setTitle('Aviso')] };
+  assert.equal(branding.decoratePayload(payload, { name: 'Sem foto', iconURL: () => null }), payload);
+});
+
+test('canal do servidor aplica a identidade automaticamente em envios públicos', async () => {
+  let sent;
+  const channel = { send: async payload => { sent = payload; return 'ok'; } };
+  branding.wrapChannel(channel, guild);
+  await channel.send({ embeds: [new EmbedBuilder().setTitle('Registro')] });
+  assert.equal(sent.embeds[0].toJSON().thumbnail.url, icon);
+});
