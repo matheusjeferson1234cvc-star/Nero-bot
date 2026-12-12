@@ -12,15 +12,17 @@ function publicPanel(g,s,client){
  const {ContainerBuilder,TextDisplayBuilder,MediaGalleryBuilder,MediaGalleryItemBuilder,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,ThumbnailBuilder}=D;
  const container=new ContainerBuilder().setAccentColor(0xb42332);
  const banner=s.bannerUrl||'attachment://nero-registro.gif';
- container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(banner).setDescription('NERO REGISTRO • banner oficial')));
+ container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
+  new MediaGalleryItemBuilder().setURL(banner).setDescription('NERO REGISTRO')
+ ));
  const title=s.panelTitle||'Central de Registro';
- const description=s.panelDescription||'Utilize este painel para realizar seu registro oficial na organização. Após concluir o formulário, seus dados serão analisados pela equipe e sua identificação será atualizada automaticamente.';
+ const description=s.panelDescription||'Utilize este painel para realizar seu registro oficial na organização.\nApós concluir o formulário, seus dados serão processados e sua identificação será atualizada automaticamente.';
  const section=new SectionBuilder().addTextDisplayComponents(
   new TextDisplayBuilder().setContent('## 🪪 | '+safe(title)),
   new TextDisplayBuilder().setContent(safe(description))
  );
  const logo=client?.user?.displayAvatarURL({extension:'png',size:256})||g.iconURL({extension:'png',size:256});
- if(logo)section.setThumbnailAccessory(new ThumbnailBuilder().setURL(logo).setDescription('NERO • Registro'));
+ if(logo)section.setThumbnailAccessory(new ThumbnailBuilder().setURL(logo).setDescription('Ícone do servidor'));
  container.addSectionComponents(section);
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  container.addActionRowComponents(row(btn('nero-reg:apply','Registre-se',B.Secondary,'📝'),btn('nero-reg:settings','',B.Secondary,'⚙️')));
