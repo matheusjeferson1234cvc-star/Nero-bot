@@ -6,6 +6,7 @@ const {
  MediaGalleryBuilder,MediaGalleryItemBuilder,MessageFlags,ChannelType
 }=require('discord.js');
 const path=require('node:path');
+const ready=require('./ready');
 const sharp=require('sharp');
 const command=new SlashCommandBuilder().setName('painelmetas').setDescription('Publicar o painel diário de metas')
  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
@@ -340,6 +341,8 @@ async function syncPanels(client){
 }
 function install(client){
  const timer=setInterval(()=>closeDaily(client).catch(e=>console.error('[Metas]',e.message)),30000);timer.unref?.();
+ // Atualiza os painéis já publicados em todos os servidores logo após o login.
+ ready.register(client,()=>syncPanels(client).catch(e=>console.error('[Metas] Sincronização inicial dos painéis:',e.message)));
  const panelTimer=setInterval(()=>syncPanels(client).catch(e=>console.error('[Metas] Sincronização visual:',e.message)),60000);panelTimer.unref?.();
 }
 module.exports={command,commands:[command],handle,install,panel,apiBase};
