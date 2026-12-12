@@ -78,3 +78,11 @@ test('remover banner do site restaura o padrão sem preservar a URL antiga da hi
  assert.equal(g.meetingsV2.bannerUrl,null);
  assert.equal(g.meetingsV2.panel.sitePublishPending,true);
 });
+
+
+test('registro padroniza apelido somente com TAG e nome, sem ID',()=>{
+ const cfg=modules.normalize({registration:{nicknameTag:'BOPE',nicknameTemplate:'[{tag}] {name} | {id}'}});
+ assert.equal(cfg.registration.nicknameTemplate,'『{tag}』 {name}');
+ assert.equal(cfg.registration.nicknameTag,'BOPE');
+ assert.equal(cfg.registration.nicknameTemplate.includes('{id}'),false);
+});
