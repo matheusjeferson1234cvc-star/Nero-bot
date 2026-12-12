@@ -51,7 +51,7 @@ function normalize(input={}){
    removeRoleIds:ids(x.removeRoleIds||[],25,'Cargos removidos após aprovação'),
    reviewerRoleIds:ids(x.reviewerRoleIds||[],25,'Cargos responsáveis pelo registro'),
    nicknameTag,
-   nicknameTemplate:'『{tag}』 {name}',
+   nicknameTemplate:'『{tag}』 {name} {id}',
    bannerUrl:https(x.bannerUrl,'Banner do registro'),
    panelTitle:str(x.panelTitle,'Central de Registro',100,'Título do painel de registro'),
    panelDescription:str(x.panelDescription,'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.',1000,'Descrição do painel de registro')
