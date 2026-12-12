@@ -67,3 +67,10 @@ test('servidores diferentes recebem ícones diferentes sem compartilhar a identi
   assert.equal(first.embeds[0].toJSON().thumbnail.url, icon);
   assert.equal(second.embeds[0].toJSON().thumbnail.url, secondIcon);
 });
+
+test('mensagens públicas de texto preservam o conteúdo e mostram a identidade do servidor', () => {
+  const result = branding.decoratePayload({ content: 'Aviso importante' }, guild);
+  assert.equal(result.content, 'Aviso importante');
+  assert.equal(result.embeds[0].toJSON().author.icon_url, icon);
+  assert.equal(result.embeds[0].toJSON().author.name, 'Servidor Itália');
+});
