@@ -705,9 +705,9 @@ async function handleDM(i){
  }finally{locks.delete(c.id);}
 }
 async function syncGuild(guild){return syncGuildCommands(guild);}
-ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){await serverBranding.syncGuildAvatar(client,guild);if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
-client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(client,guild);await syncGuild(guild);await refreshAllPanels(guild);});
-client.on(Events.GuildUpdate,async(_oldGuild,guild)=>{await serverBranding.syncGuildAvatar(client,guild);});
+ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
+client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));await syncGuild(guild);await refreshAllPanels(guild);});
+client.on(Events.GuildUpdate,async(_oldGuild,guild)=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));});
 client.on(Events.InteractionCreate,async i=>{
  try{
   if(i.isButton()&&/^(dm|dj):/.test(i.customId))return handleDM(i);
