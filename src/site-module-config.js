@@ -66,7 +66,7 @@ function assertResources(config,roles,channels,guildId){
  const checkRoles=values=>{if(values.some(v=>!roleSet.has(v)))throw Error('Há um cargo inválido, gerenciado ou de outro servidor nos módulos');};
  const checkChannels=values=>{if(values.some(([v,types])=>v&&!types.includes(channelSet.get(v))))throw Error('Há um canal ou categoria inválida em um dos módulos');};
  const text=[0,5],category=[4];
- if(config.support){checkRoles(config.support.roleIds);for(const o of config.support.options||[])checkRoles(o.roleIds);checkChannels([[config.support.categoryId,category],[config.support.logChannelId,text],...(config.support.options||[]).map(o=>[o.categoryId,category])]);}
+ if(config.support){checkRoles(config.support.roleIds);checkRoles(config.support.responsibleRoleIds||[]);for(const o of config.support.options||[])checkRoles(o.roleIds);checkChannels([[config.support.categoryId,category],[config.support.logChannelId,text],...(config.support.options||[]).map(o=>[o.categoryId,category])]);}
  if(config.meetings)checkChannels([[config.meetings.noticeChannelId,text],[config.meetings.reportChannelId,text],[config.meetings.categoryId,category]]);
  if(config.hierarchy){checkRoles(config.hierarchy.managerRoles);checkRoles(config.hierarchy.rankRoles);checkChannels([[config.hierarchy.channelId,text]]);if(config.hierarchy.warnings){checkRoles(config.hierarchy.warnings.managerRoles);checkRoles(config.hierarchy.warnings.roleIds.filter(Boolean));checkChannels([[config.hierarchy.warnings.publicationChannelId,text]]);}}
  if(config.competitions){checkRoles(config.competitions.roleIds);checkChannels([[config.competitions.announce,text],[config.competitions.logs,text],[config.competitions.winners,text]]);}
