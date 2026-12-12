@@ -24,7 +24,7 @@ function normalize(input={}){
    rules:str(x.rules,'',1000,'Regras do atendimento'),footer:str(x.footer,'Nero Bot • Sistema de Atendimento',100,'Rodapé'),
    color:str(x.color,'#DC2626',7,'Cor'),bannerUrl:https(x.bannerUrl,'Banner do atendimento'),iconUrl:https(x.iconUrl,'Ícone do atendimento'),
    categoryId:id(x.categoryId,'Categoria de atendimento'),logChannelId:id(x.logChannelId,'Canal de logs'),
-   roleIds:ids(x.roleIds||[],10,'Cargos de atendimento'),
+   roleIds:ids(x.roleIds||[],10,'Cargos de atendimento'),responsibleRoleIds:ids(x.responsibleRoleIds||[],10,'Cargos responsáveis pelo ticket'),
    options:options?options.map((o,i)=>{object(o,'Opção '+(i+1));const label=str(o.label,'',80,'Nome da opção'),value=str(o.value,'',40,'Identificador da opção');if(!label.trim()||!/^[-a-z0-9_]+$/.test(value))throw Error('Nome ou identificador da opção inválido');return {label:label.trim(),value,emoji:str(o.emoji||'','',64,'Emoji'),description:str(o.description||'', '',100,'Descrição da opção'),roleIds:ids(o.roleIds||[],10,'Cargos da opção'),categoryId:id(o.categoryId,'Categoria da opção')}}):undefined,
    limit:x.limit===undefined?1:Number(x.limit),deleteDelay:x.deleteDelay===undefined?5:Number(x.deleteDelay),
    mentionStaff:bool(x.mentionStaff,false,'Menção da equipe'),allowClaim:bool(x.allowClaim,true,'Assumir ticket'),
