@@ -171,12 +171,17 @@ async function handle(i,client,siteSync){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
   const selected=await g.channels.fetch(i.values[0]).catch(()=>null);if(!selected?.isTextBased())return i.reply({...eph,content:'Selecione um canal de texto válido.'});
   if(selected.permissionsFor(g.roles.everyone)?.has(P.ViewChannel))return i.reply({...eph,content:'🔒 O canal de LOG precisa ser privado para evitar exposição de fotos e números de WhatsApp.'});
+  const botPerms=selected.permissionsFor(g.members.me||client.user);if(!botPerms?.has([P.ViewChannel,P.SendMessages,P.EmbedLinks]))return i.reply({...eph,content:'O NERO precisa de Ver canal, Enviar mensagens e Inserir links no canal de LOG.'});
   s.settings.logChannelId=i.values[0];store.save();siteSync?.requestUpdate(client,1200);
   const view=settingsPanel(s.settings);return i.update({components:view.components,allowedMentions:view.allowedMentions});
  }
  if(i.isRoleSelectMenu()&&['config-role','config-remove','config-reviewers'].includes(action)){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
-  if(action==='config-role')s.settings.approvedRoleId=i.values[0]||null;
+  if(action==='config-role'){
+   const selectedRole=await g.roles.fetch(i.values[0]).catch(()=>null);
+   if(!selectedRole||selectedRole.managed||!selectedRole.editable)return i.reply({...eph,content:'Escolha um cargo que esteja abaixo do NERO na hierarquia e possa ser atribuído pelo bot.'});
+   s.settings.approvedRoleId=selectedRole.id;
+  }
   if(action==='config-remove')s.settings.removeRoleIds=i.values;
   if(action==='config-reviewers')s.settings.reviewerRoleIds=i.values;
   store.save();siteSync?.requestUpdate(client,1200);const view=settingsPanel(s.settings);return i.update({components:view.components,allowedMentions:view.allowedMentions});
