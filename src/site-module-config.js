@@ -48,6 +48,7 @@ function normalize(input={}){
    enabled:bool(x.enabled,true,'Registro ativado'),
    logChannelId:id(x.logChannelId,'Canal de LOG do registro'),
    approvedRoleId:id(x.approvedRoleId,'Cargo de aprovado no registro'),
+   removeRoleIds:ids(x.removeRoleIds||[],25,'Cargos removidos após aprovação'),
    reviewerRoleIds:ids(x.reviewerRoleIds||[],25,'Cargos responsáveis pelo registro'),
    nicknameTag,
    nicknameTemplate,
