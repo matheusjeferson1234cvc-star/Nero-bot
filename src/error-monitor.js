@@ -93,10 +93,13 @@ async function handle(i) {
   }
   if (name === 'testemonitoramento') {
     await i.deferReply({ flags: D.MessageFlags.Ephemeral });
-    const ok = await send(clientRef, new D.EmbedBuilder().setColor(0x22c55e).setTitle('✅ TESTE DE MONITORAMENTO • NERO')
-      .setDescription('Canal configurado e recebendo alertas do bot principal.')
-      .addFields({ name: 'Horário', value: '<t:' + Math.floor(Date.now() / 1000) + ':F>' }).setFooter({ text: 'NERO • Teste manual' }));
-    await i.editReply(ok ? 'Teste enviado no canal configurado.' : 'Não foi possível enviar. Configure o canal com /configurarmonitoramento.'); return true;
+    // Erro sintético e controlado: é capturado e reportado sem derrubar o processo.
+    const simulatedError = new Error('[TESTE CONTROLADO] Falha simulada para validar os logs do Nero.');
+    const ok = await report(simulatedError, { source: 'Teste controlado', event: 'simulatedError' });
+    await i.editReply(ok
+      ? '✅ Erro de teste gerado e enviado ao canal de logs. O bot continua funcionando normalmente.'
+      : '⚠️ O erro foi gerado, mas não foi possível publicar o alerta. Confira /monitoramento e /configurarmonitoramento.');
+    return true;
   }
   await i.reply({ content: '**Monitoramento do bot principal**\nEstado: ' + (cfg.enabled && cfg.channelId ? '🟢 ativo' : '🟡 aguardando configuração') +
     '\nCanal: ' + (cfg.channelId ? '<#' + cfg.channelId + '>' : 'não configurado') +
