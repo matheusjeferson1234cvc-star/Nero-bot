@@ -80,9 +80,9 @@ test('remover banner do site restaura o padrão sem preservar a URL antiga da hi
 });
 
 
-test('registro padroniza apelido somente com TAG e nome, sem ID',()=>{
+test('registro mantém TAG, nome e ID sem separador pontuação',()=>{
  const cfg=modules.normalize({registration:{nicknameTag:'BOPE',nicknameTemplate:'[{tag}] {name} | {id}'}});
- assert.equal(cfg.registration.nicknameTemplate,'『{tag}』 {name}');
+ assert.equal(cfg.registration.nicknameTemplate,'『{tag}』 {name} {id}');
  assert.equal(cfg.registration.nicknameTag,'BOPE');
- assert.equal(cfg.registration.nicknameTemplate.includes('{id}'),false);
+ assert.equal(cfg.registration.nicknameTemplate.includes('{id}'),true);
 });
