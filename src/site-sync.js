@@ -142,6 +142,11 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
    catch(e){console.warn('[Configuração web] Confirmação pendente:',e.message)}
   }
  }
+ if(g.registration?.siteRefreshPending){
+  const ref=g.registration.panel;
+  if(ref?.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload=registration.publicPanel(guild,g.registration.settings||{});if(msg?.author.id===guild.client.user.id)await msg.edit({...payload,attachments:[]});else{msg=await ch.send(payload);ref.messageId=msg.id;}delete g.registration.siteRefreshPending;store.save();}catch(e){console.warn('[Registro] Configuração salva, mas o painel ainda não foi atualizado:',e.message);}}
+  else delete g.registration.siteRefreshPending;
+ }
  if(g.neroModules?.panels?.support?.siteRefreshPending){
   const ref=g.neroModules.panels.support;
   if(ref.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload={...neroModules.supportPanel(guild,ref),attachments:[]};if(msg?.author.id===guild.client.user.id)await msg.edit(payload);else{msg=await ch.send(payload);ref.messageId=msg.id;}delete ref.siteRefreshPending;store.save();}catch(e){console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
