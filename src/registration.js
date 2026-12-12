@@ -27,6 +27,32 @@ function publicPanel(g,s,client){
  const files=s.bannerUrl?[]:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','banners','org-registro.gif'),{name:'nero-registro.gif'})];
  return {components:[container],flags:F.IsComponentsV2,files,allowedMentions:{parse:[]}};
 }
+function settingsPanel(s){
+ const {ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,SeparatorSpacingSize,ChannelSelectMenuBuilder,RoleSelectMenuBuilder,ChannelType}=D;
+ const container=new ContainerBuilder().setAccentColor(0xb42332);
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('# ⚙️ Configuração de Registro\nConfigure somente os recursos do registro. Sem turnos ou equipes.'));
+ container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 📌 Canal de LOG\n'+(s.logChannelId?'<#'+s.logChannelId+'>':'Selecione onde chegam os registros e decisões.')));
+ container.addActionRowComponents(row(new ChannelSelectMenuBuilder().setCustomId('nero-reg:config-log').setPlaceholder('Selecionar canal de LOG').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1)));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏅 Cargo após aprovação\n'+(s.approvedRoleId?'<@&'+s.approvedRoleId+'>':'Selecione o cargo Novato ou cargo inicial.')));
+ container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-role').setPlaceholder('Selecionar cargo de aprovado').setMinValues(1).setMaxValues(1)));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🗑️ Cargos para remover\n'+((s.removeRoleIds||[]).length?s.removeRoleIds.map(id=>'<@&'+id+'>').join(', '):'Opcional: cargos antigos removidos na aprovação.')));
+ container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-remove').setPlaceholder('Selecionar cargos para remover').setMinValues(0).setMaxValues(25)));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 📣 Responsáveis pela análise\n'+(s.reviewerRoleIds?.length?s.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores do servidor')));
+ container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-reviewers').setPlaceholder('Selecionar cargos responsáveis').setMinValues(0).setMaxValues(25)));
+ container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏷️ TAG e nome automático\n**TAG:** '+safe(s.nicknameTag||'Não definida')+'\n**Modelo:** '+safe(s.nicknameTemplate||'[{tag}] {name} | {id}')+'\nA TAG será aplicada junto ao nome e ID na aprovação.'));
+ container.addActionRowComponents(row(btn('nero-reg:tag','Adicionar / editar TAG',B.Primary,'🏷️')));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# NERO • Configuração exclusiva do Registro'));
+ return {components:[container],flags:F.IsComponentsV2,allowedMentions:{parse:[]}};
+}
+function tagModal(s){
+ const m=new D.ModalBuilder().setCustomId('nero-reg:tagmodal').setTitle('TAG e nome automático');
+ const tag=new D.TextInputBuilder().setCustomId('tag').setLabel('TAG que será aplicada').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);tag.setValue(s.nicknameTag||'');
+ const template=new D.TextInputBuilder().setCustomId('template').setLabel('Modelo: {tag}, {name}, {id}').setStyle(D.TextInputStyle.Short).setMaxLength(32).setRequired(true);template.setValue(s.nicknameTemplate||'[{tag}] {name} | {id}');
+ m.addComponents(row(tag),row(template));return m;
+}
+
 function reviewEmbed(guild,r){
  return new D.EmbedBuilder().setColor(r.status==='pending'?0xd97706:r.status==='approved'?0x16a34a:0xdc2626).setTitle('📋 Novo Registro • '+(r.code||r.id))
  .setDescription('**Nome na cidade:** '+safe(r.cityName)+'\n**ID:** '+safe(r.playerId)+'\n**WhatsApp:** '+safe(r.whatsapp)+'\n**Discord:** <@'+r.userId+'>\n**Status:** '+r.status.toUpperCase())
@@ -87,7 +113,7 @@ async function handle(i,client,siteSync){
   const target=await g.members.fetch(record.userId).catch(()=>null);if(!target)throw Error('O membro não está mais no servidor.');
   const roleId=s.settings.approvedRoleId;if(!roleId)throw Error('Configure o cargo de aprovado no site antes de aprovar.');
   const role=await g.roles.fetch(roleId);if(!role||!role.editable)throw Error('O cargo de aprovado não está acessível ou está acima do cargo do NERO.');
-  const previousNickname=target.nickname;await target.roles.add(role,'Registro aprovado pelo NERO');
+  const previousNickname=target.nickname;for(const removeId of (s.settings.removeRoleIds||[])){if(removeId!==roleId&&target.roles.cache.has(removeId)){const oldRole=await g.roles.fetch(removeId).catch(()=>null);if(oldRole?.editable)await target.roles.remove(oldRole,'Atualização de cargos após registro aprovado pelo NERO');}}await target.roles.add(role,'Registro aprovado pelo NERO');
   const template=s.settings.nicknameTemplate||'[{tag}] {name} | {id}';
   const nick=template.replaceAll('{tag}',s.settings.nicknameTag||'').replaceAll('{name}',record.cityName).replaceAll('{id}',record.playerId).replace(/\s+/g,' ').trim().slice(0,32);
   if(target.manageable&&nick)await target.setNickname(nick,'Registro aprovado pelo NERO');
@@ -110,17 +136,30 @@ async function handle(i,client,siteSync){
  }
  if(i.isButton()&&action==='settings'){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem abrir as configurações.'});
-  const e=new D.EmbedBuilder().setColor(0xb42332).setTitle('⚙️ Configuração do Registro')
-   .setDescription(
-    'Configure os canais, cargos e a identidade do sistema de registro.\n\n'+
-    '**📌 Canal de LOG:** '+(s.settings.logChannelId?'<#'+s.settings.logChannelId+'>':'Não definido')+'\n'+
-    '**🏅 Cargo ao aprovar:** '+(s.settings.approvedRoleId?'<@&'+s.settings.approvedRoleId+'>':'Não definido')+'\n'+
-    '**📣 Responsáveis:** '+(s.settings.reviewerRoleIds.length?s.settings.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores')+'\n'+
-    '**🏷️ TAG:** '+safe(s.settings.nicknameTag||'Não definida')+'\n'+
-    '**🖼️ Banner:** '+(s.settings.bannerUrl?'Personalizado':'NERO REGISTRO padrão')
-   )
-   .setFooter({text:'NERO • Configurações do Registro'});
-  return i.reply({...eph,embeds:[e]});
+  return i.reply({...settingsPanel(s.settings),...eph,flags:F.Ephemeral|F.IsComponentsV2});
+ }
+ if(i.isButton()&&action==='tag'){
+  if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem editar a TAG.'});
+  return i.showModal(tagModal(s.settings));
+ }
+ if(i.isModalSubmit()&&action==='tagmodal'){
+  if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem editar a TAG.'});
+  const tag=i.fields.getTextInputValue('tag').trim(),template=i.fields.getTextInputValue('template').trim();
+  if(!tag||!template.includes('{name}')||!template.includes('{id}'))return i.reply({...eph,content:'Informe a TAG e um modelo que contenha {name} e {id}.'});
+  s.settings.nicknameTag=tag;s.settings.nicknameTemplate=template;store.save();
+  return i.reply({...eph,content:'✅ TAG e modelo salvos. A próxima aprovação aplicará a identificação.'});
+ }
+ if(i.isChannelSelectMenu()&&action==='config-log'){
+  if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
+  s.settings.logChannelId=i.values[0];store.save();
+  return i.reply({...eph,content:'✅ Canal de LOG atualizado.'});
+ }
+ if(i.isRoleSelectMenu()&&['config-role','config-remove','config-reviewers'].includes(action)){
+  if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
+  if(action==='config-role')s.settings.approvedRoleId=i.values[0]||null;
+  if(action==='config-remove')s.settings.removeRoleIds=i.values;
+  if(action==='config-reviewers')s.settings.reviewerRoleIds=i.values;
+  store.save();return i.reply({...eph,content:'✅ Configuração de cargos atualizada.'});
  }
  return false;
 }
