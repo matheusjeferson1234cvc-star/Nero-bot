@@ -25,7 +25,7 @@ function publicPanel(g,s,client){
  if(logo)section.setThumbnailAccessory(new ThumbnailBuilder().setURL(logo).setDescription('Ícone do servidor'));
  container.addSectionComponents(section);
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
- container.addActionRowComponents(row(btn('nero-reg:apply','Registre-se',B.Secondary,'📝'),btn('nero-reg:settings','',B.Secondary,'⚙️')));
+ container.addActionRowComponents(row(btn('nero-reg:apply','Registre-se',B.Success,'📝'),btn('nero-reg:settings','',B.Secondary,'⚙️')));
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
  const files=s.bannerUrl?[]:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','animados','org-registro.gif'),{name:'nero-registro.gif'})];
