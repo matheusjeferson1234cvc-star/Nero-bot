@@ -261,7 +261,9 @@ function install(client){
 }
 async function pushRegistrationRecord(guildId,record){
  if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
- await post({type:'registration-records',guildId,records:[record]});return true;\n}\nasync function pushJustification(guildId,justification){
+ await post({type:'registration-records',guildId,records:[record]});return true;
+}
+async function pushJustification(guildId,justification){
  if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
