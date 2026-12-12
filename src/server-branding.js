@@ -104,7 +104,11 @@ function installInteractionBranding(interaction) {
   for (const method of ['reply', 'followUp', 'editReply', 'update']) {
     if (typeof interaction[method] !== 'function') continue;
     const original = interaction[method].bind(interaction);
-    interaction[method] = payload => original(decoratePayload(payload, guild));
+    interaction[method] = payload => {
+      const privateMessage = Boolean(interaction.ephemeral) ||
+        Boolean(interaction.message?.flags?.has?.(MessageFlags.Ephemeral));
+      return original(privateMessage ? payload : decoratePayload(payload, guild));
+    };
   }
 }
 
