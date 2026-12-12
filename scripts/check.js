@@ -3,7 +3,8 @@ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_pro
 const root=path.resolve(__dirname,'..');
 const files=['index.js','src/bot.js','src/meeting-v2.js','src/metas.js','src/core.js','src/store.js','src/ui.js','src/server-branding.js','src/recruitment-v2.js','src/registration.js','package.json','discloud.config','assets/central-de-ponto.gif','assets/banners/org-registro.gif'];
 for(const name of files){const p=path.join(root,name);if(!fs.existsSync(p))throw Error(`Falta arquivo ${name}`);if(name.endsWith('.js'))cp.execFileSync(process.execPath,['--check',p]);}
-const gif=fs.readFileSync(path.join(root,'assets/central-de-ponto.gif'));if(!['GIF89a','GIF87a'].includes(gif.toString('ascii',0,6)))throw Error('Banner animado inválido.');\nconst registrationGif=fs.readFileSync(path.join(root,'assets/banners/org-registro.gif'));if(!['GIF89a','GIF87a'].includes(registrationGif.toString('ascii',0,6)))throw Error('Banner do registro inválido.');
+const gif=fs.readFileSync(path.join(root,'assets/central-de-ponto.gif'));if(!['GIF89a','GIF87a'].includes(gif.toString('ascii',0,6)))throw Error('Banner animado inválido.');
+const registrationGif=fs.readFileSync(path.join(root,'assets/banners/org-registro.gif'));if(!['GIF89a','GIF87a'].includes(registrationGif.toString('ascii',0,6)))throw Error('Banner do registro inválido.');
 const pkg=require(path.join(root,'package.json'));if(!pkg.dependencies?.['discord.js']||pkg.main!=='index.js')throw Error('Dependências / main inválidos.');
 const code=fs.readFileSync(path.join(root,'src/bot.js'),'utf8');
 for(const btn of ['bp:toggle','bp:pause','bp:team','bp:mine','bp:config']){
