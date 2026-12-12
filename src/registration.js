@@ -136,9 +136,9 @@ async function handle(i,client,siteSync){
   await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
   const dm=new D.EmbedBuilder().setColor(0xb42332).setTitle('✅ | REGISTRO APROVADO')
    .setDescription('Seu registro foi analisado e aprovado pela administração de **'+safe(g.name)+'**.\n\nSua identificação já foi atualizada automaticamente. Seja bem-vindo(a)!')
-   .addFields({name:'👤 Nome na cidade',value:safe(record.cityName),inline:true},{name:'🆔 ID',value:safe(record.playerId),inline:true},{name:'🏷️ TAG aplicada',value:safe(record.appliedTag||'Não configurada'),inline:true},{name:'🎖️ Cargo recebido',value:role.name,inline:true},{name:'🪪 Seu nome no Discord',value:safe(nick),inline:false})
+   .addFields({name:'👤 Nome na cidade',value:safe(record.cityName),inline:true},{name:'🆔 ID',value:safe(record.playerId),inline:true},{name:'🏷️ TAG aplicada',value:safe(record.appliedTag||'Não configurada'),inline:true},{name:'🎖️ Cargo recebido',value:safe(role.name),inline:true},{name:'🪪 Seu nome no Discord',value:safe(nick),inline:false})
    .setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp();
-  const dmSent=await target.send({embeds:[dm]}).then(()=>true).catch(()=>false);
+  const dmSent=await target.send({embeds:[dm],allowedMentions:{parse:[]}}).then(()=>true).catch(()=>false);
   return i.editReply({content:'✅ Registro aprovado. Cargo e apelido atualizados.'+(dmSent?' PV enviado.':' Não foi possível enviar PV.')});
  }
  if(i.isModalSubmit()&&action==='reject'){
