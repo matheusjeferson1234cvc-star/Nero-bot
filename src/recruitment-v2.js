@@ -1141,6 +1141,13 @@ async function install(client) {
     try {
       for (const guild of client.guilds.cache.values()) {
         const s = state(guild.id);
+        // Toda inicialização do bot também sincroniza o painel público salvo.
+        // Assim, novas versões visuais chegam aos servidores sem novo comando.
+        try {
+          await refreshPublicPanel(client, guild.id, s);
+        } catch (error) {
+          console.warn('[Recrutamento painel] Atualização automática pendente:', guild.name, error.message);
+        }
         for (const app of Object.values(s.applications)) {
           try {
             if (app.status === 'pending' && (!app.ticketClosed || !app.logMessageId)) await finishApplication(guild, s, app);
