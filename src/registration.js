@@ -72,7 +72,7 @@ function nicknameFor(settings,record){
 }
 function registrationModal(){
  const m=new D.ModalBuilder().setCustomId('nero-reg:submit').setTitle('Registro oficial');
- const field=(id,label,max)=>new D.LabelBuilder().setLabel(label).setTextInputComponent(new D.TextInputBuilder().setCustomId(id).setLabel(label).setStyle(D.TextInputStyle.Short).setMaxLength(max).setRequired(true));
+ const field=(id,label,max)=>new D.LabelBuilder().setLabel(label).setTextInputComponent(new D.TextInputBuilder().setCustomId(id).setStyle(D.TextInputStyle.Short).setMaxLength(max).setRequired(true));
  const photo=new D.FileUploadBuilder().setCustomId('evidence').setMinValues(1).setMaxValues(1).setRequired(true);
  m.addLabelComponents(
   field('city','Nome na cidade',90),
@@ -110,9 +110,9 @@ async function handle(i,client,siteSync){
   const cityName=i.fields.getTextInputValue('city').trim(),playerId=i.fields.getTextInputValue('playerId').trim(),whatsapp=i.fields.getTextInputValue('whatsapp').trim();
   if(!cityName||!playerId||whatsapp.replace(/\D/g,'').length<8)return i.editReply({content:'Confira o nome, ID e número do WhatsApp.'});
   const photo=i.fields.getUploadedFiles('evidence',true)?.first();
-  if(!photo||!photo.contentType?.startsWith('image/'))return i.editReply({content:'📸 Anexe uma foto válida do registro para continuar.'});
+  if(!photo||(photo.contentType&&!photo.contentType.startsWith('image/')))return i.editReply({content:'📸 Anexe uma foto válida do registro para continuar.'});
   if(photo.size>8*1024*1024)return i.editReply({content:'A imagem ultrapassa o limite de 8 MB.'});
-  const record={id:require('node:crypto').randomUUID(),  const record={id:require('node:crypto').randomUUID(),code:'REG-'+String(s.nextId++).padStart(6,'0'),guildId:g.id,userId:i.user.id,cityName,playerId,whatsapp,evidenceUrl:photo.url,status:'pending',submittedAt:Date.now(),reviewedBy:null,reviewedAt:null};
+  const record={id:require('node:crypto').randomUUID(),code:'REG-'+String(s.nextId++).padStart(6,'0'),guildId:g.id,userId:i.user.id,cityName,playerId,whatsapp,evidenceUrl:photo.url,status:'pending',submittedAt:Date.now(),reviewedBy:null,reviewedAt:null};
   const logId=s.settings.logChannelId;if(!logId)return i.editReply({content:'⚠️ O canal de LOG ainda não foi configurado. Avise a administração.'});
   const log=await g.channels.fetch(logId).catch(()=>null);if(!log?.isTextBased())return i.editReply({content:'⚠️ O canal de LOG configurado está indisponível.'});
   const msg=await log.send({embeds:[reviewEmbed(g,record)],components:[row(btn('nero-reg:approve:'+record.id,'Aprovar',B.Success,'✅'),btn('nero-reg:reject:'+record.id,'Reprovar',B.Danger,'❌'))],allowedMentions:{parse:[]}});
