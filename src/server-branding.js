@@ -9,6 +9,8 @@ const {
 } = require('discord.js');
 
 const wrappedChannels = new WeakSet();
+const wrappedMessageManagers = new WeakSet();
+const wrappedMessages = new WeakSet();
 
 function serverIcon(guild) {
   if (!guild || typeof guild.iconURL !== 'function') return null;
@@ -89,11 +91,40 @@ function decoratePayload(payload, guild) {
   return next;
 }
 
+function wrapMessage(message, guild) {
+  if (!message || typeof message.edit !== 'function' || wrappedMessages.has(message)) return message;
+  const originalEdit = message.edit.bind(message);
+  message.edit = async payload => wrapMessage(
+    await originalEdit(decoratePayload(payload, guild)), guild
+  );
+  wrappedMessages.add(message);
+  return message;
+}
+
 function wrapChannel(channel, guild) {
-  if (!channel || typeof channel.send !== 'function' || wrappedChannels.has(channel)) return channel;
-  const originalSend = channel.send.bind(channel);
-  channel.send = payload => originalSend(decoratePayload(payload, guild));
-  wrappedChannels.add(channel);
+  if (!channel) return channel;
+  if (typeof channel.send === 'function' && !wrappedChannels.has(channel)) {
+    const originalSend = channel.send.bind(channel);
+    channel.send = async payload => wrapMessage(
+      await originalSend(decoratePayload(payload, guild)), guild
+    );
+    wrappedChannels.add(channel);
+  }
+
+  const manager = channel.messages;
+  if (manager && typeof manager.fetch === 'function' && !wrappedMessageManagers.has(manager)) {
+    const originalFetch = manager.fetch.bind(manager);
+    manager.fetch = async (...args) => {
+      const result = await originalFetch(...args);
+      if (result && typeof result.values === 'function' && !result.edit) {
+        for (const message of result.values()) wrapMessage(message, guild);
+      } else {
+        wrapMessage(result, guild);
+      }
+      return result;
+    };
+    wrappedMessageManagers.add(manager);
+  }
   return channel;
 }
 
