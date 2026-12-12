@@ -28,6 +28,7 @@ const boletins=require('./boletins');
 const metas=require('./metas');
 const recruitment=require('./recruitment-v2');
 const inbox=require('./invite-inbox');
+const serverBranding=require('./server-branding');
 const token=String(process.env.DISCORD_TOKEN || '').trim();
 if(!token){console.error('❌ Variável DISCORD_TOKEN ausente nas variáveis de ambiente da hospedagem.');process.exit(1);}
 // Para listas de membros realmente filtradas, habilite SERVER MEMBERS INTENT no Developer Portal.
@@ -704,10 +705,12 @@ async function handleDM(i){
  }finally{locks.delete(c.id);}
 }
 async function syncGuild(guild){return syncGuildCommands(guild);}
-ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
-client.on(Events.GuildCreate,async guild=>{await syncGuild(guild);await refreshAllPanels(guild);});
+ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){serverBranding.installGuildBranding(guild);if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
+client.on(Events.GuildCreate,async guild=>{serverBranding.installGuildBranding(guild);await syncGuild(guild);await refreshAllPanels(guild);});
+client.on(Events.ChannelCreate,channel=>{if(channel.guild)serverBranding.wrapChannel(channel,channel.guild);});
 client.on(Events.InteractionCreate,async i=>{
  try{
+  serverBranding.installInteractionBranding(i);
   if(i.isButton()&&/^(dm|dj):/.test(i.customId))return handleDM(i);
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return neroModules.handleRating(i);
   if(!i.inGuild())return;
