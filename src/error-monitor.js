@@ -1,0 +1,115 @@
+'use strict';
+const crypto = require('node:crypto');
+const D = require('discord.js');
+const store = require('./store');
+const L = require('./official-status-logic');
+const MAX_PER_MINUTE = 8, DEDUPE_MS = 300000;
+const recent = new Map();
+let clientRef = null, minuteWindow = { start: 0, count: 0 };
+const mentions = { parse: [], users: [], roles: [], repliedUser: false };
+const fence = String.fromCharCode(96).repeat(3);
+
+function config(guildId) {
+  const guild = store.get(guildId);
+  guild.errorMonitor ??= { enabled: true, channelId: null };
+  guild.errorMonitor.enabled ??= true;
+  guild.errorMonitor.channelId ??= null;
+  return guild.errorMonitor;
+}
+function sanitize(value, limit = 3500) {
+  let s = String(value ?? 'Erro sem detalhes');
+  s = s.replace(/(Bot\s+)[A-Za-z0-9._-]{20,}/gi, '$1[REDACTED]')
+    .replace(/(token|password|secret|service_role|apikey|api_key)(\s*[:=]\s*)[^\s,;]+/gi, '$1$2[REDACTED]')
+    .replace(/([?&](?:token|key|secret|password)=)[^&\s]+/gi, '$1[REDACTED]');
+  return s.length > limit ? s.slice(0, limit - 20) + '\n… [cortado]' : s;
+}
+function details(error) {
+  if (error instanceof Error) return { message: sanitize(error.message, 1000), stack: sanitize(error.stack || error.message, 3500) };
+  let raw; try { raw = typeof error === 'string' ? error : JSON.stringify(error); } catch { raw = String(error); }
+  return { message: sanitize(raw, 1000), stack: sanitize(raw, 3500) };
+}
+function embedFor({ source, error, guildId, event }) {
+  const d = details(error), safe = s => s.replaceAll(fence, "'''");
+  const embed = new D.EmbedBuilder().setColor(0xef4444).setTitle('🚨 ALERTA DE ERRO • NERO BOT')
+    .setDescription('Uma falha foi detectada automaticamente no processo principal.')
+    .addFields(
+      { name: 'Origem', value: sanitize(source || 'Bot principal', 200), inline: true },
+      { name: 'Evento', value: sanitize(event || 'Erro capturado', 200), inline: true },
+      { name: 'Horário', value: '<t:' + Math.floor(Date.now() / 1000) + ':F>', inline: false },
+      { name: 'Mensagem', value: fence + '\n' + safe(d.message).slice(0, 1000) + '\n' + fence, inline: false },
+      { name: 'Detalhes técnicos', value: fence + '\n' + safe(d.stack).slice(0, 3500) + '\n' + fence, inline: false }
+    ).setFooter({ text: 'NERO • Monitoramento automático' });
+  if (guildId && /^\d{17,20}$/.test(String(guildId))) embed.addFields({ name: 'Servidor relacionado', value: String(guildId), inline: true });
+  return embed;
+}
+async function send(client, payload) {
+  const guildId = String(process.env.NERO_OFFICIAL_GUILD_ID || '').trim();
+  if (!L.official(guildId) || !client) return false;
+  const cfg = config(guildId);
+  if (!cfg.enabled || !cfg.channelId) return false;
+  const guild = client.guilds.cache.get(guildId);
+  if (!guild) return false;
+  const channel = await guild.channels.fetch(cfg.channelId).catch(() => null);
+  if (!channel || channel.guildId !== guildId || !channel.isTextBased() || !channel.send) return false;
+  await channel.send({ embeds: [payload], allowedMentions: mentions });
+  return true;
+}
+async function report(error, options = {}) {
+  if (!clientRef) return false;
+  const d = details(error), source = options.source || 'Bot principal';
+  const key = crypto.createHash('sha256').update(source + '|' + d.message + '|' + d.stack).digest('hex');
+  const now = Date.now();
+  for (const [id, at] of recent) if (now - at > DEDUPE_MS) recent.delete(id);
+  if (recent.has(key)) return false;
+  if (now - minuteWindow.start >= 60000) minuteWindow = { start: now, count: 0 };
+  if (minuteWindow.count >= MAX_PER_MINUTE) return false;
+  minuteWindow.count++; recent.set(key, now);
+  try { return await send(clientRef, embedFor({ ...options, source, error })); }
+  catch (sendError) { console.error('[Nero Error Monitor] Falha ao publicar alerta:', sanitize(sendError.message, 300)); return false; }
+}
+async function handle(i) {
+  if (!i?.isChatInputCommand?.()) return false;
+  const name = i.commandName;
+  if (!['configurarmonitoramento', 'monitoramento', 'testemonitoramento'].includes(name)) return false;
+  const officialId = String(process.env.NERO_OFFICIAL_GUILD_ID || '').trim();
+  if (!L.official(i.guildId, officialId)) {
+    await i.reply({ content: 'Este sistema funciona exclusivamente no servidor oficial do Nero.', flags: D.MessageFlags.Ephemeral }); return true;
+  }
+  if (!i.memberPermissions?.has(D.PermissionFlagsBits.Administrator)) {
+    await i.reply({ content: 'Somente administradores podem gerenciar o monitoramento.', flags: D.MessageFlags.Ephemeral }); return true;
+  }
+  const cfg = config(officialId);
+  if (name === 'configurarmonitoramento') {
+    const ch = i.options.getChannel('canal');
+    if (!ch || ch.guildId !== officialId || ch.type !== D.ChannelType.GuildText || !ch.send) {
+      await i.reply({ content: 'Selecione um canal de texto deste servidor.', flags: D.MessageFlags.Ephemeral }); return true;
+    }
+    const perms = ch.permissionsFor(i.guild.members.me);
+    if (!perms?.has(D.PermissionFlagsBits.ViewChannel) || !perms.has(D.PermissionFlagsBits.SendMessages) || !perms.has(D.PermissionFlagsBits.EmbedLinks)) {
+      await i.reply({ content: 'O Nero precisa de Ver canal, Enviar mensagens e Incorporar links nesse canal.', flags: D.MessageFlags.Ephemeral }); return true;
+    }
+    cfg.channelId = ch.id; cfg.enabled = true; store.save();
+    await i.reply({ content: '✅ Monitoramento configurado. Os erros capturados do bot principal serão enviados automaticamente para ' + ch.toString() + '.', flags: D.MessageFlags.Ephemeral }); return true;
+  }
+  if (name === 'testemonitoramento') {
+    await i.deferReply({ flags: D.MessageFlags.Ephemeral });
+    const ok = await send(clientRef, new D.EmbedBuilder().setColor(0x22c55e).setTitle('✅ TESTE DE MONITORAMENTO • NERO')
+      .setDescription('Canal configurado e recebendo alertas do bot principal.')
+      .addFields({ name: 'Horário', value: '<t:' + Math.floor(Date.now() / 1000) + ':F>' }).setFooter({ text: 'NERO • Teste manual' }));
+    await i.editReply(ok ? 'Teste enviado no canal configurado.' : 'Não foi possível enviar. Configure o canal com /configurarmonitoramento.'); return true;
+  }
+  await i.reply({ content: '**Monitoramento do bot principal**\nEstado: ' + (cfg.enabled && cfg.channelId ? '🟢 ativo' : '🟡 aguardando configuração') +
+    '\nCanal: ' + (cfg.channelId ? '<#' + cfg.channelId + '>' : 'não configurado') +
+    '\nAlertas: erros não tratados, falhas do Discord/Gateway e falhas capturadas nas interações.', flags: D.MessageFlags.Ephemeral });
+  return true;
+}
+function install(client) {
+  clientRef = client;
+  client.on('error', e => report(e, { source: 'Discord.js', event: 'clientError' }));
+  client.on('shardError', e => report(e, { source: 'Gateway Discord', event: 'shardError' }));
+  client.on('shardDisconnect', (e, id) => report(new Error('Shard ' + id + ' desconectado (código ' + (e?.code ?? 'desconhecido') + ').'), { source: 'Gateway Discord', event: 'shardDisconnect' }));
+  client.on('shardReconnecting', id => report(new Error('Shard ' + id + ' tentando reconectar.'), { source: 'Gateway Discord', event: 'shardReconnecting' }));
+  process.on('unhandledRejection', e => report(e, { source: 'Node.js', event: 'unhandledRejection' }));
+  process.on('uncaughtException', e => report(e, { source: 'Node.js', event: 'uncaughtException' }));
+}
+module.exports = { config, sanitize, embedFor, report, handle, install };
