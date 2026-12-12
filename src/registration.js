@@ -13,17 +13,16 @@ function publicPanel(g,s,client){
  const container=new ContainerBuilder().setAccentColor(0xb42332);
  const banner=s.bannerUrl||'attachment://nero-registro.gif';
  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(banner).setDescription('NERO REGISTRO • banner oficial')));
- container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
  const title=s.panelTitle||'Central de Registro';
  const description=s.panelDescription||'Utilize este painel para realizar seu registro oficial na organização. Após concluir o formulário, seus dados serão analisados pela equipe e sua identificação será atualizada automaticamente.';
- const section=new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('# 🪪 | '+safe(title)+'\n'+safe(description)));
+ const section=new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('## 🪪 | '+safe(title)+'\n'+safe(description)));
  const logo=client?.user?.displayAvatarURL({extension:'png',size:256})||g.iconURL({extension:'png',size:256});
  if(logo)section.setThumbnailAccessory(new ThumbnailBuilder().setURL(logo).setDescription('NERO • Registro'));
  container.addSectionComponents(section);
  container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
  container.addActionRowComponents(row(btn('nero-reg:apply','Registre-se',B.Secondary,'📝'),btn('nero-reg:settings','',B.Secondary,'⚙️')));
  container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
- container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | NERO • Sistema Oficial de Registro'));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
  const files=s.bannerUrl?[]:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','banners','org-registro.gif'),{name:'nero-registro.gif'})];
  return {components:[container],flags:F.IsComponentsV2,files,allowedMentions:{parse:[]}};
 }
