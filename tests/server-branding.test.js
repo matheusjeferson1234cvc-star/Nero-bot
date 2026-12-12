@@ -33,7 +33,7 @@ test('painéis Components V2 recebem a foto do servidor sem perder conteúdo', (
   const json = result.components[0].toJSON();
   const serialized = JSON.stringify(json);
   assert.match(serialized, /Painel original/);
-  assert.match(serialized, new RegExp(icon.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.ok(serialized.includes(icon));
 });
 
 test('respostas efêmeras não recebem a identidade visual pública', () => {
