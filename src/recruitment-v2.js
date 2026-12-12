@@ -138,7 +138,7 @@ function publicPanel(s, guild) {
     button('settings', '⚙️')
   ));
   c.addSeparatorComponents(separator());
-  c.addTextDisplayComponents(text('-# 🤖 Organizações • Roleplay | Cetus'));
+  c.addTextDisplayComponents(text('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
   const payload = { components: [c], flags: V2, allowedMentions: { parse: [] } };
   if (!s.bannerUrl) payload.files = [new D.AttachmentBuilder(bannerPath, { name: 'org-recrutamento-banner.gif' })];
   return payload;
