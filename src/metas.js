@@ -69,11 +69,13 @@ function registerModal(){
  const m=new ModalBuilder().setCustomId('metas:submit').setTitle('Registrar meta diária');
  const name=new TextInputBuilder().setCustomId('name').setPlaceholder('Como seu nome deve aparecer?').setStyle(TextInputStyle.Short).setMaxLength(90).setRequired(true);
  const rpId=new TextInputBuilder().setCustomId('rpId').setPlaceholder('Seu ID no jogo').setStyle(TextInputStyle.Short).setMaxLength(80).setRequired(true);
+ const quantity=new TextInputBuilder().setCustomId('quantity').setPlaceholder('Quantidade realizada').setStyle(TextInputStyle.Short).setMaxLength(5).setRequired(true);
  const description=new TextInputBuilder().setCustomId('description').setPlaceholder('Descreva o que você realizou hoje').setStyle(TextInputStyle.Paragraph).setMaxLength(1200).setRequired(true);
  const evidence=new FileUploadBuilder().setCustomId('evidence').setMinValues(1).setMaxValues(1).setRequired(true);
  return m.addLabelComponents(
   new LabelBuilder().setLabel('Nome do membro').setTextInputComponent(name),
   new LabelBuilder().setLabel('ID RP / personagem').setTextInputComponent(rpId),
+  new LabelBuilder().setLabel('Quantidade').setDescription('Informe a quantidade entregue.').setTextInputComponent(quantity),
   new LabelBuilder().setLabel('Descrição da meta').setTextInputComponent(description),
   new LabelBuilder().setLabel('Imagem do comprovante').setDescription('Anexe uma imagem para comprovar sua meta.').setFileUploadComponent(evidence)
  );
@@ -225,10 +227,10 @@ async function handle(i,client){
 
  if(i.isModalSubmit()&&i.customId==='metas:submit'){
   await i.deferReply({ephemeral:true});
-  const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim(),description=i.fields.getTextInputValue('description').trim();
+  const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim(),quantity=Number(i.fields.getTextInputValue('quantity').trim()),description=i.fields.getTextInputValue('description').trim();
   const uploaded=i.fields.getUploadedFiles('evidence');
   const attachment=uploaded?.first();
-  if(!name||!rpId||description.length<5)return i.editReply('Preencha nome, ID RP e uma descrição válida.');
+  if(!name||!rpId||!Number.isInteger(quantity)||quantity<1||quantity>99999||description.length<5)return i.editReply('Preencha nome, ID RP, uma quantidade válida e uma descrição.');
   if(!attachment)return i.editReply('Anexe uma imagem no campo de comprovante antes de enviar.');
   const isImage=String(attachment.contentType||'').startsWith('image/')||/\\.(png|jpe?g|gif|webp)$/i.test(String(attachment.name||''));
   if(!isImage)return i.editReply('O comprovante precisa ser uma imagem PNG, JPG, GIF ou WEBP.');
@@ -237,14 +239,14 @@ async function handle(i,client){
   const participant=await i.guild.members.fetch(i.user.id);
   if(!(config.participantRoles||[]).some(r=>participant.roles.cache.has(r)))return i.editReply('Seu usuário não possui um dos cargos participantes configurados.');
   const today=dayAt();
-  const saved=await request(i.guildId,'POST',{action:'submit',userId:i.user.id,displayName:name,rpId,description,evidenceUrl:attachment.url,day:today});
+  const saved=await request(i.guildId,'POST',{action:'submit',userId:i.user.id,displayName:name,rpId,quantity,description,evidenceUrl:attachment.url,day:today});
   const review=await i.guild.channels.fetch(config.reviewChannelId).catch(()=>null);
   if(review?.isTextBased()){
-   const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\\n**Nome:** '+safe(name)+'\\n**ID RP:** '+safe(rpId)+'\\n**Descrição:** '+safe(description)).setImage(attachment.url).addFields({name:'📅 Data de referência',value:today,inline:true},{name:'🕛 Ciclo',value:'00:00 às 00:00 (Brasília)',inline:true}).setFooter({text:'NERO BOT • Comprovante recebido'});
+   const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\\n**Nome:** '+safe(name)+'\\n**ID RP:** '+safe(rpId)+'\\n**Quantidade:** '+quantity+'\\n**Descrição:** '+safe(description)).setImage(attachment.url).addFields({name:'📅 Data de referência',value:today,inline:true},{name:'🕛 Ciclo',value:'00:00 às 00:00 (Brasília)',inline:true}).setFooter({text:'NERO BOT • Comprovante recebido'});
    const reviewPost=await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});
    await request(i.guildId,'POST',{action:'review-message',submissionId:saved.id,channelId:review.id,messageId:reviewPost.id});
   }
-  const receipt=new EmbedBuilder().setColor(0x22c55e).setTitle('📨 COMPROVANTE DE META RECEBIDO').setDescription('Seu registro foi recebido pelo **Nero Bot** e enviado para análise. Você receberá outra mensagem quando a equipe decidir.').addFields({name:'👤 Membro',value:safe(name),inline:true},{name:'🆔 ID RP',value:safe(rpId),inline:true},{name:'📅 Data',value:today,inline:true},{name:'📝 Meta registrada',value:safe(description).slice(0,1024)}).setImage(attachment.url).setFooter({text:'NERO BOT • Metas diárias'});
+  const receipt=new EmbedBuilder().setColor(0x22c55e).setTitle('📨 COMPROVANTE DE META RECEBIDO').setDescription('Seu registro foi recebido pelo **Nero Bot** e enviado para análise. Você receberá outra mensagem quando a equipe decidir.').addFields({name:'👤 Membro',value:safe(name),inline:true},{name:'🆔 ID RP',value:safe(rpId),inline:true},{name:'📦 Quantidade',value:String(quantity),inline:true},{name:'📅 Data',value:today,inline:true},{name:'📝 Meta registrada',value:safe(description).slice(0,1024)}).setImage(attachment.url).setFooter({text:'NERO BOT • Metas diárias'});
   let dmSent=false;try{await i.user.send({embeds:[receipt]});dmSent=true;}catch{}
   return i.editReply('✅ Comprovante enviado para análise.'+(dmSent?' Uma confirmação completa também foi enviada ao seu PV.':' Não consegui enviar a confirmação no PV; confira se suas mensagens privadas estão abertas.'));
  }
@@ -304,10 +306,27 @@ async function closeDaily(client){
    if(cfg.autoLogChannelId){
     const auto=await guild.channels.fetch(cfg.autoLogChannelId);
     if(!auto?.isTextBased())throw Error('Canal de autolog inválido.');
-    const autoEmbed=new EmbedBuilder().setColor(0x64748b).setTitle('🧾 AUTOLOG DE ENTREGAS • '+day)
-     .setDescription('**📨 Enviaram comprovante ('+delivered.length+')**\\n'+listValue(delivered)+'\\n\\n**⏳ Não enviaram ('+notDelivered.length+')**\\n'+listValue(notDelivered))
+    const cards=entries.map(entry=>{
+     const member=participants.get(entry.user_id);
+     const responsible=String(cfg.responsibleUserId||'');
+     const card=new EmbedBuilder().setColor(entry.status==='approved'?0x22c55e:entry.status==='rejected'?0xef4444:0xf59e0b)
+      .setTitle(entry.status==='approved'?'✅ META APROVADA':entry.status==='rejected'?'❌ META REPROVADA':'⏳ META PENDENTE')
+      .addFields(
+       {name:'👤 Nome',value:String(entry.display_name||member?.displayName||'Membro').slice(0,256),inline:true},
+       {name:'🆔 ID',value:String(entry.rp_id||'—').slice(0,100),inline:true},
+       {name:'💬 Discord',value:'<@'+entry.user_id+'>',inline:true},
+       {name:'📦 Quantidade',value:String(entry.quantity??'—'),inline:true},
+       {name:'🛡️ Responsável',value:responsible?'<@'+responsible+'>':'Não configurado',inline:true},
+       {name:'📝 Descrição',value:String(entry.description||'—').slice(0,1024),inline:false}
+      ).setFooter({text:'NERO BOT • Log de metas • '+day});
+     if(entry.evidence_url&&/^https:\/\//i.test(entry.evidence_url))card.setImage(entry.evidence_url);
+     return card;
+    });
+    if(cards.length)for(let start=0;start<cards.length;start+=10)await auto.send({embeds:cards.slice(start,start+10),allowedMentions:{users:[...new Set([...participants.map(m=>m.id),...(cfg.responsibleUserId?[cfg.responsibleUserId]:[])])] }});
+    const summary=new EmbedBuilder().setColor(0x64748b).setTitle('🧾 FECHAMENTO DE METAS • '+day)
+     .setDescription('**📨 Entregaram:** '+delivered.length+'\n**⏳ Não entregaram:** '+notDelivered.length+'\n**✅ Aprovadas:** '+approved.length+'\n**❌ Reprovadas:** '+rejected.length+'\n**🕓 Pendentes:** '+pending.length)
      .setFooter({text:'NERO BOT • Fechamento diário às 00:00 (Brasília)'});
-    await auto.send({embeds:[autoEmbed],allowedMentions:{users:participants.map(m=>m.id)}});
+    await auto.send({embeds:[summary],allowedMentions:{parse:[]}});
    }
    if(cfg.resultChannelId){
     const channel=await guild.channels.fetch(cfg.resultChannelId);
