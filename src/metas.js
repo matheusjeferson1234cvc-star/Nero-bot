@@ -2,7 +2,7 @@
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
  ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder,FileUploadBuilder,LabelBuilder,
- ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,RoleSelectMenuBuilder,ChannelSelectMenuBuilder,
+ ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,RoleSelectMenuBuilder,ChannelSelectMenuBuilder,SectionBuilder,ThumbnailBuilder,
  MediaGalleryBuilder,MediaGalleryItemBuilder,MessageFlags,ChannelType
 }=require('discord.js');
 const path=require('node:path');
@@ -30,17 +30,9 @@ const settingsSaveQueues=new Map();
 const closing=new Set();
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
-async function panel(config={}){
+async function panel(config={},guild=null){
  const container=new ContainerBuilder().setAccentColor(0xe32d4d);
  let files=[];
- container.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-  '# 🎯 SISTEMA DE METAS DIÁRIAS\n' +
-  'Registre sua meta do dia com nome, ID RP, descrição e uma imagem obrigatória como comprovante.\n\n' +
-  '**🕛 Período:** das 00:00 às 00:00 do dia seguinte (horário de Brasília).\n' +
-  '**📋 Análise:** a administração avalia os comprovantes enviados.\n' +
-  '**📊 Resultado:** ao encerrar o dia, o Nero publica quem cumpriu e quem não cumpriu a meta.'
- ));
- container.addSeparatorComponents(new SeparatorBuilder());
  const panelMediaUrl=config.gifUrl||config.bannerUrl;
  if(panelMediaUrl){
   container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(panelMediaUrl).setDescription('Nero Bot • Metas diárias')));
@@ -49,13 +41,28 @@ async function panel(config={}){
   files=[new AttachmentBuilder(png,{name:'metas-banner.png'})];
   container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://metas-banner.png').setDescription('Nero Bot • Metas diárias')));
  }
- container.addActionRowComponents(row(
-  btn('metas:register','Registrar meta',ButtonStyle.Success,'📝')
+ const serverIcon=guild?.iconURL?.({extension:'png',size:256});
+ const icon=serverIcon||'https://cdn.discordapp.com/embed/avatars/0.png';
+ container.addSectionComponents(new SectionBuilder()
+  .addTextDisplayComponents(
+   new TextDisplayBuilder().setContent('# 📥 | Registro de Metas'),
+   new TextDisplayBuilder().setContent('**'+safe(guild?.name||'Organização')+'**\nSistema completo para registro, acompanhamento e controle de metas e materiais realizados pela organização.')
+  )
+  .setThumbnailAccessory(new ThumbnailBuilder().setURL(icon).setDescription(serverIcon?'Ícone do servidor':'Identidade da organização'))
+ );
+ container.addSeparatorComponents(new SeparatorBuilder());
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent(
+  '### 🏆 METAS E REGISTROS\nRegistre sua meta diária informando nome, ID RP, descrição e uma imagem obrigatória como comprovante.\n\n' +
+  '**🕛 Período:** das 00:00 às 00:00 do dia seguinte (horário de Brasília).\n' +
+  '**📋 Análise:** a administração avalia os comprovantes enviados.\n' +
+  '**📊 Resultado:** ao encerrar o dia, o Nero publica quem cumpriu e quem não cumpriu a meta.'
  ));
- container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# Organizações • Roleplay | Desenvolvido por Cetus'));
+ container.addSeparatorComponents(new SeparatorBuilder());
+ container.addActionRowComponents(row(btn('metas:register','Registrar',ButtonStyle.Success,'📝')));
+ container.addSeparatorComponents(new SeparatorBuilder());
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
  return {components:[container],flags:MessageFlags.IsComponentsV2,...(files.length?{files}:{})};
 }
-
 function registerModal(){
  const m=new ModalBuilder().setCustomId('metas:submit').setTitle('Registrar meta diária');
  const name=new TextInputBuilder().setCustomId('name').setPlaceholder('Como seu nome deve aparecer?').setStyle(TextInputStyle.Short).setMaxLength(90).setRequired(true);
@@ -126,7 +133,7 @@ async function refreshPanel(guild,config){
  const channel=await guild.channels.fetch(ref.channelId);
  if(!channel?.isTextBased())throw Error('Canal do painel de Metas inválido.');
  const message=await channel.messages.fetch(ref.messageId);
- await message.edit(await panel(config));
+ await message.edit(await panel(config,guild));
  panelCache.set(guild.id,fingerprint);
 }
 async function publish(i){
@@ -136,7 +143,7 @@ async function publish(i){
  // A publicação visual não depende da API: a falha de sincronização não deve bloquear o painel.
  let config={};
  try{config=(await request(i.guildId)).config||{};}catch(e){console.warn('[Metas] Publicando painel sem sincronização prévia:',e.message);}
- const message=await channel.send(await panel(config));
+ const message=await channel.send(await panel(config,i.guild));
  try{
   const saved=await request(i.guildId,'POST',{action:'panel',channelId:channel.id,messageId:message.id,actorId:i.user.id});
   panelCache.set(i.guildId,JSON.stringify({bannerUrl:(saved.config||{}).bannerUrl||'',panel:{channelId:channel.id,messageId:message.id}}));
