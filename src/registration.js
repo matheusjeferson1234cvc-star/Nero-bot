@@ -164,6 +164,7 @@ async function handle(i,client,siteSync){
   const tag=i.fields.getTextInputValue('tag').trim();
   if(!tag)return i.reply({...eph,content:'Informe uma TAG válida.'});
   s.settings.nicknameTag=tag;s.settings.nicknameTemplate='[{tag}] {name} | {id}';store.save();siteSync?.requestUpdate(client,1200);
+  if(i.isFromMessage?.()){const view=settingsPanel(s.settings);return i.update({components:view.components,allowedMentions:view.allowedMentions});}
   return i.reply({...eph,content:'✅ TAG salva. Ela será aplicada automaticamente junto ao nome da cidade e ao ID quando o registro for aprovado.'});
  }
  if(i.isChannelSelectMenu()&&action==='config-log'){
@@ -171,7 +172,7 @@ async function handle(i,client,siteSync){
   const selected=await g.channels.fetch(i.values[0]).catch(()=>null);if(!selected?.isTextBased())return i.reply({...eph,content:'Selecione um canal de texto válido.'});
   if(selected.permissionsFor(g.roles.everyone)?.has(P.ViewChannel))return i.reply({...eph,content:'🔒 O canal de LOG precisa ser privado para evitar exposição de fotos e números de WhatsApp.'});
   s.settings.logChannelId=i.values[0];store.save();siteSync?.requestUpdate(client,1200);
-  return i.update(settingsPanel(s.settings));
+  const view=settingsPanel(s.settings);return i.update({components:view.components,allowedMentions:view.allowedMentions});
  }
  if(i.isRoleSelectMenu()&&['config-role','config-remove','config-reviewers'].includes(action)){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
