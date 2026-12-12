@@ -41,3 +41,29 @@ test('relatório V2 reúne ações, tempos e não contém conversa nem assunto',
  for(let i=0;i<30;i++)reportEvent(t,'claim',t.owner,200000+i);
  assert.equal(t.history.length,20);assert.equal(t.firstClaimAt,61000);
 });
+
+test('permissões de atendimento: somente dono do servidor ou equipe autorizada assume',()=>{
+ const policy=require('../src/nero-modules').ticketPolicy;
+ const base={guildOwnerId:'owner',ticketOwnerId:'requester',assigneeId:null,ticketRoleIds:['support'],memberRoleIds:[]};
+ assert.equal(policy({...base,userId:'random'}).canClaim,false);
+ assert.equal(policy({...base,userId:'attendant',memberRoleIds:['support']}).canClaim,true);
+ assert.equal(policy({...base,userId:'owner'}).canClaim,true);
+ assert.equal(policy({...base,userId:'requester'}).canClaim,false);
+});
+test('permissões de fechamento: dono do servidor, responsável atribuído ou solicitante',()=>{
+ const policy=require('../src/nero-modules').ticketPolicy;
+ const base={guildOwnerId:'owner',ticketOwnerId:'requester',assigneeId:'assignee',ticketRoleIds:['support'],memberRoleIds:['support']};
+ assert.equal(policy({...base,userId:'random'}).canClose,false);
+ assert.equal(policy({...base,userId:'attendant'}).canClose,false);
+ assert.equal(policy({...base,userId:'owner'}).canClose,true);
+ assert.equal(policy({...base,userId:'assignee'}).canClose,true);
+ assert.equal(policy({...base,userId:'requester'}).canClose,true);
+});
+test('somente dono do servidor ou responsável atribuído pode liberar e transferir',()=>{
+ const policy=require('../src/nero-modules').ticketPolicy;
+ const base={guildOwnerId:'owner',ticketOwnerId:'requester',assigneeId:'assignee',ticketRoleIds:['support'],memberRoleIds:['support']};
+ assert.equal(policy({...base,userId:'random'}).canManage,false);
+ assert.equal(policy({...base,userId:'attendant'}).canManage,false);
+ assert.equal(policy({...base,userId:'owner'}).canManage,true);
+ assert.equal(policy({...base,userId:'assignee'}).canManage,true);
+});
