@@ -145,7 +145,7 @@ async function handle(i,client,siteSync){
   const record=s.records[arg];if(!record||record.status!=='pending')return i.reply({...eph,content:'Registro não encontrado ou já analisado.'});
   const reviewer=await g.members.fetch(i.user.id);if(!canReview(reviewer,s.settings))return i.reply({...eph,content:'Você não tem permissão para analisar registros.'});
   const reason=i.fields.getTextInputValue('reason').trim();await i.deferReply(eph);
-  record.status='rejected';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.rejectionReason=reason;record.appliedTag='';s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
+  record.status='rejected';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.rejectionReason=reason;record.appliedTag='';saveHistory(s,record);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
   await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
   const target=await g.members.fetch(record.userId).catch(()=>null);
   const dm=target?await target.send({embeds:[new D.EmbedBuilder().setColor(0xb42332).setTitle('❌ | REGISTRO NÃO APROVADO').setDescription('A equipe de **'+safe(g.name)+'** analisou seu registro e solicitou correções.\n\n**Motivo informado pela equipe:**\n'+safe(reason)+'\n\nApós corrigir as informações, procure a administração para enviar um novo registro.').setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp()],allowedMentions:{parse:[]}}).then(()=>true).catch(()=>false):false;
