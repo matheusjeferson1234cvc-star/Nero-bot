@@ -350,13 +350,9 @@ function justificationPanel(ephemeral=false,visual=null){
  c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
   new MediaGalleryItemBuilder().setURL(gif||`attachment://${banner}`).setDescription('NERO BOT • CENTRAL DE JUSTIFICATIVAS')
  ));
- const icon=v.iconUrl||'https://cdn.discordapp.com/embed/avatars/0.png';
- c.addSectionComponents(new SectionBuilder()
-  .addTextDisplayComponents(
-   text('## 📋 '+title),
-   text(description+'\n\n**Sistema Oficial de Justificativas**')
-  )
-  .setThumbnailAccessory(new ThumbnailBuilder().setURL(icon).setDescription('Identidade da organização'))
+ c.addTextDisplayComponents(
+  text('## 📋 '+title),
+  text(description+'\\n\\n**Sistema Oficial de Justificativas**')
  );
  c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  c.addTextDisplayComponents(text('### 🕒 AUSÊNCIA EM TURNO\nInforme a data inicial, a quantidade de dias de serviço e o motivo. O sistema considera a escala e as folgas cadastradas.\n\n### 📅 AUSÊNCIA EM REUNIÃO\nSelecione a convocação correspondente e explique o motivo. A solicitação será analisada separadamente do registro de turno.'));
