@@ -97,7 +97,7 @@ function validateModulePermissions(guild,modules){
   const me=guild.members.me,roleIds=[modules.registration.approvedRoleId,...(modules.registration.removeRoleIds||[])].filter(Boolean);
   if(roleIds.length&&!me?.permissions.has(PermissionFlagsBits.ManageRoles))throw Error('O Nero precisa da permissão Gerenciar cargos para aplicar o cargo de aprovado e remover cargos antigos.');
   for(const id of roleIds){const role=guild.roles.cache.get(id);if(!role?.editable)throw Error('O cargo de registro selecionado precisa estar abaixo do cargo do Nero na hierarquia.');}
-  if(modules.registration.approvedRoleId&&!me?.permissions.has(PermissionFlagsBits.ManageNicknames))throw Error('O Nero precisa da permissão Gerenciar apelidos para aplicar nome, TAG e ID automaticamente.');
+  if(modules.registration.approvedRoleId&&!me?.permissions.has(PermissionFlagsBits.ManageNicknames))throw Error('O Nero precisa da permissão Gerenciar apelidos para aplicar o formato 『TAG』 Nome automaticamente.');
  }
  const privateTargets=[['Atendimento',modules.support?.logChannelId],['Reuniões',modules.meetings?.reportChannelId],['Provas',modules.exams?.logs],['Competições',modules.competitions?.logs],['Registro',modules.registration?.logChannelId]].filter(([,id])=>id);
  for(const [name,id] of privateTargets){const channel=guild.channels.cache.get(id);if(channel?.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel))throw Error('O canal de logs de '+name+' precisa ser privado para @everyone.');}
