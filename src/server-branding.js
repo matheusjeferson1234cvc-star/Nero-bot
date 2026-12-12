@@ -108,6 +108,18 @@ function installGuildBranding(guild) {
   }
 }
 
+function installClientBranding(client) {
+  const manager = client?.channels;
+  if (!manager || typeof manager.fetch !== 'function' || manager.__neroBrandingFetch) return;
+  const originalFetch = manager.fetch.bind(manager);
+  manager.fetch = async (...args) => {
+    const channel = await originalFetch(...args);
+    if (channel?.guild) wrapChannel(channel, channel.guild);
+    return channel;
+  };
+  Object.defineProperty(manager, '__neroBrandingFetch', { value: true, configurable: false });
+}
+
 function installInteractionBranding(interaction) {
   const guild = interaction?.guild;
   if (!guild) return;
@@ -129,5 +141,6 @@ module.exports = {
   decoratePayload,
   wrapChannel,
   installGuildBranding,
+  installClientBranding,
   installInteractionBranding
 };
