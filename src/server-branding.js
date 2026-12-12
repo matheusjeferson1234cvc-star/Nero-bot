@@ -1,0 +1,117 @@
+'use strict';
+
+const {
+  EmbedBuilder,
+  MessageFlags,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder
+} = require('discord.js');
+
+const decoratedBuilders = new WeakSet();
+const wrappedChannels = new WeakSet();
+
+function serverIcon(guild) {
+  if (!guild || typeof guild.iconURL !== 'function') return null;
+  try {
+    return guild.iconURL({ extension: 'png', size: 256 }) || null;
+  } catch {
+    return null;
+  }
+}
+
+function isEphemeral(payload) {
+  const raw = payload?.flags;
+  const flags = Number(raw?.bitfield ?? raw ?? 0);
+  return Boolean(flags & MessageFlags.Ephemeral);
+}
+
+/**
+ * Applies the current Discord server icon to public bot messages.
+ * No branding is persisted: guild metadata is always read live from Discord.
+ */
+function decoratePayload(payload, guild) {
+  if (!payload || typeof payload !== 'object' || !guild) return payload;
+  const icon = serverIcon(guild);
+  if (!icon || isEphemeral(payload)) return payload;
+
+  const next = { ...payload };
+
+  if (Array.isArray(next.embeds) && next.embeds.length) {
+    next.embeds = next.embeds.map(embed => {
+      if (embed && typeof embed === 'object' && decoratedBuilders.has(embed)) return embed;
+      const branded = EmbedBuilder.from(embed);
+      branded.setThumbnail(icon);
+      decoratedBuilders.add(branded);
+      return branded;
+    });
+  }
+
+  // Components V2 panels are built as ContainerBuilder instances. Add the
+  // server icon to the container without replacing its existing content,
+  // buttons, galleries, or module-specific banner.
+  if (Array.isArray(next.components)) {
+    const container = next.components.find(component =>
+      component && typeof component.addMediaGalleryComponents === 'function'
+    );
+    if (container && !decoratedBuilders.has(container)) {
+      const gallery = new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder()
+          .setURL(icon)
+          .setDescription(`Ícone do servidor ${String(guild.name || 'Discord').slice(0, 80)}`)
+      );
+      container.addMediaGalleryComponents(gallery);
+      decoratedBuilders.add(container);
+    }
+  }
+
+  return next;
+}
+
+function wrapChannel(channel, guild) {
+  if (!channel || typeof channel.send !== 'function' || wrappedChannels.has(channel)) return channel;
+  const originalSend = channel.send.bind(channel);
+  channel.send = payload => originalSend(decoratePayload(payload, guild));
+  wrappedChannels.add(channel);
+  return channel;
+}
+
+function installGuildBranding(guild) {
+  if (!guild) return;
+  for (const channel of guild.channels?.cache?.values?.() || []) wrapChannel(channel, guild);
+
+  // Cover channels fetched by modules after startup, including log and panel channels.
+  const manager = guild.channels;
+  if (manager && typeof manager.fetch === 'function' && !manager.__neroBrandingFetch) {
+    const originalFetch = manager.fetch.bind(manager);
+    manager.fetch = async (...args) => {
+      const result = await originalFetch(...args);
+      if (result && typeof result.values === 'function' && !result.send) {
+        for (const channel of result.values()) wrapChannel(channel, guild);
+      } else {
+        wrapChannel(result, guild);
+      }
+      return result;
+    };
+    Object.defineProperty(manager, '__neroBrandingFetch', { value: true, configurable: false });
+  }
+}
+
+function installInteractionBranding(interaction) {
+  const guild = interaction?.guild;
+  if (!guild) return;
+  installGuildBranding(guild);
+
+  for (const method of ['reply', 'followUp', 'editReply', 'update']) {
+    if (typeof interaction[method] !== 'function') continue;
+    const original = interaction[method].bind(interaction);
+    interaction[method] = payload => original(decoratePayload(payload, guild));
+  }
+}
+
+module.exports = {
+  serverIcon,
+  decoratePayload,
+  wrapChannel,
+  installGuildBranding,
+  installInteractionBranding
+};
