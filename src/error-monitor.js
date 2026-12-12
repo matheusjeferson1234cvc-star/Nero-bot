@@ -37,7 +37,7 @@ function embedFor({ source, error, guildId, event }) {
       { name: 'Evento', value: sanitize(event || 'Erro capturado', 200), inline: true },
       { name: 'Horário', value: '<t:' + Math.floor(Date.now() / 1000) + ':F>', inline: false },
       { name: 'Mensagem', value: fence + '\n' + safe(d.message).slice(0, 1000) + '\n' + fence, inline: false },
-      { name: 'Detalhes técnicos', value: fence + '\n' + safe(d.stack).slice(0, 3500) + '\n' + fence, inline: false }
+      { name: 'Detalhes técnicos', value: fence + '\n' + safe(d.stack).slice(0, 950) + '\n' + fence, inline: false }
     ).setFooter({ text: 'NERO • Monitoramento automático' });
   if (guildId && /^\d{17,20}$/.test(String(guildId))) embed.addFields({ name: 'Servidor relacionado', value: String(guildId), inline: true });
   return embed;
