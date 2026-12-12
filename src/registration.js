@@ -85,11 +85,8 @@ async function handle(i,client,siteSync){
  }
  if(!i.customId?.startsWith('nero-reg:'))return false;
  const [ns,action,arg]=i.customId.split(':');
- 
  if(!i.guild)return false;
-if(!i.guild)return false;
  const g=i.guild,s=state(g),root=store.get(g.id);
- if(!i.guild)return false;
  if(i.isButton()&&action==='apply'){
   if(s.settings.enabled===false)return i.reply({...eph,content:'As inscrições de registro estão temporariamente fechadas.'});
   if(Object.values(s.records).some(r=>r.userId===i.user.id&&r.status==='pending'))return i.reply({...eph,content:'Você já possui um registro aguardando análise.'});
