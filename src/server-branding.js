@@ -2,12 +2,12 @@
 
 const {
   EmbedBuilder,
+  ContainerBuilder,
   MessageFlags,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder
 } = require('discord.js');
 
-const decoratedBuilders = new WeakSet();
 const wrappedChannels = new WeakSet();
 
 function serverIcon(guild) {
@@ -38,10 +38,9 @@ function decoratePayload(payload, guild) {
 
   if (Array.isArray(next.embeds) && next.embeds.length) {
     next.embeds = next.embeds.map(embed => {
-      if (embed && typeof embed === 'object' && decoratedBuilders.has(embed)) return embed;
-      const branded = EmbedBuilder.from(embed);
+      const source = embed && typeof embed.toJSON === 'function' ? embed.toJSON() : embed;
+      const branded = EmbedBuilder.from(source);
       branded.setThumbnail(icon);
-      decoratedBuilders.add(branded);
       return branded;
     });
   }
@@ -50,17 +49,20 @@ function decoratePayload(payload, guild) {
   // server icon to the container without replacing its existing content,
   // buttons, galleries, or module-specific banner.
   if (Array.isArray(next.components)) {
-    const container = next.components.find(component =>
-      component && typeof component.addMediaGalleryComponents === 'function'
+    const index = next.components.findIndex(component =>
+      component && typeof component.addMediaGalleryComponents === 'function' &&
+      typeof component.toJSON === 'function'
     );
-    if (container && !decoratedBuilders.has(container)) {
+    if (index >= 0) {
+      const container = ContainerBuilder.from(next.components[index].toJSON());
       const gallery = new MediaGalleryBuilder().addItems(
         new MediaGalleryItemBuilder()
           .setURL(icon)
           .setDescription(`Ícone do servidor ${String(guild.name || 'Discord').slice(0, 80)}`)
       );
       container.addMediaGalleryComponents(gallery);
-      decoratedBuilders.add(container);
+      next.components = [...next.components];
+      next.components[index] = container;
     }
   }
 
