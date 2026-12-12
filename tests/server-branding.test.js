@@ -53,3 +53,17 @@ test('canal do servidor aplica a identidade automaticamente em envios públicos'
   await channel.send({ embeds: [new EmbedBuilder().setTitle('Registro')] });
   assert.equal(sent.embeds[0].toJSON().thumbnail.url, icon);
 });
+
+test('servidores diferentes recebem ícones diferentes sem compartilhar a identidade', () => {
+  const first = branding.decoratePayload(
+    { embeds: [new EmbedBuilder().setTitle('Aviso')] },
+    guild
+  );
+  const secondIcon = 'https://cdn.discordapp.com/icons/987654321098765432/other.png';
+  const second = branding.decoratePayload(
+    { embeds: [new EmbedBuilder().setTitle('Aviso')] },
+    { id: '987654321098765432', name: 'Servidor Japão', iconURL: () => secondIcon }
+  );
+  assert.equal(first.embeds[0].toJSON().thumbnail.url, icon);
+  assert.equal(second.embeds[0].toJSON().thumbnail.url, secondIcon);
+});
