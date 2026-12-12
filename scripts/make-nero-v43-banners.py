@@ -56,3 +56,47 @@ for item in [
  ('join','BOAS-VINDAS','UMA NOVA JORNADA COMEÇA AQUI',(53,211,154)),
  ('leave','ATÉ LOGO','OBRIGADO POR FAZER PARTE',(248,98,103))
 ]:make(*item)
+
+def make_registration():
+    frames=[]
+    title='NERO REGISTRO'
+    for f in range(24):
+        phase=2*math.pi*f/24
+        im=Image.new('RGB',(W,H),(4,4,7));d=ImageDraw.Draw(im)
+        # Deep red ambient glow and moving scan bands.
+        for y in range(H):
+            pulse=(math.sin(phase*2-y/31)+1)*.5
+            red=int(15+24*pulse)
+            d.line((0,y,W,y),fill=(red,3,7))
+        for n in range(18):
+            x=(n*71+f*13)%W
+            d.line((x-90,H,x+100,0),fill=(35,7,12),width=1)
+        d.rectangle((0,0,W,7),fill=(35,5,10))
+        d.rectangle((0,H-7,W,H),fill=(35,5,10))
+        # Text gently moves, flickers, vanishes briefly, then returns.
+        blink=0.18 if f in (5,6,14,15) else 1.0
+        jitter=((f*7)%5)-2 if f in (3,4,11,12,20) else 0
+        size=76
+        ft=font(size,True)
+        while d.textlength(title,font=ft)>820:
+            size-=1;ft=font(size,True)
+        x=W//2+int(math.sin(phase)*18)+jitter
+        y=H//2+int(math.sin(phase*2)*5)
+        if blink:
+            # Red offset layers create the animated glitch/shake effect.
+            for dx,dy,col in [(-4,0,(100,7,18)),(4,1,(70,4,12)),(0,0,(255,45,58))]:
+                d.text((x+dx,y+dy),title,font=ft,fill=tuple(int(v*blink) for v in col),anchor='mm')
+            d.text((x,y),title,font=ft,fill=(255,235,235),anchor='mm',stroke_width=1,stroke_fill=(180,12,26))
+        # Short moving red light streaks across the frame.
+        pos=int((f/24)*W)
+        d.line((pos-110,32,pos+65,32),fill=(180,18,31),width=2)
+        d.line((W-pos, H-32, W-pos+75, H-32),fill=(120,8,19),width=2)
+        frames.append(im.quantize(colors=64,method=Image.Quantize.MEDIANCUT))
+    out=ROOT/'assets'/'banners'/'org-registro.gif'
+    out.parent.mkdir(parents=True,exist_ok=True)
+    frames[0].save(out,save_all=True,append_images=frames[1:],duration=110,loop=0,optimize=True,disposal=2)
+    with Image.open(out) as g:
+        assert g.n_frames==24
+        for n in range(g.n_frames):g.seek(n);g.load()
+    print(out.name,out.stat().st_size)
+make_registration()
