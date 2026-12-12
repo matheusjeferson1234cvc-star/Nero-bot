@@ -11,6 +11,7 @@ const neroModules=require('./nero-modules');
 const hierarchy=require('./hierarchy');
 const boletinsModule=require('./boletins');
 const meetingModule=require('./meeting-v2');
+const registration=require('./registration');
 const {PermissionFlagsBits}=require('discord.js');
 const panelSync=require('./panel-sync');
 const memberSnapshot=require('./member-snapshot');
