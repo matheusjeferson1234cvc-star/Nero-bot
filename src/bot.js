@@ -752,7 +752,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton())return onButton(i);
   if(i.isAnySelectMenu())return onSelect(i);
   if(i.isModalSubmit())return onModal(i);
- }catch(e){console.error('Erro na interação:',e);try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
+ }catch(e){console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',event:i.commandName||i.customId||'interaction'});try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
 });
 client.on(Events.MessageCreate,m=>recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e)));
 recruitment.install(client);
