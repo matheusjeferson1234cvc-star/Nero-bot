@@ -33,30 +33,31 @@ const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
 async function panel(config={},guild=null){
  const container=new ContainerBuilder().setAccentColor(0xe32d4d);
- let files=[];
- const panelMediaUrl=config.gifUrl||config.bannerUrl;
- if(panelMediaUrl){
-  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(panelMediaUrl).setDescription('Nero Bot • Metas diárias')));
- }else{
-  const png=await sharp(path.join(__dirname,'..','assets','metas-banner.svg')).png().toBuffer();
-  files=[new AttachmentBuilder(png,{name:'metas-banner.png'})];
-  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://metas-banner.png').setDescription('Nero Bot • Metas diárias')));
- }
+ const files=[];
+ // O banner padrão é um GIF animado real; não converter SVG para PNG.
+ const customMedia=String(config.gifUrl||config.bannerUrl||'').trim();
+ const mediaPath=path.join(__dirname,'..','assets','animados','org-ranking.gif');
+ const mediaName='nero-metas.gif';
+ const mediaUrl=customMedia||'attachment://'+mediaName;
+ if(!customMedia)files.push(new AttachmentBuilder(mediaPath,{name:mediaName}));
+ container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
+  new MediaGalleryItemBuilder().setURL(mediaUrl).setDescription('Nero Bot • Registro de Metas')
+ ));
  const serverIcon=guild?.iconURL?.({extension:'png',size:256});
  const icon=serverIcon||'https://cdn.discordapp.com/embed/avatars/0.png';
  container.addSectionComponents(new SectionBuilder()
   .addTextDisplayComponents(
    new TextDisplayBuilder().setContent('# 📥 | Registro de Metas'),
-   new TextDisplayBuilder().setContent('**'+safe(guild?.name||'Organização')+'**\nSistema completo para registro, acompanhamento e controle de metas e materiais realizados pela organização.')
+   new TextDisplayBuilder().setContent('**'+safe(guild?.name||'Organização')+'**\nSistema de registro e acompanhamento das metas da organização.')
   )
   .setThumbnailAccessory(new ThumbnailBuilder().setURL(icon).setDescription(serverIcon?'Ícone do servidor':'Identidade da organização'))
  );
  container.addSeparatorComponents(new SeparatorBuilder());
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-  '### 🏆 METAS E REGISTROS\nRegistre sua meta diária informando nome, ID RP, descrição e uma imagem obrigatória como comprovante.\n\n' +
+  '### REGISTRO DE METAS\nRegistre sua meta diária com nome, ID RP, descrição e imagem do comprovante.\n\n' +
   '**🕛 Período:** das 00:00 às 00:00 do dia seguinte (horário de Brasília).\n' +
-  '**📋 Análise:** a administração avalia os comprovantes enviados.\n' +
-  '**📊 Resultado:** ao encerrar o dia, o Nero publica quem cumpriu e quem não cumpriu a meta.'
+  '**📋 Análise:** os comprovantes serão avaliados pela administração.\n' +
+  '**📊 Resultado:** o resultado diário será publicado automaticamente.'
  ));
  container.addSeparatorComponents(new SeparatorBuilder());
  container.addActionRowComponents(row(btn('metas:register','Registrar',ButtonStyle.Success,'📝')));
