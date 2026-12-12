@@ -54,17 +54,16 @@ async function handle(i,client){
  if(i.isModalSubmit()&&action==='submit'){
   const cityName=i.fields.getTextInputValue('city').trim(),playerId=i.fields.getTextInputValue('playerId').trim(),whatsapp=i.fields.getTextInputValue('whatsapp').trim();
   if(!cityName||!playerId||whatsapp.replace(/\D/g,'').length<8)return i.reply({...eph,content:'Confira o nome, ID e número do WhatsApp.'});
-  await i.reply({...eph,content:'📸 Agora envie a foto do registro como imagem nesta conversa, respondendo a esta mensagem. O registro só será encaminhado após receber a foto.'});
-  const prompt=await i.fetchReply();
-  const collected=await i.channel.awaitMessages({filter:m=>m.author.id===i.user.id&&m.attachments.some(a=>a.contentType?.startsWith('image/')),max:1,time:120000,errors:['time']}).catch(()=>null);
-  if(!collected?.size)return i.followUp({...eph,content:'⏱️ Tempo para enviar a foto expirou. Inicie novamente.'});
+  const dmChannel=await i.user.createDM();await dmChannel.send('📸 Envie aqui a foto do seu registro. Esta conversa é privada e a imagem será encaminhada somente à equipe responsável. Você tem 2 minutos.');
+  const collected=await dmChannel.awaitMessages({filter:m=>m.author.id===i.user.id&&m.attachments.some(a=>a.contentType?.startsWith('image/')),max:1,time:120000,errors:['time']}).catch(()=>null);
+  if(!collected?.size)return i.reply({...eph,content:'⏱️ Tempo para enviar a foto expirou. Inicie novamente.'});
   const photo=collected.first().attachments.find(a=>a.contentType?.startsWith('image/'));
   const record={id:'REG-'+String(s.nextId++).padStart(6,'0'),guildId:g.id,userId:i.user.id,cityName,playerId,whatsapp,evidenceUrl:photo.url,status:'pending',submittedAt:Date.now(),reviewedBy:null,reviewedAt:null};
-  const logId=s.settings.logChannelId;if(!logId)return i.followUp({...eph,content:'⚠️ O canal de LOG ainda não foi configurado. Avise a administração.'});
-  const log=await g.channels.fetch(logId).catch(()=>null);if(!log?.isTextBased())return i.followUp({...eph,content:'⚠️ O canal de LOG configurado está indisponível.'});
+  const logId=s.settings.logChannelId;if(!logId)return i.reply({...eph,content:'⚠️ O canal de LOG ainda não foi configurado. Avise a administração.'});
+  const log=await g.channels.fetch(logId).catch(()=>null);if(!log?.isTextBased())return i.reply({...eph,content:'⚠️ O canal de LOG configurado está indisponível.'});
   const msg=await log.send({embeds:[reviewEmbed(g,record)],components:[row(btn('nero-reg:approve:'+record.id,'Aprovar',B.Success,'✅'),btn('nero-reg:reject:'+record.id,'Reprovar',B.Danger,'❌'))],allowedMentions:{parse:[]}});
   record.messageId=msg.id;record.logChannelId=log.id;s.records[record.id]=record;s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();
-  return i.followUp({...eph,content:'✅ Registro enviado para análise. Você receberá o resultado no privado.'});
+  return i.reply({...eph,content:'✅ Registro enviado para análise. Você receberá o resultado no privado.'});
  }
  if(i.isButton()&&(action==='approve'||action==='reject')){
   const record=s.records[arg];if(!record)return i.reply({...eph,content:'Registro não encontrado.'});
@@ -75,11 +74,11 @@ async function handle(i,client){
   const target=await g.members.fetch(record.userId).catch(()=>null);if(!target)throw Error('O membro não está mais no servidor.');
   const roleId=s.settings.approvedRoleId;if(!roleId)throw Error('Configure o cargo de aprovado no site antes de aprovar.');
   const role=await g.roles.fetch(roleId);if(!role||!role.editable)throw Error('O cargo de aprovado não está acessível ou está acima do cargo do NERO.');
-  await target.roles.add(role,'Registro aprovado pelo NERO');
+  const previousNickname=target.nickname;await target.roles.add(role,'Registro aprovado pelo NERO');
   const template=s.settings.nicknameTemplate||'[{tag}] {name} | {id}';
   const nick=template.replaceAll('{tag}',s.settings.nicknameTag||'').replaceAll('{name}',record.cityName).replaceAll('{id}',record.playerId).replace(/\s+/g,' ').trim().slice(0,32);
   if(target.manageable&&nick)await target.setNickname(nick,'Registro aprovado pelo NERO');
-  record.status='approved';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.nicknameBefore=target.nickname;record.nicknameAfter=nick;record.appliedTag=s.settings.nicknameTag||'';
+  record.status='approved';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.nicknameBefore=previousNickname;record.nicknameAfter=nick;record.appliedTag=s.settings.nicknameTag||'';
   s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();
   await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
   const dm= new D.EmbedBuilder().setColor(0x16a34a).setTitle('🎉 REGISTRO APROVADO').setDescription('Seu registro foi aprovado com sucesso!\n\n**Nome:** '+safe(record.cityName)+'\n**ID:** '+safe(record.playerId)+'\n**TAG:** '+safe(record.appliedTag||'Não definida')+'\n\nSua identificação e seu cargo foram atualizados automaticamente. Seja bem-vindo(a)!');
