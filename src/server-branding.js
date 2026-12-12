@@ -45,6 +45,16 @@ function decoratePayload(payload, guild) {
     });
   }
 
+  if ((!Array.isArray(next.embeds) || !next.embeds.length) &&
+      (!Array.isArray(next.components) || !next.components.some(component =>
+        component && typeof component.addMediaGalleryComponents === 'function')) &&
+      typeof next.content === 'string' && next.content.trim()) {
+    next.embeds = [new EmbedBuilder().setAuthor({
+      name: String(guild.name || 'Servidor Discord').slice(0, 256),
+      iconURL: icon
+    })];
+  }
+
   // Components V2 panels are built as ContainerBuilder instances. Add the
   // server icon to the container without replacing its existing content,
   // buttons, galleries, or module-specific banner.
