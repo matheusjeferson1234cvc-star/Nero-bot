@@ -114,7 +114,16 @@ async function handle(i,client,siteSync){
  }
  if(i.isButton()&&action==='settings'){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem abrir as configurações.'});
-  const e=new D.EmbedBuilder().setColor(0xb42332).setTitle('⚙️ Configuração do Registro').setDescription('As configurações completas de canais, cargos, TAG e banner são feitas no Nero Site.\\n\\n**LOG:** '+(s.settings.logChannelId?'<#'+s.settings.logChannelId+'>':'Não configurado')+'\\n**Cargo aprovado:** '+(s.settings.approvedRoleId?'<@&'+s.settings.approvedRoleId+'>':'Não configurado')+'\\n**TAG:** '+safe(s.settings.nicknameTag||'Não definida')+'\\n**Responsáveis:** '+(s.settings.reviewerRoleIds.length?s.settings.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores'));
+  const e=new D.EmbedBuilder().setColor(0xb42332).setTitle('⚙️ Configuração do Registro')
+   .setDescription(
+    'Configure os canais, cargos e a identidade do sistema de registro.\n\n'+
+    '**📌 Canal de LOG:** '+(s.settings.logChannelId?'<#'+s.settings.logChannelId+'>':'Não definido')+'\n'+
+    '**🏅 Cargo ao aprovar:** '+(s.settings.approvedRoleId?'<@&'+s.settings.approvedRoleId+'>':'Não definido')+'\n'+
+    '**📣 Responsáveis:** '+(s.settings.reviewerRoleIds.length?s.settings.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores')+'\n'+
+    '**🏷️ TAG:** '+safe(s.settings.nicknameTag||'Não definida')+'\n'+
+    '**🖼️ Banner:** '+(s.settings.bannerUrl?'Personalizado':'NERO REGISTRO padrão')
+   )
+   .setFooter({text:'NERO • Configurações do Registro'});
   return i.reply({...eph,embeds:[e]});
  }
  return false;
