@@ -28,7 +28,7 @@ function publicPanel(g,s,client){
  container.addActionRowComponents(row(btn('nero-reg:apply','Registre-se',B.Secondary,'📝'),btn('nero-reg:settings','',B.Secondary,'⚙️')));
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
- const files=s.bannerUrl?[]:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','banners','org-registro.gif'),{name:'nero-registro.gif'})];
+ const files=s.bannerUrl?[]:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','animados','org-registro.gif'),{name:'nero-registro.gif'})];
  return {components:[container],flags:F.IsComponentsV2,files,allowedMentions:{parse:[]}};
 }
 function settingsPanel(s){
@@ -51,24 +51,35 @@ function settingsPanel(s){
  return {components:[container],flags:F.IsComponentsV2,allowedMentions:{parse:[]}};
 }
 function tagModal(s){
- const m=new D.ModalBuilder().setCustomId('nero-reg:tagmodal').setTitle('TAG e nome automático');
- const tag=new D.TextInputBuilder().setCustomId('tag').setLabel('TAG que será aplicada').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);if(s.nicknameTag)tag.setValue(s.nicknameTag);
- const template=new D.TextInputBuilder().setCustomId('template').setLabel('Modelo: {tag}, {name}, {id}').setStyle(D.TextInputStyle.Short).setMaxLength(32).setRequired(true);template.setValue(s.nicknameTemplate||'[{tag}] {name} | {id}');
- m.addComponents(row(tag),row(template));return m;
+ const m=new D.ModalBuilder().setCustomId('nero-reg:tagmodal').setTitle('Adicionar TAG');
+ const tag=new D.TextInputBuilder().setCustomId('tag').setLabel('Digite a TAG que será aplicada').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);
+ if(s.nicknameTag)tag.setValue(s.nicknameTag);
+ m.addLabelComponents(new D.LabelBuilder().setLabel('TAG do registro').setDescription('Será colocada junto ao nome da cidade e ao ID quando o registro for aprovado.').setTextInputComponent(tag));
+ return m;
 }
-
 function reviewEmbed(guild,r){
  return new D.EmbedBuilder().setColor(r.status==='pending'?0xd97706:r.status==='approved'?0x16a34a:0xdc2626).setTitle('📋 Novo Registro • '+(r.code||r.id))
  .setDescription('**Nome na cidade:** '+safe(r.cityName)+'\n**ID:** '+safe(r.playerId)+'\n**WhatsApp:** '+safe(r.whatsapp)+'\n**Discord:** <@'+r.userId+'>\n**Status:** '+r.status.toUpperCase())
  .setImage(r.evidenceUrl).setFooter({text:guild.name+' • NERO Registro'}).setTimestamp(new Date(r.submittedAt));
 }
 function canReview(member,s){return member.permissions.has(P.ManageGuild)||s.reviewerRoleIds.some(id=>member.roles.cache.has(id));}
+function saveHistory(s,record){const index=s.history.findIndex(item=>item.id===record.id);if(index>=0)s.history[index]={...record};else s.history.unshift({...record});s.history=s.history.slice(0,500);}
+function nicknameFor(settings,record){
+ const tag=settings.nicknameTag||'',template=settings.nicknameTemplate||'[{tag}] {name} | {id}';
+ let value=template.replaceAll('{tag}',tag).replaceAll('{name}',record.cityName).replaceAll('{id}',record.playerId).replace(/\s+/g,' ').trim();
+ if(value.length>32){const prefix=tag?'['+tag+'] ':'',suffix=' | '+record.playerId,room=Math.max(1,32-prefix.length-suffix.length);value=(prefix+record.cityName.slice(0,room)+suffix).slice(0,32);}
+ return value;
+}
 function registrationModal(){
  const m=new D.ModalBuilder().setCustomId('nero-reg:submit').setTitle('Registro oficial');
- const name=new D.TextInputBuilder().setCustomId('city').setLabel('Nome na cidade').setStyle(D.TextInputStyle.Short).setMaxLength(90).setRequired(true);
- const id=new D.TextInputBuilder().setCustomId('playerId').setLabel('ID do jogador').setStyle(D.TextInputStyle.Short).setMaxLength(32).setRequired(true);
- const whatsapp=new D.TextInputBuilder().setCustomId('whatsapp').setLabel('Número do WhatsApp').setStyle(D.TextInputStyle.Short).setMaxLength(24).setRequired(true);
- m.addComponents(row(name),row(id),row(whatsapp));
+ const field=(id,label,max)=>new D.LabelBuilder().setLabel(label).setTextInputComponent(new D.TextInputBuilder().setCustomId(id).setLabel(label).setStyle(D.TextInputStyle.Short).setMaxLength(max).setRequired(true));
+ const photo=new D.FileUploadBuilder().setCustomId('evidence').setMinValues(1).setMaxValues(1).setRequired(true);
+ m.addLabelComponents(
+  field('city','Nome na cidade',90),
+  field('playerId','ID do jogador',32),
+  field('whatsapp','Número do WhatsApp',24),
+  new D.LabelBuilder().setLabel('Foto do registro').setDescription('Anexe a imagem de comprovação do seu registro. JPG, PNG ou WEBP.').setFileUploadComponent(photo)
+ );
  return m;
 }
 async function handle(i,client,siteSync){
@@ -98,15 +109,14 @@ async function handle(i,client,siteSync){
   await i.deferReply(eph);
   const cityName=i.fields.getTextInputValue('city').trim(),playerId=i.fields.getTextInputValue('playerId').trim(),whatsapp=i.fields.getTextInputValue('whatsapp').trim();
   if(!cityName||!playerId||whatsapp.replace(/\D/g,'').length<8)return i.editReply({content:'Confira o nome, ID e número do WhatsApp.'});
-  const dmChannel=await i.user.createDM();await dmChannel.send('📸 Envie aqui a foto do seu registro. Esta conversa é privada e a imagem será encaminhada somente à equipe responsável. Você tem 2 minutos.');
-  const collected=await dmChannel.awaitMessages({filter:m=>m.author.id===i.user.id&&m.attachments.some(a=>a.contentType?.startsWith('image/')),max:1,time:120000,errors:['time']}).catch(()=>null);
-  if(!collected?.size)return i.editReply({content:'⏱️ Tempo para enviar a foto expirou. Inicie novamente.'});
-  const photo=collected.first().attachments.find(a=>a.contentType?.startsWith('image/'));
-  const record={id:require('node:crypto').randomUUID(),code:'REG-'+String(s.nextId++).padStart(6,'0'),guildId:g.id,userId:i.user.id,cityName,playerId,whatsapp,evidenceUrl:photo.url,status:'pending',submittedAt:Date.now(),reviewedBy:null,reviewedAt:null};
+  const photo=i.fields.getUploadedFiles('evidence',true)?.first();
+  if(!photo||!photo.contentType?.startsWith('image/'))return i.editReply({content:'📸 Anexe uma foto válida do registro para continuar.'});
+  if(photo.size>8*1024*1024)return i.editReply({content:'A imagem ultrapassa o limite de 8 MB.'});
+  const record={id:require('node:crypto').randomUUID(),  const record={id:require('node:crypto').randomUUID(),code:'REG-'+String(s.nextId++).padStart(6,'0'),guildId:g.id,userId:i.user.id,cityName,playerId,whatsapp,evidenceUrl:photo.url,status:'pending',submittedAt:Date.now(),reviewedBy:null,reviewedAt:null};
   const logId=s.settings.logChannelId;if(!logId)return i.editReply({content:'⚠️ O canal de LOG ainda não foi configurado. Avise a administração.'});
   const log=await g.channels.fetch(logId).catch(()=>null);if(!log?.isTextBased())return i.editReply({content:'⚠️ O canal de LOG configurado está indisponível.'});
   const msg=await log.send({embeds:[reviewEmbed(g,record)],components:[row(btn('nero-reg:approve:'+record.id,'Aprovar',B.Success,'✅'),btn('nero-reg:reject:'+record.id,'Reprovar',B.Danger,'❌'))],allowedMentions:{parse:[]}});
-  record.messageId=msg.id;record.logChannelId=log.id;s.records[record.id]=record;s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
+  record.messageId=msg.id;record.logChannelId=log.id;s.records[record.id]=record;saveHistory(s,record);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
   return i.editReply({content:'✅ Registro enviado para análise. Você receberá o resultado no privado.'});
  }
  if(i.isButton()&&(action==='approve'||action==='reject')){
@@ -119,13 +129,15 @@ async function handle(i,client,siteSync){
   const roleId=s.settings.approvedRoleId;if(!roleId)throw Error('Configure o cargo de aprovado no site antes de aprovar.');
   const role=await g.roles.fetch(roleId);if(!role||!role.editable)throw Error('O cargo de aprovado não está acessível ou está acima do cargo do NERO.');
   const previousNickname=target.nickname;for(const removeId of (s.settings.removeRoleIds||[])){if(removeId!==roleId&&target.roles.cache.has(removeId)){const oldRole=await g.roles.fetch(removeId).catch(()=>null);if(oldRole?.editable)await target.roles.remove(oldRole,'Atualização de cargos após registro aprovado pelo NERO');}}await target.roles.add(role,'Registro aprovado pelo NERO');
-  const template=s.settings.nicknameTemplate||'[{tag}] {name} | {id}';
-  const nick=template.replaceAll('{tag}',s.settings.nicknameTag||'').replaceAll('{name}',record.cityName).replaceAll('{id}',record.playerId).replace(/\s+/g,' ').trim().slice(0,32);
+  const nick=nicknameFor(s.settings,record);
   if(target.manageable&&nick)await target.setNickname(nick,'Registro aprovado pelo NERO');
   record.status='approved';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.nicknameBefore=previousNickname;record.nicknameAfter=nick;record.appliedTag=s.settings.nicknameTag||'';
-  s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
+  saveHistory(s,record);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
   await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
-  const dm= new D.EmbedBuilder().setColor(0x16a34a).setTitle('🎉 REGISTRO APROVADO').setDescription('Seu registro foi aprovado com sucesso!\n\n**Nome:** '+safe(record.cityName)+'\n**ID:** '+safe(record.playerId)+'\n**TAG:** '+safe(record.appliedTag||'Não definida')+'\n\nSua identificação e seu cargo foram atualizados automaticamente. Seja bem-vindo(a)!');
+  const dm=new D.EmbedBuilder().setColor(0xb42332).setTitle('✅ | REGISTRO APROVADO')
+   .setDescription('Seu registro foi analisado e aprovado pela administração de **'+safe(g.name)+'**.\n\nSua identificação já foi atualizada automaticamente. Seja bem-vindo(a)!')
+   .addFields({name:'👤 Nome na cidade',value:safe(record.cityName),inline:true},{name:'🆔 ID',value:safe(record.playerId),inline:true},{name:'🏷️ TAG aplicada',value:safe(record.appliedTag||'Não configurada'),inline:true},{name:'🎖️ Cargo recebido',value:role.name,inline:true},{name:'🪪 Seu nome no Discord',value:safe(nick),inline:false})
+   .setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp();
   const dmSent=await target.send({embeds:[dm]}).then(()=>true).catch(()=>false);
   return i.editReply({content:'✅ Registro aprovado. Cargo e apelido atualizados.'+(dmSent?' PV enviado.':' Não foi possível enviar PV.')});
  }
@@ -136,7 +148,7 @@ async function handle(i,client,siteSync){
   record.status='rejected';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.rejectionReason=reason;record.appliedTag='';s.history.unshift({...record});s.history=s.history.slice(0,500);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
   await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
   const target=await g.members.fetch(record.userId).catch(()=>null);
-  const dm=target?await target.send({embeds:[new D.EmbedBuilder().setColor(0xdc2626).setTitle('❌ REGISTRO REPROVADO').setDescription('Seu registro não foi aprovado.\n\n**Motivo:** '+safe(reason)+'\n\nCorrija as informações e procure a administração para realizar um novo registro.')]}).then(()=>true).catch(()=>false):false;
+  const dm=target?await target.send({embeds:[new D.EmbedBuilder().setColor(0xb42332).setTitle('❌ | REGISTRO NÃO APROVADO').setDescription('A equipe de **'+safe(g.name)+'** analisou seu registro e solicitou correções.\n\n**Motivo informado pela equipe:**\n'+safe(reason)+'\n\nApós corrigir as informações, procure a administração para enviar um novo registro.').setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp()]}).then(()=>true).catch(()=>false):false;
   return i.editReply({content:'Registro reprovado.'+(dm?' PV enviado.':' Não foi possível enviar PV.')});
  }
  if(i.isButton()&&action==='settings'){
@@ -149,22 +161,24 @@ async function handle(i,client,siteSync){
  }
  if(i.isModalSubmit()&&action==='tagmodal'){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem editar a TAG.'});
-  const tag=i.fields.getTextInputValue('tag').trim(),template=i.fields.getTextInputValue('template').trim();
-  if(!tag||!template.includes('{name}')||!template.includes('{id}'))return i.reply({...eph,content:'Informe a TAG e um modelo que contenha {name} e {id}.'});
-  s.settings.nicknameTag=tag;s.settings.nicknameTemplate=template;store.save();
-  return i.reply({...eph,content:'✅ TAG e modelo salvos. A próxima aprovação aplicará a identificação.'});
+  const tag=i.fields.getTextInputValue('tag').trim();
+  if(!tag)return i.reply({...eph,content:'Informe uma TAG válida.'});
+  s.settings.nicknameTag=tag;s.settings.nicknameTemplate='[{tag}] {name} | {id}';store.save();siteSync?.requestUpdate(client,1200);
+  return i.reply({...eph,content:'✅ TAG salva. Ela será aplicada automaticamente junto ao nome da cidade e ao ID quando o registro for aprovado.'});
  }
  if(i.isChannelSelectMenu()&&action==='config-log'){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
-  s.settings.logChannelId=i.values[0];store.save();
-  return i.reply({...eph,content:'✅ Canal de LOG atualizado.'});
+  const selected=await g.channels.fetch(i.values[0]).catch(()=>null);if(!selected?.isTextBased())return i.reply({...eph,content:'Selecione um canal de texto válido.'});
+  if(selected.permissionsFor(g.roles.everyone)?.has(P.ViewChannel))return i.reply({...eph,content:'🔒 O canal de LOG precisa ser privado para evitar exposição de fotos e números de WhatsApp.'});
+  s.settings.logChannelId=i.values[0];store.save();siteSync?.requestUpdate(client,1200);
+  return i.update(settingsPanel(s.settings));
  }
  if(i.isRoleSelectMenu()&&['config-role','config-remove','config-reviewers'].includes(action)){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
   if(action==='config-role')s.settings.approvedRoleId=i.values[0]||null;
   if(action==='config-remove')s.settings.removeRoleIds=i.values;
   if(action==='config-reviewers')s.settings.reviewerRoleIds=i.values;
-  store.save();return i.reply({...eph,content:'✅ Configuração de cargos atualizada.'});
+  store.save();siteSync?.requestUpdate(client,1200);return i.update(settingsPanel(s.settings));
  }
  return false;
 }
