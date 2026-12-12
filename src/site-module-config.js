@@ -39,6 +39,23 @@ function normalize(input={}){
  if(input.hierarchy!==undefined){const x=object(input.hierarchy,'Hierarquia');out.hierarchy={managerRoles:ids(x.managerRoles||[],25,'Cargos gestores da hierarquia'),rankRoles:ids(x.rankRoles||[],25,'Cargos hierárquicos'),showEmpty:bool(x.showEmpty,false,'Exibir cargos vazios'),count:bool(x.count,true,'Contagem de membros'),titleStyle:['upper','normal'].includes(x.titleStyle||'upper')?(x.titleStyle||'upper'):(()=>{throw Error('Estilo do título da hierarquia inválido')})(),order:['discord','manual'].includes(x.order||'discord')?(x.order||'discord'):(()=>{throw Error('Ordem da hierarquia inválida')})(),banner:bool(x.banner,true,'Banner da hierarquia'),bannerUrl:https(x.bannerUrl,'Banner personalizado da hierarquia'),channelId:id(x.channelId,'Canal do efetivo')};if(x.warnings!==undefined){const w=object(x.warnings,'Advertências'),raw=Array.isArray(w.roleIds)?w.roleIds:[];if(raw.length>3)throw Error('Configure no máximo três cargos de advertência');const roleIds=[...raw.map((v,i)=>id(v,'Cargo da '+(i+1)+'ª advertência')),null,null,null].slice(0,3),active=roleIds.filter(Boolean);if(new Set(active).size!==active.length)throw Error('Os três cargos de advertência devem ser diferentes');const enabled=bool(w.enabled,false,'Sistema de advertências'),publicationChannelId=id(w.publicationChannelId,'Canal de publicação das advertências');if(enabled&&(active.length!==3||!publicationChannelId))throw Error('Para ativar advertências, configure os três cargos e o canal de publicação');out.hierarchy.warnings={enabled,managerRoles:ids(w.managerRoles||[],25,'Cargos gestores de advertências'),roleIds,publicationChannelId};}}
  if(input.competitions!==undefined){const x=object(input.competitions,'Competições');out.competitions={announce:id(x.announce,'Canal de anúncios da competição'),logs:id(x.logs,'Canal de registros da competição'),winners:id(x.winners,'Canal de vencedores'),roleIds:ids(x.roleIds||[],10,'Cargos autorizados a pontuar'),dm:bool(x.dm,true,'Mensagens privadas da competição'),warn:bool(x.warn,true,'Avisos da competição'),bannerUrl:https(x.bannerUrl,'Banner da competição')};}
  if(input.exams!==undefined){const x=object(input.exams,'Provas');out.exams={category:id(x.category,'Categoria de provas'),logs:id(x.logs,'Canal de logs das provas'),approved:id(x.approved,'Canal de aprovações'),rejected:id(x.rejected,'Canal de reprovações'),reviewRoles:ids(x.reviewRoles||[],10,'Cargos avaliadores'),bannerUrl:https(x.bannerUrl,'Banner das provas')};}
+ if(input.registration!==undefined){
+  const x=object(input.registration,'Registro');
+  const nicknameTag=str(x.nicknameTag,'',24,'TAG do registro');
+  const nicknameTemplate=str(x.nicknameTemplate,'[{tag}] {name} | {id}',100,'Modelo de apelido');
+  if(!nicknameTemplate.includes('{name}')||!nicknameTemplate.includes('{id}'))throw Error('O modelo de apelido precisa conter {name} e {id}');
+  out.registration={
+   enabled:bool(x.enabled,false,'Registro ativado'),
+   logChannelId:id(x.logChannelId,'Canal de LOG do registro'),
+   approvedRoleId:id(x.approvedRoleId,'Cargo de aprovado no registro'),
+   reviewerRoleIds:ids(x.reviewerRoleIds||[],25,'Cargos responsáveis pelo registro'),
+   nicknameTag,
+   nicknameTemplate,
+   bannerUrl:https(x.bannerUrl,'Banner do registro'),
+   panelTitle:str(x.panelTitle,'Central de Registro',100,'Título do painel de registro'),
+   panelDescription:str(x.panelDescription,'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.',1000,'Descrição do painel de registro')
+  };
+ }
  if(input.boletins!==undefined){const x=object(input.boletins,'Boletins');out.boletins={prisonChannelId:id(x.prisonChannelId,'Canal de boletim de prisão'),vehicleChannelId:id(x.vehicleChannelId,'Canal de apreensão de veículo'),prisonRoleId:id(x.prisonRoleId,'Cargo de boletim de prisão'),vehicleRoleId:id(x.vehicleRoleId,'Cargo de apreensão de veículo'),bannerUrl:https(x.bannerUrl,'Banner dos boletins')};}
  return out;
 }
@@ -53,7 +70,7 @@ function assertResources(config,roles,channels,guildId){
  if(config.hierarchy){checkRoles(config.hierarchy.managerRoles);checkRoles(config.hierarchy.rankRoles);checkChannels([[config.hierarchy.channelId,text]]);if(config.hierarchy.warnings){checkRoles(config.hierarchy.warnings.managerRoles);checkRoles(config.hierarchy.warnings.roleIds.filter(Boolean));checkChannels([[config.hierarchy.warnings.publicationChannelId,text]]);}}
  if(config.competitions){checkRoles(config.competitions.roleIds);checkChannels([[config.competitions.announce,text],[config.competitions.logs,text],[config.competitions.winners,text]]);}
  if(config.exams){checkRoles(config.exams.reviewRoles);checkChannels([[config.exams.category,category],[config.exams.logs,text],[config.exams.approved,text],[config.exams.rejected,text]]);}
- if(config.boletins){checkRoles([config.boletins.prisonRoleId,config.boletins.vehicleRoleId].filter(Boolean));checkChannels([[config.boletins.prisonChannelId,text],[config.boletins.vehicleChannelId,text]]);}
+ if(config.registration){checkRoles([config.registration.approvedRoleId].filter(Boolean));checkRoles(config.registration.reviewerRoleIds);checkChannels([[config.registration.logChannelId,text]]);}\n if(config.boletins){checkRoles([config.boletins.prisonRoleId,config.boletins.vehicleRoleId].filter(Boolean));checkChannels([[config.boletins.prisonChannelId,text],[config.boletins.vehicleChannelId,text]]);}
 }
 function apply(guildState,raw){
  const cfg=normalize(raw);let changed=false;
@@ -63,6 +80,14 @@ function apply(guildState,raw){
  if(cfg.hierarchy){guildState.hierarchy??={roles:[],managerRoles:[],showEmpty:false,count:true,titleStyle:'upper',publication:null,history:[],banner:true};const previousBanner=guildState.hierarchy.bannerUrl||null;for(const k of Object.keys(cfg.hierarchy)){if(k==='channelId'){set(guildState.hierarchy,'siteChannelId',cfg.hierarchy.channelId);}else if(k==='rankRoles')set(guildState.hierarchy,'roles',cfg.hierarchy.rankRoles);else if(k==='warnings'){guildState.hierarchy.discipline??={enabled:false,managerRoles:[],roleIds:[null,null,null],cards:[],pending:{},publicationChannelId:null};for(const [key,value] of Object.entries(cfg.hierarchy.warnings))set(guildState.hierarchy.discipline,key,value);guildState.hierarchy.discipline.legacyJustificationsMigrated=true;}else if(k==='bannerUrl')set(guildState.hierarchy,k,cfg.hierarchy[k]);else if(cfg.hierarchy[k]!==null)set(guildState.hierarchy,k,cfg.hierarchy[k]);}if(previousBanner!==(guildState.hierarchy.bannerUrl||null))set(guildState.hierarchy,'sitePanelRefreshPending',true);}
  if(cfg.competitions){guildState.competitions??={settings:{},events:{},activeId:null};guildState.competitions.settings??={};for(const [k,v] of Object.entries(cfg.competitions))set(guildState.competitions.settings,k,v);}
  if(cfg.exams){guildState.examsV1??={settings:{reviewRoles:[]},exams:{},attempts:{},jobs:{}};guildState.examsV1.settings??={};for(const [k,v] of Object.entries(cfg.exams))set(guildState.examsV1.settings,k,v);}
+ if(cfg.registration){
+  guildState.registration??={settings:{},records:{},nextId:1,panel:null,history:[]};
+  guildState.registration.settings??={};
+  const s=guildState.registration.settings;
+  const before=JSON.stringify(s);
+  for(const [k,v] of Object.entries(cfg.registration))s[k]=v;
+  if(before!==JSON.stringify(s))guildState.registration.siteRefreshPending=true;
+ }
  if(cfg.boletins){guildState.boletins??={records:[],nextPrison:1,nextVehicle:1};const before=JSON.stringify({prisonChannelId:guildState.boletins.prisonChannelId,vehicleChannelId:guildState.boletins.vehicleChannelId,prisonRoleId:guildState.boletins.prisonRoleId,vehicleRoleId:guildState.boletins.vehicleRoleId,bannerUrl:guildState.boletins.bannerUrl});for(const [k,v] of Object.entries(cfg.boletins))set(guildState.boletins,k,v);const after=JSON.stringify({prisonChannelId:guildState.boletins.prisonChannelId,vehicleChannelId:guildState.boletins.vehicleChannelId,prisonRoleId:guildState.boletins.prisonRoleId,vehicleRoleId:guildState.boletins.vehicleRoleId,bannerUrl:guildState.boletins.bannerUrl});if(before!==after)guildState.boletins.siteRefreshPending=true;}
  return {changed,config:cfg};
 }
@@ -73,6 +98,7 @@ function snapshot(g){
   ...(g.hierarchy?{hierarchy:{managerRoles:g.hierarchy.managerRoles||[],rankRoles:g.hierarchy.roles||[],showEmpty:!!g.hierarchy.showEmpty,count:g.hierarchy.count!==false,titleStyle:g.hierarchy.titleStyle||'upper',order:g.hierarchy.order||'discord',banner:g.hierarchy.banner!==false,bannerUrl:g.hierarchy.bannerUrl||null,channelId:g.hierarchy.siteChannelId||g.hierarchy.publication?.channelId||null,...(g.hierarchy.discipline?{warnings:{enabled:!!g.hierarchy.discipline.enabled,managerRoles:g.hierarchy.discipline.managerRoles||[],roleIds:g.hierarchy.discipline.roleIds||[null,null,null],publicationChannelId:g.hierarchy.discipline.publicationChannelId||null}}:{})}}:{}),
   ...(g.competitions?{competitions:{announce:g.competitions.settings?.announce||null,logs:g.competitions.settings?.logs||null,winners:g.competitions.settings?.winners||null,roleIds:g.competitions.settings?.roleIds||[],dm:g.competitions.settings?.dm!==false,warn:g.competitions.settings?.warn!==false,bannerUrl:g.competitions.settings?.bannerUrl||null}}:{}),
   ...(g.examsV1?{exams:g.examsV1.settings||{}}:{}),
+  ...(g.registration?.settings?{registration:g.registration.settings}:{}),
   ...(g.boletins?{boletins:g.boletins}: {})
  });
 }
