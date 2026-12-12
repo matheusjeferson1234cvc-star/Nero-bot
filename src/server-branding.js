@@ -64,7 +64,7 @@ function decoratePayload(payload, guild) {
       typeof component.toJSON === 'function'
     );
     if (index >= 0) {
-      const container = ContainerBuilder.from(next.components[index].toJSON());
+      const container = new ContainerBuilder(next.components[index].toJSON());
       const gallery = new MediaGalleryBuilder().addItems(
         new MediaGalleryItemBuilder()
           .setURL(icon)
