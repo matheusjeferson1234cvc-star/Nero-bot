@@ -24,7 +24,7 @@ if(registrationAudit.includes('awaitMessages({filter:m=>m.author.id===i.user.id'
 if(recruitment.includes('Selecione um campo acima para habilitar este seletor')||recruitment.includes('recruit:channelTarget')||recruitment.includes('recruit:roleTarget'))throw Error('Seletores antigos em duas etapas ainda estão ativos.');
 if(recruitment.includes('Desenvolvido por Álvaro')||recruitment.includes("arenaName:'Cetus'"))throw Error('Crédito ou nome padrão incorreto no recrutamento.');
 const registration=fs.readFileSync(path.join(root,'src/registration.js'),'utf8');
-if(!registration.includes("return Array.from(prefix+name).slice(0,32).join('').trim()")||!registration.includes('if(!target.manageable)')||!registration.includes('P.ManageNicknames'))throw Error('Aplicação segura de apelido por TAG e nome ausente.');
+if(!registration.includes("const suffix=id?' '+id:''")||!registration.includes('if(!target.manageable)')||!registration.includes('P.ManageNicknames'))throw Error('Aplicação segura de apelido por TAG, nome e ID ausente.');
 if(registration.includes("[{tag}] {name} | {id}")||registration.includes("' | '+record.playerId")||!registration.includes("const suffix=id?' '+id:''"))throw Error('Formato de apelido TAG, nome e ID sem separador está incorreto.');
 if(!registration.includes("setName('painelregistro')")&&!fs.readFileSync(path.join(root,'src/commands.js'),'utf8').includes("setName('painelregistro')"))throw Error('Comando /painelregistro não registrado.');
 for(const feature of ['nero-reg:apply','nero-reg:submit','nero-reg:approve','nero-reg:reject','pushRegistrationRecord','nicknameTemplate','Central de Registro'])if(!registration.includes(feature))throw Error('Recurso de registro ausente: '+feature);
