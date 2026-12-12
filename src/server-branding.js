@@ -32,6 +32,7 @@ function isEphemeral(payload) {
  * No branding is persisted: guild metadata is always read live from Discord.
  */
 function decoratePayload(payload, guild) {
+  if (typeof payload === 'string') payload = { content: payload };
   if (!payload || typeof payload !== 'object' || !guild) return payload;
   const icon = serverIcon(guild);
   if (!icon || isEphemeral(payload)) return payload;
@@ -76,15 +77,18 @@ function decoratePayload(payload, guild) {
       typeof component.toJSON === 'function'
     );
     if (index >= 0) {
-      const container = new ContainerBuilder(next.components[index].toJSON());
-      const gallery = new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder()
-          .setURL(icon)
-          .setDescription(`Ícone do servidor ${String(guild.name || 'Discord').slice(0, 80)}`)
-      );
-      container.addMediaGalleryComponents(gallery);
-      next.components = [...next.components];
-      next.components[index] = container;
+      const rawContainer = next.components[index].toJSON();
+      if ((rawContainer.components || []).length < 10) {
+        const container = new ContainerBuilder(rawContainer);
+        const gallery = new MediaGalleryBuilder().addItems(
+          new MediaGalleryItemBuilder()
+            .setURL(icon)
+            .setDescription(`Ícone do servidor ${String(guild.name || 'Discord').slice(0, 80)}`)
+        );
+        container.addMediaGalleryComponents(gallery);
+        next.components = [...next.components];
+        next.components[index] = container;
+      }
     }
   }
 
