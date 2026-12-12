@@ -4,7 +4,7 @@ const path=require('node:path');
 const store=require('./store');
 const {PermissionFlagsBits:P,ButtonStyle:B,MessageFlags:F}=D;
 const safe=v=>String(v??'').replace(/@/g,'@\u200b').replace(/[<>]/g,'').slice(0,900);
-const state=g=>{const root=store.get(g.id);root.registration??={settings:{enabled:true,logChannelId:null,approvedRoleId:null,reviewerRoleIds:[],removeRoleIds:[],nicknameTag:'',nicknameTemplate:'『{tag}』 {name}',bannerUrl:null,panelTitle:'Central de Registro',panelDescription:'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.'},records:{},nextId:1,panel:null,history:[]};root.registration.settings??={};root.registration.records??={};root.registration.history??=[];return root.registration;};
+const state=g=>{const root=store.get(g.id);root.registration??={settings:{enabled:true,logChannelId:null,approvedRoleId:null,reviewerRoleIds:[],removeRoleIds:[],nicknameTag:'',nicknameTemplate:'『{tag}』 {name} {id}',bannerUrl:null,panelTitle:'Central de Registro',panelDescription:'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.'},records:{},nextId:1,panel:null,history:[]};root.registration.settings??={};root.registration.records??={};root.registration.history??=[];return root.registration;};
 const row=(...c)=>new D.ActionRowBuilder().addComponents(...c);
 const btn=(id,label,style=B.Secondary,emoji)=>{const b=new D.ButtonBuilder().setCustomId(id).setStyle(style);if(label)b.setLabel(label);if(emoji)b.setEmoji(emoji);return b;};
 const eph={flags:F.Ephemeral,allowedMentions:{parse:[]}};
@@ -45,7 +45,7 @@ function settingsPanel(s){
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 📣 Responsáveis pela análise\n'+(s.reviewerRoleIds?.length?s.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores do servidor')));
  container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-reviewers').setPlaceholder('Selecionar cargos responsáveis').setMinValues(0).setMaxValues(25)));
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
- container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏷️ TAG e nome automático\n**TAG:** '+safe(s.nicknameTag||'Não definida')+'\n**Apelido:** 『'+safe(s.nicknameTag||'TAG')+'』 Nome\nApenas TAG e nome, sem ID, ponto ou barra.'));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏷️ TAG e nome automático\n**TAG:** '+safe(s.nicknameTag||'Não definida')+'\n**Apelido:** 『'+safe(s.nicknameTag||'TAG')+'』 Nome ID\nSem barra ou ponto entre o nome e o ID.'));
  container.addActionRowComponents(row(btn('nero-reg:tag','Adicionar / editar TAG',B.Primary,'🏷️')));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# NERO • Configuração exclusiva do Registro'));
  return {components:[container],flags:F.IsComponentsV2,allowedMentions:{parse:[]}};
@@ -54,7 +54,7 @@ function tagModal(s){
  const m=new D.ModalBuilder().setCustomId('nero-reg:tagmodal').setTitle('Adicionar TAG');
  const tag=new D.TextInputBuilder().setCustomId('tag').setStyle(D.TextInputStyle.Short).setMaxLength(12).setRequired(true);
  if(s.nicknameTag)tag.setValue(s.nicknameTag);
- m.addLabelComponents(new D.LabelBuilder().setLabel('TAG do registro').setDescription('O apelido ficará no formato 『TAG』 Nome, sem ID, ponto ou barra.').setTextInputComponent(tag));
+ m.addLabelComponents(new D.LabelBuilder().setLabel('TAG do registro').setDescription('O apelido ficará no formato 『TAG』 Nome ID, sem barra ou ponto.').setTextInputComponent(tag));
  return m;
 }
 function reviewEmbed(guild,r){
@@ -68,8 +68,11 @@ function nicknameFor(settings,record){
  const rawTag=String(settings.nicknameTag||'').trim();
  const tag=rawTag.replace(/^『+|』+$/g,'').trim();
  const name=String(record.cityName||'').replace(/\s+/g,' ').trim();
+ const id=String(record.playerId||'').replace(/\s+/g,' ').trim();
  const prefix=tag?'『'+tag+'』 ':'';
- return Array.from(prefix+name).slice(0,32).join('').trim();
+ const suffix=id?' '+id:'';
+ const available=Math.max(0,32-Array.from(prefix+suffix).length);
+ return Array.from(prefix).concat(Array.from(name).slice(0,available),Array.from(suffix)).join('').trim();
 }
 function registrationModal(){
  const m=new D.ModalBuilder().setCustomId('nero-reg:submit').setTitle('Registro oficial');
@@ -171,9 +174,9 @@ async function handle(i,client,siteSync){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem editar a TAG.'});
   const tag=i.fields.getTextInputValue('tag').trim();
   if(!tag)return i.reply({...eph,content:'Informe uma TAG válida.'});
-  s.settings.nicknameTag=tag;s.settings.nicknameTemplate='『{tag}』 {name}';store.save();siteSync?.pushGuildSettings(g).catch(e=>console.warn('[Registro] Sincronização das configurações com o site pendente:',e.message));
+  s.settings.nicknameTag=tag;s.settings.nicknameTemplate='『{tag}』 {name} {id}';store.save();siteSync?.pushGuildSettings(g).catch(e=>console.warn('[Registro] Sincronização das configurações com o site pendente:',e.message));
   if(i.isFromMessage?.()){const view=settingsPanel(s.settings);return i.update({components:view.components,allowedMentions:view.allowedMentions});}
-  return i.reply({...eph,content:'✅ TAG salva. O apelido será aplicado no formato 『TAG』 Nome, sem ID, ponto ou barra.'});
+  return i.reply({...eph,content:'✅ TAG salva. O apelido será aplicado no formato 『TAG』 Nome ID, sem barra ou ponto.'});
  }
  if(i.isChannelSelectMenu()&&action==='config-log'){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
