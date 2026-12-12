@@ -50,10 +50,9 @@ async function panel(config={}){
   container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('attachment://metas-banner.png').setDescription('Nero Bot • Metas diárias')));
  }
  container.addActionRowComponents(row(
-  btn('metas:register','Registrar meta',ButtonStyle.Success,'📝'),
-  btn('metas:settings','Configurações',ButtonStyle.Secondary,'⚙️')
+  btn('metas:register','Registrar meta',ButtonStyle.Success,'📝')
  ));
- container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# NERO BOT • METAS DIÁRIAS'));
+ container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# Organizações • Roleplay | Desenvolvido por Cetus'));
  return {components:[container],flags:MessageFlags.IsComponentsV2,...(files.length?{files}:{})};
 }
 
