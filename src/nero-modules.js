@@ -73,9 +73,9 @@ function settings(raw,tab='main',selected=null){
   c.addActionRowComponents(row(roleMenu('optionRoles:support:'+o.value,'Cargos específicos ou padrão')));
   c.addActionRowComponents(row(channelMenu('optionChannel:support:'+o.value,'Categoria específica ou padrão',D.ChannelType.GuildCategory)));
  }else if(tab==='general'){
-  c.addTextDisplayComponents(td('### ⏱️ Limites e tempos\n**Limite por membro:** '+cfg.limit+'\n**Excluir após:** '+cfg.deleteDelay+'s\n**Inatividade:** '+(cfg.inactivity?cfg.inactivity+' horas':'Desativada')+'\n\n### 🎛️ Comportamento\n**Mencionar equipe:** '+(cfg.mentionStaff?'Sim':'Não')+'\n**Assumir ticket:** '+(cfg.allowClaim?'Sim':'Não')+'\n**Solicitante pode fechar:** '+(cfg.allowOwnerClose?'Sim':'Não')+'\n**Transferência:** '+(cfg.allowTransfer?'Sim':'Não')+'\n**Avaliação por DM:** '+(cfg.requestRating?'Sim':'Não')));
+  c.addTextDisplayComponents(td('### ⏱️ Limites e tempos\n**Limite por membro:** '+cfg.limit+'\n**Excluir após:** '+cfg.deleteDelay+'s\n**Inatividade:** '+(cfg.inactivity?cfg.inactivity+' horas':'Desativada')+'\n\n### 🎛️ Comportamento\n**Mencionar equipe:** '+(cfg.mentionStaff?'Sim':'Não')+'\n**Assumir ticket:** '+(cfg.allowClaim?'Sim':'Não')+'\n**Solicitante pode fechar:** Sim (regra fixa)\n**Transferência:** '+(cfg.allowTransfer?'Sim':'Não')+'\n**Avaliação por DM:** '+(cfg.requestRating?'Sim':'Não')));
   c.addActionRowComponents(row(b('editGeneral:support','Limites e tempos').setEmoji('⏱️'),b('toggleMention:support','Menções',cfg.mentionStaff?B.Success:B.Secondary),b('toggleClaim:support','Assumir',cfg.allowClaim?B.Success:B.Secondary)));
-  c.addActionRowComponents(row(b('toggleOwner:support','Fechar pelo membro',cfg.allowOwnerClose?B.Success:B.Secondary),b('toggleTransfer:support','Transferência',cfg.allowTransfer?B.Success:B.Secondary),b('toggleRating:support','Avaliação',cfg.requestRating?B.Success:B.Secondary)));
+  c.addActionRowComponents(row(b('toggleTransfer:support','Transferência',cfg.allowTransfer?B.Success:B.Secondary),b('toggleRating:support','Avaliação',cfg.requestRating?B.Success:B.Secondary)));
  }
  if(tab!=='main')c.addSeparatorComponents(sep()).addActionRowComponents(row(b(tab==='option'?'options:support':'settings:support','Voltar').setEmoji('↩️'),b('settingsrefresh:support','Atualizar painel',B.Primary).setEmoji('🔄')));
  c.addTextDisplayComponents(td('-# Nero Bot • Configurações de atendimento'));
@@ -112,7 +112,7 @@ async function settingsAction(i,m,action,a){
  else if(action==='settingschannel'){c.categoryId=(await validateChannel(i,i.values[0],D.ChannelType.GuildCategory))?.id||null;tab='channels';}
  else if(action==='settingslog'){const ch=await validateChannel(i,i.values[0],D.ChannelType.GuildText);if(ch&&ch.permissionsFor(i.guild.roles.everyone)?.has(P.ViewChannel))throw Error('Escolha um canal de logs privado.');c.logChannelId=ch?.id||null;tab='channels';}
  else if(action==='saveGeneral'){c.limit=integer(field(i,'limit'),1,5);const delay=integer(field(i,'delay'),0,30);if(![0,5,10,30].includes(delay))throw Error('Escolha 0, 5, 10 ou 30 segundos.');c.deleteDelay=delay;c.inactivity=integer(field(i,'inactivity'),0,168);tab='general';}
- else if(action.startsWith('toggle')){const k={toggleMention:'mentionStaff',toggleClaim:'allowClaim',toggleOwner:'allowOwnerClose',toggleTransfer:'allowTransfer',toggleRating:'requestRating'}[action];if(!k)throw Error('Configuração inválida.');c[k]=!c[k];tab='general';}
+ else if(action.startsWith('toggle')){const k={toggleMention:'mentionStaff',toggleClaim:'allowClaim',toggleTransfer:'allowTransfer',toggleRating:'requestRating'}[action];if(!k)throw Error('Configuração inválida.');c[k]=!c[k];tab='general';}
  else if(action==='saveOption'){const label=field(i,'label'),emoji=field(i,'emoji'),description=field(i,'description');if(!label)throw Error('Informe um nome.');if(emoji&&(!/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)||[...new Intl.Segmenter('pt',{granularity:'grapheme'}).segment(emoji)].length!==1))throw Error('Use um emoji Unicode, como 🎫.');let o=opt(c,a);if(a==='new'){if(c.options.length>=25)throw Error('Limite de 25 opções.');o={value:id()};c.options.push(o);}if(!o)throw Error('Opção removida.');Object.assign(o,{label,emoji:emoji||null,description});tab='option';selected=o.value;}
  else if(action==='removeOption'){if(c.options.length<=1)throw Error('Mantenha pelo menos uma opção.');c.options=c.options.filter(o=>o.value!==a);tab='options';}
  else if(action==='optionRoles'||action==='optionChannel'){const o=opt(c,a);if(!o)throw Error('Opção removida.');if(action==='optionRoles')o.roleIds=await validateRoles(i,i.values);else o.categoryId=(await validateChannel(i,i.values[0],D.ChannelType.GuildCategory))?.id||null;tab='option';}
@@ -126,12 +126,30 @@ function ticketPanel(t,cfg){
  if(!t.closing&&!t.closed){const actions=[];if(cfg.allowClaim)actions.push(b((t.assignee?'release:':'claim:')+t.id,t.assignee?'Liberar ticket':'Assumir ticket',t.assignee?B.Secondary:B.Success));if(cfg.allowTransfer&&t.assignee)actions.push(b('transfer:'+t.id,'Transferir'));actions.push(b('close:'+t.id,'Fechar ticket',B.Danger));c.addSeparatorComponents(sep()).addActionRowComponents(row(...actions));}
  return payload(c,files);
 }
-async function staff(i,t){
- if(admin(i))return true;
- const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
- return Boolean(member&&(t.roleIds||[t.roleId]).some(r=>member.roles.cache.has(r)));
+function ticketPolicy({userId,guildOwnerId,ticketOwnerId,assigneeId,memberRoleIds=[],ticketRoleIds=[]}){
+ const serviceOwner=Boolean(userId&&guildOwnerId&&userId===guildOwnerId);
+ const assigned=Boolean(userId&&assigneeId&&userId===assigneeId);
+ const requester=Boolean(userId&&ticketOwnerId&&userId===ticketOwnerId);
+ const roleSet=new Set(memberRoleIds);
+ const authorizedStaff=ticketRoleIds.some(roleId=>roleSet.has(roleId));
+ return {
+  canClaim:!assigneeId&&(serviceOwner||authorizedStaff),
+  canManage:serviceOwner||assigned,
+  canClose:serviceOwner||assigned||requester
+ };
 }
-async function mayClose(i,t,cfg){return await staff(i,t)||Boolean(cfg.allowOwnerClose&&i.user.id===t.owner);}
+async function staff(i,t){
+ if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)return true;
+ const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
+ return Boolean(member&&ticketPolicy({
+  userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,
+  memberRoleIds:[...member.roles.cache.keys()],ticketRoleIds:t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)
+ }).canClaim);
+}
+async function mayClose(i,t,cfg){
+ if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,ticketOwnerId:t.owner,assigneeId:t.assignee}).canClose)return true;
+ return false;
+}
 const reportEvents={aberto:'🎫 Ticket aberto',claim:'🙋 Atendimento assumido',release:'🔄 Atendimento liberado',transferTo:'🔁 Responsável transferido',encerrando:'🔒 Encerramento solicitado',encerrado:'✅ Ticket encerrado'};
 const timestamp=ms=>Number.isFinite(ms)&&ms>0?'<t:'+Math.floor(ms/1000)+':f>':'—';
 function elapsed(from,to){if(!Number.isFinite(from)||!Number.isFinite(to)||to<from)return '—';const s=Math.floor((to-from)/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+'h ':'')+m+'min '+s%60+'s';}
@@ -242,16 +260,16 @@ async function handle(i){
  if(action==='close'){if(!await mayClose(i,t,cfg))throw Error('Sem permissão para fechar.');await i.reply({content:'Confirma o encerramento? O canal será apagado'+(cfg.deleteDelay?' após '+cfg.deleteDelay+' segundos':' imediatamente')+'. A conversa não será arquivada pelo Nero.',components:[row(b('confirmClose:'+t.id+':'+i.user.id,'Confirmar',B.Danger),b('cancelClose:'+t.id+':'+i.user.id,'Cancelar'))],flags:E});return true;}
  if(action==='confirmClose'||action==='cancelClose'){if(a!==i.user.id||!await mayClose(i,t,cfg))throw Error('Confirmação inválida.');if(action==='cancelClose'){await i.update({content:'Encerramento cancelado.',components:[]});return true;}
  await i.update({content:'Ticket encerrado. O canal será excluído.',components:[]});if(await beginClose(i.guild,m,t,cfg,i.user.id)&&cfg.deleteDelay===0)await deleteDue(i.guild,m,t,cfg);return true;}
- if(!await staff(i,t))throw Error('Somente administradores ou cargos autorizados de atendimento podem executar esta ação.');
- if(action==='transfer'){if(!cfg.allowTransfer||!t.assignee||t.assignee!==i.user.id&&!admin(i))throw Error('Transferência indisponível.');await i.reply({content:'Selecione um atendente.',components:[row(new D.UserSelectMenuBuilder().setCustomId('n41:transferTo:'+t.id).setPlaceholder('Novo responsável').setMinValues(1).setMaxValues(1))],flags:E});return true;}
+ if(!await staff(i,t))throw Error('Somente o dono do servidor, o responsável atual ou atendentes autorizados podem executar esta ação.');
+ if(action==='transfer'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');await i.reply({content:'Selecione um atendente.',components:[row(new D.UserSelectMenuBuilder().setCustomId('n41:transferTo:'+t.id).setPlaceholder('Novo responsável').setMinValues(1).setMaxValues(1))],flags:E});return true;}
  await defer(i);if(t.closing||t.closed)throw Error('Ticket encerrado.');
- if(action==='claim'){if(!cfg.allowClaim||t.assignee)throw Error('Ticket já assumido ou opção desativada.');t.assignee=i.user.id;}
- else if(action==='release'){if(t.assignee!==i.user.id&&!admin(i))throw Error('Somente o responsável pode liberar.');t.assignee=null;}
- else if(action==='transferTo'){if(!cfg.allowTransfer||!t.assignee||t.assignee!==i.user.id&&!admin(i))throw Error('Transferência indisponível.');const member=await i.guild.members.fetch(i.values[0]);if(t.closing||t.closed)throw Error('Ticket encerrado.');if(member.user.bot||!(member.permissions.has(P.Administrator)||(t.roleIds||[t.roleId]).some(r=>member.roles.cache.has(r))))throw Error('Escolha um atendente autorizado.');t.assignee=member.id;}
+ if(action==='claim'){if(!cfg.allowClaim||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,memberRoleIds:[...(await i.guild.members.fetch(i.user.id)).roles.cache.keys()],ticketRoleIds:t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)}).canClaim)throw Error('Somente o dono do servidor ou um atendente autorizado pode assumir este ticket.');t.assignee=i.user.id;}
+ else if(action==='release'){if(!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode liberar este ticket.');t.assignee=null;}
+ else if(action==='transferTo'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');const member=await i.guild.members.fetch(i.values[0]);if(t.closing||t.closed)throw Error('Ticket encerrado.');if(member.user.bot||!(member.id===i.guild.ownerId||(t.roleIds||[t.roleId].filter(Boolean)).some(r=>member.roles.cache.has(r))))throw Error('Escolha o dono do servidor ou um atendente autorizado.');t.assignee=member.id;}
  else throw Error('Ação inválida.');
  t.lastActivityAt=Date.now();reportEvent(t,action,i.user.id,t.lastActivityAt);save(m,action,i.user.id,t.id);await refreshTicket(i.guild,t,cfg);await syncTicketReport(i.guild,cfg,t);await reply(i,'Atendimento atualizado.');return true;
  }catch(e){console.warn('[Nero atendimento]',e.message);try{if(i.replied||i.deferred)await i.followUp({content:'⚠️ '+e.message,flags:E});else await reply(i,'⚠️ '+e.message);}catch{}return true;}
 }
 function dateValue(v){if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(v))throw Error('Use AAAA-MM-DD HH:MM (Brasília).');const t=Date.parse(v.replace(' ','T')+':00-03:00');if(!Number.isFinite(t)||new Date(t-10800000).toISOString().slice(0,16).replace('T',' ')!==v||t<=Date.now())throw Error('Data futura inválida.');return t;}
 function absenceApproved(g,user,when){const day=attendance.localDay(when,g.settings.timezone||'America/Sao_Paulo');return Object.values(g.justifications||{}).some(j=>j.userId===user&&j.status==='approved'&&(j.date===day||j.dates?.includes(day)));}
-module.exports={commands,handle,handleRating,install,dateValue,absenceApproved,config,supportPanel,ticketPanel,reportPanel,reportEvent,elapsed};
+module.exports={commands,handle,handleRating,install,dateValue,absenceApproved,config,supportPanel,ticketPanel,reportPanel,reportEvent,elapsed,ticketPolicy};
