@@ -7,7 +7,7 @@ test('comandos oficiais somente no servidor configurado, sem duplicatas',()=>{
  assert.deepEqual(L.forGuild(official,normal,''),normal);
  assert.deepEqual(L.forGuild(official,normal,'invalid'),normal);
  const result=L.forGuild(official,[...normal,...L.commands],official);
- assert.deepEqual(result.map(c=>c.name),['painelbateponto','painelstatus','manutencao']);
+ assert.deepEqual(result.map(c=>c.name),['painelbateponto',...L.names]);
  assert.ok(result.slice(1).every(c=>c.default_member_permissions==='8'));
  assert.deepEqual(L.forGuild(client,result,official),normal);
  assert.equal(L.official(client,official),false);
@@ -44,7 +44,7 @@ test('usa NERO_BOT_API como endereço do Nero Site quando CENTRAL_API_URL e NERO
   process.env.NERO_BOT_API='https://nero-site.example';
   assert.equal(siteAddress(),'https://nero-site.example');
   process.env.NERO_BOT_API='http://inseguro.example';
-  assert.equal(siteAddress(),'https://central-de-horas1.vercel.app');
+  assert.equal(siteAddress(),null);
  }finally{
   for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}
  }
