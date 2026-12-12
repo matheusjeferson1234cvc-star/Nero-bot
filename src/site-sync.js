@@ -259,9 +259,9 @@ function install(client){
  client.on('guildMemberAdd',member=>scheduleMemberSync(member));
  client.on('guildCreate',guild=>{memberSnapshotAt.delete(guild.id);setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
 }
-async function pushJustification(guildId,justification){
+async function pushRegistrationRecord(guildId,record){\n if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;\n await post({type:'registration-records',guildId,records:[record]});return true;\n}\nasync function pushJustification(guildId,justification){
  if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
 }
-module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification,syncMember};
+module.exports={install,syncAll,requestUpdate,requestRecruitmentUpdate,cardsFor,pushJustification,pushRegistrationRecord,syncMember};
