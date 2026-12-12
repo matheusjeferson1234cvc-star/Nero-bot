@@ -73,7 +73,7 @@ function settings(raw,tab='main',selected=null){
   c.addActionRowComponents(row(roleMenu('optionRoles:support:'+o.value,'Cargos específicos ou padrão')));
   c.addActionRowComponents(row(channelMenu('optionChannel:support:'+o.value,'Categoria específica ou padrão',D.ChannelType.GuildCategory)));
  }else if(tab==='general'){
-  c.addTextDisplayComponents(td('### ⏱️ Limites e tempos\n**Limite por membro:** '+cfg.limit+'\n**Excluir após:** '+cfg.deleteDelay+'s\n**Inatividade:** '+(cfg.inactivity?cfg.inactivity+' horas':'Desativada')+'\n\n### 🎛️ Comportamento\n**Mencionar equipe:** '+(cfg.mentionStaff?'Sim':'Não')+'\n**Assumir ticket:** '+(cfg.allowClaim?'Sim':'Não')+'\n**Solicitante pode fechar:** Sim (regra fixa)+'\n**Transferência:** '+(cfg.allowTransfer?'Sim':'Não')+'\n**Avaliação por DM:** '+(cfg.requestRating?'Sim':'Não')));
+  c.addTextDisplayComponents(td('### ⏱️ Limites e tempos\n**Limite por membro:** '+cfg.limit+'\n**Excluir após:** '+cfg.deleteDelay+'s\n**Inatividade:** '+(cfg.inactivity?cfg.inactivity+' horas':'Desativada')+'\n\n### 🎛️ Comportamento\n**Mencionar equipe:** '+(cfg.mentionStaff?'Sim':'Não')+'\n**Assumir ticket:** '+(cfg.allowClaim?'Sim':'Não')+'\n**Solicitante pode fechar:** Sim (regra fixa)\n**Transferência:** '+(cfg.allowTransfer?'Sim':'Não')+'\n**Avaliação por DM:** '+(cfg.requestRating?'Sim':'Não')));
   c.addActionRowComponents(row(b('editGeneral:support','Limites e tempos').setEmoji('⏱️'),b('toggleMention:support','Menções',cfg.mentionStaff?B.Success:B.Secondary),b('toggleClaim:support','Assumir',cfg.allowClaim?B.Success:B.Secondary)));
   c.addActionRowComponents(row(b('toggleTransfer:support','Transferência',cfg.allowTransfer?B.Success:B.Secondary),b('toggleRating:support','Avaliação',cfg.requestRating?B.Success:B.Secondary)));
  }
@@ -112,7 +112,7 @@ async function settingsAction(i,m,action,a){
  else if(action==='settingschannel'){c.categoryId=(await validateChannel(i,i.values[0],D.ChannelType.GuildCategory))?.id||null;tab='channels';}
  else if(action==='settingslog'){const ch=await validateChannel(i,i.values[0],D.ChannelType.GuildText);if(ch&&ch.permissionsFor(i.guild.roles.everyone)?.has(P.ViewChannel))throw Error('Escolha um canal de logs privado.');c.logChannelId=ch?.id||null;tab='channels';}
  else if(action==='saveGeneral'){c.limit=integer(field(i,'limit'),1,5);const delay=integer(field(i,'delay'),0,30);if(![0,5,10,30].includes(delay))throw Error('Escolha 0, 5, 10 ou 30 segundos.');c.deleteDelay=delay;c.inactivity=integer(field(i,'inactivity'),0,168);tab='general';}
- else if(action.startsWith('toggle')){const k={toggleMention:'mentionStaff',toggleClaim:'allowClaim',toggleOwner:'allowOwnerClose',toggleTransfer:'allowTransfer',toggleRating:'requestRating'}[action];if(!k)throw Error('Configuração inválida.');c[k]=!c[k];tab='general';}
+ else if(action.startsWith('toggle')){const k={toggleMention:'mentionStaff',toggleClaim:'allowClaim',toggleTransfer:'allowTransfer',toggleRating:'requestRating'}[action];if(!k)throw Error('Configuração inválida.');c[k]=!c[k];tab='general';}
  else if(action==='saveOption'){const label=field(i,'label'),emoji=field(i,'emoji'),description=field(i,'description');if(!label)throw Error('Informe um nome.');if(emoji&&(!/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)||[...new Intl.Segmenter('pt',{granularity:'grapheme'}).segment(emoji)].length!==1))throw Error('Use um emoji Unicode, como 🎫.');let o=opt(c,a);if(a==='new'){if(c.options.length>=25)throw Error('Limite de 25 opções.');o={value:id()};c.options.push(o);}if(!o)throw Error('Opção removida.');Object.assign(o,{label,emoji:emoji||null,description});tab='option';selected=o.value;}
  else if(action==='removeOption'){if(c.options.length<=1)throw Error('Mantenha pelo menos uma opção.');c.options=c.options.filter(o=>o.value!==a);tab='options';}
  else if(action==='optionRoles'||action==='optionChannel'){const o=opt(c,a);if(!o)throw Error('Opção removida.');if(action==='optionRoles')o.roleIds=await validateRoles(i,i.values);else o.categoryId=(await validateChannel(i,i.values[0],D.ChannelType.GuildCategory))?.id||null;tab='option';}
@@ -143,7 +143,7 @@ async function staff(i,t){
  const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
  return Boolean(member&&ticketPolicy({
   userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,
-  memberRoleIds:[...member.roles.cache.keys()],ticketRoleIds:t.roleIds||[t.roleId].filter(Boolean)
+  memberRoleIds:[...member.roles.cache.keys()],ticketRoleIds:t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)
  }).canClaim);
 }
 async function mayClose(i,t,cfg){
