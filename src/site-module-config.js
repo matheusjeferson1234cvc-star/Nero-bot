@@ -45,7 +45,7 @@ function normalize(input={}){
   const nicknameTemplate=str(x.nicknameTemplate,'[{tag}] {name} | {id}',100,'Modelo de apelido');
   if(!nicknameTemplate.includes('{name}')||!nicknameTemplate.includes('{id}'))throw Error('O modelo de apelido precisa conter {name} e {id}');
   out.registration={
-   enabled:bool(x.enabled,false,'Registro ativado'),
+   enabled:bool(x.enabled,true,'Registro ativado'),
    logChannelId:id(x.logChannelId,'Canal de LOG do registro'),
    approvedRoleId:id(x.approvedRoleId,'Cargo de aprovado no registro'),
    reviewerRoleIds:ids(x.reviewerRoleIds||[],25,'Cargos responsáveis pelo registro'),
