@@ -88,6 +88,16 @@ function modal(key,title,fields){
 }
 function url(v){if(!v)return null;const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password)throw Error('Use um link HTTPS válido.');return v;}
 function integer(v,min,max){if(!/^\d+$/.test(v)||Number(v)<min||Number(v)>max)throw Error('Valor numérico inválido.');return Number(v);}
+async function uploadSupportGif(i,attachment){
+ if(attachment.size>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');
+ if(attachment.contentType&&attachment.contentType.toLowerCase()!=='image/gif')throw Error('Anexe um arquivo GIF válido.');
+ const downloaded=await fetch(attachment.url,{signal:AbortSignal.timeout(20000)});if(!downloaded.ok)throw Error('Falha ao baixar GIF do Discord (HTTP '+downloaded.status+').');
+ const bytes=Buffer.from(await downloaded.arrayBuffer());if(!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido.');
+ const base=String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim().replace(/\\/+$/,'').replace(/\\/api$/i,'');const secret=String(process.env.BOT_SYNC_SECRET||'').trim();
+ if(!base||!secret)throw Error('Integração NERO SITE não configurada na Discloud.');
+ const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose:'atendimento'}),signal:AbortSignal.timeout(35000)});
+ const result=await response.json().catch(()=>({}));if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar GIF (HTTP '+response.status+').');return result.url;
+}
 async function validateRoles(i,ids){for(const id of ids){const role=await i.guild.roles.fetch(id).catch(()=>null);if(!role||role.id===i.guildId)throw Error('Selecione cargos válidos, diferentes de @everyone.');}return ids;}
 async function validateChannel(i,id,type){if(!id)return null;const ch=await i.guild.channels.fetch(id).catch(()=>null);if(!ch||ch.guildId!==i.guildId||ch.type!==type)throw Error('Canal ou categoria inválida.');return ch;}
 async function updateSupport(i,cfg){const ch=await i.guild.channels.fetch(cfg.channelId),msg=await ch.messages.fetch(cfg.messageId);if(msg.author.id!==i.client.user.id)throw Error('Painel inválido.');await msg.edit({...supportPanel(i.guild,cfg),attachments:[]});}
@@ -101,12 +111,12 @@ async function settingsAction(i,m,action,a){
  if(action==='selectOption')return show('option',i.values[0]);
  if(action==='settingsrefresh'){await defer(i);await updateSupport(i,c);return reply(i,'Painel público atualizado.');}
  if(action==='editText')return i.showModal(modal('saveText:support','Editar painel',[['title','Título',100,c.title],['description','Descrição',900,c.description,true,true],['rules','Regras',700,c.rules,false,true],['footer','Rodapé',100,c.footer,false]]));
- if(action==='editImages'||action==='settingsbanner')return i.showModal(modal('saveImages:support','Imagens e cor',[['banner','URL HTTPS do banner (opcional)',500,c.bannerUrl,false],['icon','URL HTTPS do emblema (opcional)',500,c.iconUrl,false],['color','Cor hexadecimal',7,c.color]]));
+ if(action==='editImages'||action==='settingsbanner'){const m=new D.ModalBuilder().setCustomId('n41:saveImages:support').setTitle('Imagens e cor');const icon=new D.TextInputBuilder().setCustomId('icon').setLabel('URL HTTPS do emblema (opcional)').setRequired(false).setMaxLength(500).setStyle(D.TextInputStyle.Short);if(c.iconUrl)icon.setValue(c.iconUrl);const colorInput=new D.TextInputBuilder().setCustomId('color').setLabel('Cor hexadecimal').setRequired(true).setMaxLength(7).setStyle(D.TextInputStyle.Short).setValue(c.color);m.addComponents(row(icon),row(colorInput));m.addLabelComponents(new D.LabelBuilder().setLabel('Anexar banner GIF (opcional)').setDescription('Envie o arquivo GIF diretamente. Máximo 6 MB.').setFileUploadComponent(new D.FileUploadBuilder().setCustomId('banner_file').setMinValues(0).setMaxValues(1).setRequired(false)));return i.showModal(m);}
  if(action==='editOpening')return i.showModal(modal('saveOpening:support','Mensagem inicial',[['opening','Mensagem exibida no ticket',700,c.opening,true,true]]));
  if(action==='editGeneral')return i.showModal(modal('saveGeneral:support','Limites e tempos',[['limit','Tickets por membro (1 a 5)',1,c.limit],['delay','Excluir após 0, 5, 10 ou 30 segundos',2,c.deleteDelay],['inactivity','Inatividade em horas (0 = desligado)',3,c.inactivity]]));
  if(action==='addOption'||action==='editOption'){const o=action==='editOption'?opt(c,a):null;if(action==='editOption'&&!o)throw Error('Opção removida.');return i.showModal(modal('saveOption:support:'+(o?.value||'new'),'Editar opção',[['label','Nome',80,o?.label],['emoji','Emoji Unicode (opcional)',32,o?.emoji,false],['description','Descrição',100,o?.description,false]]));}
  if(action==='saveText'){c.title=field(i,'title');c.description=field(i,'description');c.rules=field(i,'rules');c.footer=field(i,'footer');if(!c.title||!c.description)throw Error('Preencha título e descrição.');tab='visual';}
- else if(action==='saveImages'){const hex=field(i,'color');if(!/^#[0-9a-f]{6}$/i.test(hex))throw Error('Use uma cor como #DC2626.');c.bannerUrl=url(field(i,'banner'));c.iconUrl=url(field(i,'icon'));c.color=hex;tab='visual';}
+ else if(action==='saveImages'){const hex=field(i,'color');if(!/^#[0-9a-f]{6}$/i.test(hex))throw Error('Use uma cor como #DC2626.');const attachment=i.fields.getUploadedFiles('banner_file')?.first();if(attachment){await i.deferReply({flags:E});c.bannerUrl=await uploadSupportGif(i,attachment);}c.iconUrl=url(field(i,'icon'));c.color=hex;tab='visual';}
  else if(action==='settingssavebanner'){c.bannerUrl=url(field(i,'url'));tab='visual';}
  else if(action==='saveOpening'){c.opening=field(i,'opening');if(!c.opening)throw Error('Mensagem vazia.');tab='visual';}
  else if(action==='settingsrole'){c.roleIds=await validateRoles(i,i.values);c.roleId=c.roleIds[0]||null;tab='channels';}
