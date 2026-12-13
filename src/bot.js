@@ -643,7 +643,9 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
    const uploaded=await uploadPanelGif(i,'justificativas');
    const customGif=uploaded|| (reset==='padrao'?null:s.justifications.panelVisual.customGif||null);
    s.justifications.panelVisual={title,description,customGif};
-   store.save();siteSync.requestUpdate(client);
+   store.save();
+   try{await siteSync.pushGuildSettings(guild);siteSync.requestUpdate(client,1200);}
+   catch(syncError){console.warn('[Justificativas] Aparência salva no bot, mas a sincronização com o site ficou pendente:',syncError.message);}
    const updated=await refreshJustificationPanel(guild);
    return present(i,ui.justificationConfig(s,updated?'Aparência salva e painel atualizado.':'Aparência salva. Não foi possível atualizar a mensagem publicada; confira as permissões do bot.'));
   }catch(error){console.error('[Upload GIF justificativas]',error);return fail(i,error.message||'Não foi possível atualizar o banner.');}
