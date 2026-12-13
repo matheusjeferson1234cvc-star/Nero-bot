@@ -1,5 +1,7 @@
 'use strict';
 const names=['painelstatus','manutencao','configurarmonitoramento','monitoramento','testemonitoramento','testemetas'];
+// Comandos reservados no servidor oficial não são necessariamente comandos deste módulo.
+const handledNames=['painelstatus','manutencao'];
 const commands=[
  {name:'painelstatus',description:'Publicar ou atualizar o painel oficial de status do Nero',default_member_permissions:'8',options:[{type:7,name:'canal',description:'Canal de texto do painel oficial',required:false,channel_types:[0]}]},
  {name:'manutencao',description:'Alterar o estado de manutenção do Nero',default_member_permissions:'8',options:[{type:3,name:'estado',description:'Ativar ou desativar manutenção',required:true,choices:[{name:'Ativar',value:'on'},{name:'Desativar',value:'off'}]}]},
@@ -31,4 +33,4 @@ function dbStatus(body){
  if(raw===false||['offline','error','unhealthy','down','disconnected','failed'].includes(String(raw).toLowerCase()))return 'offline';
  return 'unknown';
 }
-module.exports={names,commands,official,forGuild,state,dbStatus};
+module.exports={names,handledNames,commands,official,forGuild,state,dbStatus};
