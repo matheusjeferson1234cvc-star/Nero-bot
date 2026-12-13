@@ -371,7 +371,7 @@ async function closeDaily(client){
     if(cfg.resultChannelId&&cfg.lastClosedReportDay!==day){
      const channel=await guild.channels.fetch(cfg.resultChannelId);
      if(!channel?.isTextBased())throw Error('Canal do relatório diário inválido.');
-     const deliveryTypes=cfg.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas'];
+     const deliveryTypes=[...new Set([...(cfg.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']),...entries.map(entry=>String(entry.delivery_type||'Dinheiro sujo'))])];
      const reportEmbeds=[];
      for(const type of deliveryTypes){
       const typed=entries.filter(entry=>String(entry.delivery_type||'Dinheiro sujo')===type);
