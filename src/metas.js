@@ -179,9 +179,9 @@ async function handle(i,client){
    const format=value=>report.money?'R$ '+new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value):new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value)+' unidades';
    return new EmbedBuilder().setColor(0xe32d4d)
     .setTitle('🧪 TESTE • RELATÓRIO DIÁRIO DE '+report.type.toLocaleUpperCase('pt-BR'))
-    .setDescription('**EXEMPLO — NÃO É UMA ENTREGA REAL**\\n📅 Data: '+dayAt()+'\\n🕒 Período: Dia completo (00:00 às 23:59)')
+    .setDescription('**EXEMPLO — NÃO É UMA ENTREGA REAL**\n📅 Data: '+dayAt()+'\n🕒 Período: Dia completo (00:00 às 23:59)')
     .addFields(
-     {name:'👥 ENTREGAS DO DIA',value:report.items.map(item=>'**'+item[0]+'** (ID '+item[1]+') — '+format(item[2])).join('\\n')},
+     {name:'👥 ENTREGAS DO DIA',value:report.items.map(item=>'**'+item[0]+'** (ID '+item[1]+') — '+format(item[2])).join('\n')},
      {name:'📊 TOTAL GERAL',value:'**'+format(total)+'**'}
     ).setFooter({text:'NERO BOT • TESTE DE FORMATAÇÃO'});
   });
@@ -393,15 +393,15 @@ async function closeDaily(client){
       const lines=typed.map(entry=>'**'+safe(entry.display_name||'Membro')+'** — '+format(Number(entry.quantity||0)));
       const pages=[];let current=[];
       for(const line of lines){
-       const candidate=[...current,line].join('\\n');
-       if(candidate.length>900&&current.length){pages.push(current.join('\\n'));current=[line];}
+       const candidate=[...current,line].join('\n');
+       if(candidate.length>900&&current.length){pages.push(current.join('\n'));current=[line];}
        else current.push(line);
       }
-      if(current.length)pages.push(current.join('\\n'));
+      if(current.length)pages.push(current.join('\n'));
       for(let page=0;page<pages.length;page++){
        const embed=new EmbedBuilder().setColor(0xe32d4d)
         .setTitle('📊 RELATÓRIO DIÁRIO • '+safe(type).slice(0,170)+(pages.length>1?' • PARTE '+(page+1)+'/'+pages.length:''))
-        .setDescription('📅 **Data:** '+day+'\\n🕒 **Período:** Dia completo (00:00 às 23:59)')
+        .setDescription('📅 **Data:** '+day+'\n🕒 **Período:** Dia completo (00:00 às 23:59)')
         .addFields(
          {name:'👥 Entregas do dia',value:pages[page]||'—',inline:false},
          ...(page===0?[{name:money?'💵 Total geral':'📦 Total geral de materiais',value:'**'+format(total)+'**',inline:false}]:[])
