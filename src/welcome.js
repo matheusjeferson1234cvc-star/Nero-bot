@@ -59,7 +59,7 @@ function modal(kind,action,v){
  const m=new D.ModalBuilder().setCustomId('wel:save'+action+':'+kind).setTitle(action==='message'?'Editar mensagem':'Configurar visual');
  const field=(id,label,value,max,required=true,paragraph=false)=>{const t=new D.TextInputBuilder().setCustomId(id).setLabel(label).setStyle(paragraph?D.TextInputStyle.Paragraph:D.TextInputStyle.Short).setMaxLength(max).setRequired(required);if(value)t.setValue(value);return row(t);};
  if(action==='message')m.addComponents(field('title','Título',v.title,100),field('message','Mensagem (variáveis no painel)',v.message,1000,true,true));
- else m.addComponents(field('color','Cor hexadecimal',v.color,7),field('gif','Link HTTPS direto do GIF (opcional)',v.gif,500,false));
+ else{m.addComponents(field('color','Cor hexadecimal',v.color,7));m.addLabelComponents(new D.LabelBuilder().setLabel('Anexar banner GIF (opcional)').setDescription('Envie o GIF direto pelo Discord. Máximo 6 MB.').setFileUploadComponent(new D.FileUploadBuilder().setCustomId('gif_file').setMinValues(0).setMaxValues(1).setRequired(false)));}
  return m;
 }
 function save(g,kind,patch,client){const cfg=normalizeWelcome(g.settings.welcome);g.settings.welcome=normalizeWelcome({...cfg,[kind]:{...cfg[kind],...patch}});g.welcomeEditedRevision=g.siteConfigRevision||0;store.save();require('./site-sync').requestUpdate(client);}
@@ -81,7 +81,7 @@ async function handle(i){
  else if(action==='toggle')patch={enabled:!v.enabled};
  else if(action==='avatar'||action==='banner')patch={[action]:!v[action]};
  else if(action==='savemessage')patch={title:i.fields.getTextInputValue('title'),message:i.fields.getTextInputValue('message')};
- else if(action==='savevisual')patch={color:i.fields.getTextInputValue('color'),gif:i.fields.getTextInputValue('gif')||null};
+ else if(action==='savevisual'){const attachment=i.fields.getUploadedFiles('gif_file')?.first();let gif=v.gif||null;if(attachment){await i.deferReply({flags:MessageFlags.Ephemeral});if(attachment.size>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');if(attachment.contentType&&attachment.contentType.toLowerCase()!=='image/gif')throw Error('Anexe um arquivo GIF válido.');const downloaded=await fetch(attachment.url,{signal:AbortSignal.timeout(20000)});if(!downloaded.ok)throw Error('Falha ao baixar GIF do Discord (HTTP '+downloaded.status+').');const bytes=Buffer.from(await downloaded.arrayBuffer());if(!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo não é um GIF válido.');const base=String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim().replace(/\\/+$/,'').replace(/\\/api$/i,'');const secret=String(process.env.BOT_SYNC_SECRET||'').trim();if(!base||!secret)throw Error('Integração NERO SITE não configurada na Discloud.');const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose:'boas-vindas-'+kind}),signal:AbortSignal.timeout(35000)});const result=await response.json().catch(()=>({}));if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar GIF (HTTP '+response.status+').');gif=result.url;}patch={color:i.fields.getTextInputValue('color'),gif};}
  else throw Error('Ação inválida.');
  save(g,kind,patch,i.client);
  if(i.isModalSubmit())await i.reply(panel(g,kind));else await i.update({...panel(g,kind),flags:MessageFlags.IsComponentsV2});
