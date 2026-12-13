@@ -234,7 +234,7 @@ async function handle(i,client){
   const attachment=uploaded?.first();
   if(!name||!rpId||!Number.isInteger(quantity)||quantity<1||quantity>99999||description.length<5)return i.editReply('Preencha nome, ID RP, uma quantidade válida e uma descrição.');
   if(!attachment)return i.editReply('Anexe uma imagem no campo de comprovante antes de enviar.');
-  const isImage=String(attachment.contentType||'').startsWith('image/')||/\\.(png|jpe?g|gif|webp)$/i.test(String(attachment.name||''));
+  const isImage=String(attachment.contentType||'').startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(String(attachment.name||''));
   if(!isImage)return i.editReply('O comprovante precisa ser uma imagem PNG, JPG, GIF ou WEBP.');
   if(Number(attachment.size||0)>8*1024*1024)return i.editReply('A imagem deve ter no máximo 8 MB.');
   const config=(await request(i.guildId)).config||{};
@@ -242,15 +242,19 @@ async function handle(i,client){
   if(!(config.participantRoles||[]).some(r=>participant.roles.cache.has(r)))return i.editReply('Seu usuário não possui um dos cargos participantes configurados.');
   const today=dayAt();
   const saved=await request(i.guildId,'POST',{action:'submit',userId:i.user.id,displayName:name,rpId,quantity,description,evidenceUrl:attachment.url,day:today});
-  const review=await i.guild.channels.fetch(config.reviewChannelId).catch(()=>null);
-  if(review?.isTextBased()){
-   const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\\n**Nome:** '+safe(name)+'\\n**ID RP:** '+safe(rpId)+'\\n**Quantidade:** '+quantity+'\\n**Descrição:** '+safe(description)).setImage(attachment.url).addFields({name:'📅 Data de referência',value:today,inline:true},{name:'🕛 Ciclo',value:'00:00 às 00:00 (Brasília)',inline:true}).setFooter({text:'NERO BOT • Comprovante recebido'});
-   const reviewPost=await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});
-   await request(i.guildId,'POST',{action:'review-message',submissionId:saved.id,channelId:review.id,messageId:reviewPost.id});
-  }
+  let reviewQueued=false;
+  try{
+   const review=await i.guild.channels.fetch(config.reviewChannelId).catch(()=>null);
+   if(review?.isTextBased()){
+    const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\n**Nome:** '+safe(name)+'\n**ID RP:** '+safe(rpId)+'\n**Quantidade:** '+quantity+'\n**Descrição:** '+safe(description)).setImage(attachment.url).addFields({name:'📅 Data de referência',value:today,inline:true},{name:'🕛 Ciclo',value:'00:00 às 00:00 (Brasília)',inline:true}).setFooter({text:'NERO BOT • Comprovante recebido'});
+    const reviewPost=await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});
+    reviewQueued=true;
+    await request(i.guildId,'POST',{action:'review-message',submissionId:saved.id,channelId:review.id,messageId:reviewPost.id});
+   }
+  }catch(e){console.error('[Metas] Registro salvo, mas não foi possível publicar a análise:',e.message);}
   const receipt=new EmbedBuilder().setColor(0x22c55e).setTitle('📨 COMPROVANTE DE META RECEBIDO').setDescription('Seu registro foi recebido pelo **Nero Bot** e enviado para análise. Você receberá outra mensagem quando a equipe decidir.').addFields({name:'👤 Membro',value:safe(name),inline:true},{name:'🆔 ID RP',value:safe(rpId),inline:true},{name:'📦 Quantidade',value:String(quantity),inline:true},{name:'📅 Data',value:today,inline:true},{name:'📝 Meta registrada',value:safe(description).slice(0,1024)}).setImage(attachment.url).setFooter({text:'NERO BOT • Metas diárias'});
   let dmSent=false;try{await i.user.send({embeds:[receipt]});dmSent=true;}catch{}
-  return i.editReply('✅ Comprovante enviado para análise.'+(dmSent?' Uma confirmação completa também foi enviada ao seu PV.':' Não consegui enviar a confirmação no PV; confira se suas mensagens privadas estão abertas.'));
+  return i.editReply('✅ Comprovante registrado.'+(reviewQueued?' Foi encaminhado para análise.':' ⚠️ O registro foi salvo, mas não consegui publicar no canal de análise; a equipe pode revisar pelo painel do site.')+(dmSent?' Uma confirmação completa também foi enviada ao seu PV.':' Não consegui enviar a confirmação no PV; confira se suas mensagens privadas estão abertas.'));
  }
  if(i.isButton()&&/^metas:(approve|reject):/.test(i.customId)){
   const [,action,submissionId]=i.customId.split(':');
