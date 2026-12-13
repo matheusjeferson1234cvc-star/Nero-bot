@@ -380,15 +380,30 @@ async function closeDaily(client){
       const pendingType=typed.filter(entry=>entry.status==='pending');
       const rejectedType=typed.filter(entry=>entry.status==='rejected');
       const total=typed.reduce((sum,entry)=>sum+Number(entry.quantity||0),0);
-      const lines=list=>list.length?list.map(entry=>'**'+safe(entry.display_name||'Membro')+'** (ID '+safe(entry.rp_id||'—')+') — '+Number(entry.quantity||0)).join('\n').slice(0,3900):'—';
-      reportEmbeds.push(new EmbedBuilder().setColor(0xe32d4d).setTitle('📊 RELATÓRIO DIÁRIO • '+safe(type).slice(0,200))
-       .setDescription('**Data:** '+day+'\nFechamento: 00:00 às 00:00 (horário de Brasília).')
-       .addFields(
-        {name:'✅ Entregas aprovadas ('+approvedType.length+')',value:lines(approvedType),inline:false},
-        {name:'⏳ Aguardando análise ('+pendingType.length+')',value:lines(pendingType),inline:false},
-        {name:'❌ Reprovadas ('+rejectedType.length+')',value:lines(rejectedType),inline:false},
-        {name:'📦 Total registrado',value:String(total),inline:true}
-       ).setFooter({text:'NERO BOT • Metas diárias • '+day}));
+      const chunks=list=>{
+       if(!list.length)return ['—'];
+       const pages=[];let current=[];
+       for(const entry of list){
+        const line='**'+safe(entry.display_name||'Membro')+'** (ID '+safe(entry.rp_id||'—')+') — '+Number(entry.quantity||0);
+        const candidate=[...current,line].join('\\n');
+        if(candidate.length>900&&current.length){pages.push(current.join('\\n'));current=[line];}
+        else current.push(line);
+       }
+       if(current.length)pages.push(current.join('\\n'));
+       return pages;
+      };
+      const approvedPages=chunks(approvedType),pendingPages=chunks(pendingType),rejectedPages=chunks(rejectedType);
+      const pageCount=Math.max(approvedPages.length,pendingPages.length,rejectedPages.length);
+      for(let page=0;page<pageCount;page++){
+       reportEmbeds.push(new EmbedBuilder().setColor(0xe32d4d).setTitle('📊 RELATÓRIO DIÁRIO • '+safe(type).slice(0,170)+(pageCount>1?' • PARTE '+(page+1)+'/'+pageCount:'' ))
+        .setDescription('**Data:** '+day+'\\nFechamento: 00:00 às 00:00 (horário de Brasília).')
+        .addFields(
+         {name:'✅ Entregas aprovadas ('+approvedType.length+')',value:approvedPages[page]||'—',inline:false},
+         {name:'⏳ Aguardando análise ('+pendingType.length+')',value:pendingPages[page]||'—',inline:false},
+         {name:'❌ Reprovadas ('+rejectedType.length+')',value:rejectedPages[page]||'—',inline:false},
+         ...(page===0?[{name:'📦 Total registrado',value:String(total),inline:true}]:[])
+        ).setFooter({text:'NERO BOT • Metas diárias • '+day}));
+      }
      }
      for(const reportEmbed of reportEmbeds)await channel.send({embeds:[reportEmbed],allowedMentions:{users:participants.map(m=>m.id)}});
      const summary=new EmbedBuilder().setColor(0x64748b).setTitle('📈 RESUMO GERAL • '+day)
