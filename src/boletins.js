@@ -42,6 +42,7 @@ async function handle(i){
   if(action==='editdetails'){const d=draft(i);if(!d)return reply(i,{content:'Formulário expirado. Comece novamente pelo painel.'});return i.showModal(d.type==='BP'?ui.prisonDetailsModal():ui.vehicleSecondModal());}
   if(action==='confirm'){const d=draft(i);if(!d)return reply(i,{content:'Formulário expirado. Comece novamente.'});if(!(await allowed(i,d.type)))return reply(i,{content:'Você não possui mais o cargo autorizado para este formulário.'});if(d.type==='BP'){const x=data.calculate(d.selected,'reduced',d.quantities||{});const body='## 👤 PESSOA PRESA\n**Nome RP:** '+safe(d.person)+'\n**ID do personagem:** '+safe(d.personId)+'\n\n---\n## 👮 POLICIAIS ENVOLVIDOS\n'+safe(d.officers)+'\n\n---\n## 📍 DADOS DA OCORRÊNCIA\n**Local:** '+safe(d.location)+'\n**Data e horário:** '+safe(d.occurredAt)+'\n\n---\n## 📚 ARTIGOS E PENALIDADES\n'+calcText(x)+'\n\n---\n## 📦 MATERIAIS APREENDIDOS\n'+safe(d.items||'Nenhum item informado')+'\n\n---\n## 📝 RELATO DA OCORRÊNCIA\n'+safe(d.description)+'\n\n---\n## 📸 EVIDÊNCIAS\n'+(d.images||[]).length+' imagem(ns) anexada(s).';return publish(i,'BP','📄 BOLETIM DE PRISÃO',body,d.images||[]);}const v=d.vehicle;const body='## 👤 PROPRIETÁRIO DO VEÍCULO\n**Nome RP:** '+safe(v.owner)+'\n**ID do personagem:** '+safe(v.ownerId)+'\n\n---\n## 🚘 IDENTIFICAÇÃO DO VEÍCULO\n**Modelo:** '+safe(v.model)+'\n**Placa:** '+safe(v.plate)+'\n**Cor:** '+safe(v.color)+'\n\n---\n## 👮 AGENTES ENVOLVIDOS\n'+safe(d.officers)+'\n\n---\n## 📍 DADOS DA APREENSÃO\n**Local:** '+safe(d.location)+'\n**Motivo:** '+safe(d.reason)+'\n\n---\n## 📝 RELATO E OBSERVAÇÕES\n'+safe(d.notes)+'\n\n---\n## 📸 EVIDÊNCIAS\n'+(d.images||[]).length+' imagem(ns) anexada(s).';return publish(i,'AV','🚘 BOLETIM DE APREENSÃO DE VEÍCULO',body,d.images||[]);}
   if(action==='cancel'){drafts.delete(key(i));return i.update(ui.output('❌ FORMULÁRIO CANCELADO','Nenhum boletim foi publicado.'));}
+  if(action==='banner'){if(!admin(i))return reply(i,{content:'Somente administradores podem alterar o banner.'});return i.showModal(ui.bannerModal());}
   if(action==='config'){if(!admin(i))return reply(i,{content:'Somente administradores podem configurar.'});return reply(i,ui.config(s));}
     if(action==='history'){if(!admin(i))return reply(i,{content:'Somente administradores podem consultar o histórico.'});return reply(i,ui.history(s.records));}
  }
@@ -52,6 +53,17 @@ async function handle(i){
   if(action==='role'){if(!admin(i))return reply(i,{content:'Somente administradores podem configurar.'});if(arg==='vehicle')s.vehicleRoleId=i.values[0];else s.prisonRoleId=i.values[0];store.save();return i.update(ui.config(s));}
  }
  if(i.isModalSubmit()){
+  if(action==='banner-submit'){
+   if(!admin(i))return reply(i,{content:'Somente administradores podem alterar o banner.'});
+   const attachment=i.fields.getUploadedFiles('bannerFile')?.first();
+   const reset=i.fields.getTextInputValue('reset').trim().toLowerCase();
+   if(!attachment&&reset!=='padrao')return reply(i,{content:'Anexe um GIF ou digite PADRAO para restaurar o banner original.'});
+   if(attachment&&(attachment.size>6*1024*1024||(attachment.contentType&&!attachment.contentType.toLowerCase().startsWith('image/'))))return reply(i,{content:'Anexe uma imagem válida de até 6 MB.'});
+   s.bannerUrl=attachment?attachment.url:null;store.save();
+   try{await refreshPanel(i.guild);}catch(error){console.error('[Boletins] Falha ao atualizar painel visual:',error.message);return reply(i,{content:'✅ Banner salvo. Não consegui atualizar a mensagem publicada; confira as permissões do bot.'});}
+   return reply(i,{content:'✅ Banner da Central de Boletins atualizado.'});
+  }
+
   if(action==='identity'){const d=draft(i);if(!d||d.type!=='BP')return reply(i,{content:'Formulário expirado. Comece novamente.'});d.person=i.fields.getTextInputValue('person');d.personId=i.fields.getTextInputValue('personId');d.location=i.fields.getTextInputValue('location');d.occurredAt=i.fields.getTextInputValue('occurredAt');d.officers=selectedMembers(i);return reply(i,ui.articleForm(d));}
   if(action==='prisondetails'){const d=draft(i);if(!d||d.type!=='BP'||!d.selected.length)return reply(i,{content:'Formulário expirado. Comece novamente.'});d.description=i.fields.getTextInputValue('description');d.items=i.fields.getTextInputValue('items');d.quantities=quantitiesFrom(d.items);d.images=imagesFrom(i);return i.update(ui.review('BP',d));}
   if(action==='vehiclefirst'){const d=draft(i);if(!d||d.type!=='AV')return reply(i,{content:'Formulário expirado. Comece novamente.'});d.vehicle={owner:i.fields.getTextInputValue('owner'),ownerId:i.fields.getTextInputValue('ownerId'),model:i.fields.getTextInputValue('model'),plate:i.fields.getTextInputValue('plate'),color:i.fields.getTextInputValue('color')};d.stage='second';return reply(i,ui.vehicleContinue());}
