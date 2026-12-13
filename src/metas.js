@@ -13,7 +13,6 @@ const command=new SlashCommandBuilder().setName('painelmetas').setDescription('P
 const id=v=>/^\d{15,25}$/.test(String(v||''));
 const dayAt=(date=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 const yesterday=()=>{const d=new Date(dayAt()+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
-const isMidnightWindow=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.hour==='00'&&Number(v.minute)<=1};
 const centralApiUrl=()=>String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim();
 const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
 const api=()=>apiBase(centralApiUrl())+'/api/metas';
@@ -278,71 +277,81 @@ async function handle(i,client){
  }
  return false;
 }
+const addDays=(day,amount)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+amount);return d.toISOString().slice(0,10);};
 async function closeDaily(client){
- if(!isMidnightWindow())return;
+ const lastDay=addDays(dayAt(),-1);
  for(const guild of client.guilds.cache.values()){
   if(closing.has(guild.id))continue;
   closing.add(guild.id);
   try{
-   const data=await request(guild.id),cfg=data.config||{},day=yesterday();
-   if(cfg.lastClosedDay===day)continue;
+   const data=await request(guild.id),cfg=data.config||{};
+   let firstDay=cfg.lastClosedDay?addDays(cfg.lastClosedDay,1):lastDay;
+   const earliest=addDays(lastDay,-29);
+   if(firstDay<earliest)firstDay=earliest;
+   if(firstDay>lastDay)continue;
    const participants=(await guild.members.fetch()).filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
-   const entries=(data.submissions||[]).filter(s=>s.day===day);
-   const approvedIds=new Set(entries.filter(s=>s.status==='approved').map(s=>s.user_id));
-   const pendingIds=new Set(entries.filter(s=>s.status==='pending').map(s=>s.user_id));
-   const rejectedIds=new Set(entries.filter(s=>s.status==='rejected').map(s=>s.user_id));
-   const submittedIds=new Set(entries.map(s=>s.user_id));
-   const approved=participants.filter(m=>approvedIds.has(m.id));
-   const pending=participants.filter(m=>pendingIds.has(m.id));
-   const rejected=participants.filter(m=>rejectedIds.has(m.id));
-   const missing=participants.filter(m=>!submittedIds.has(m.id));
-   const delivered=participants.filter(m=>submittedIds.has(m.id));
-   const notDelivered=participants.filter(m=>!submittedIds.has(m.id));
-   const mention=list=>list.length?list.map(m=>'<@'+m.id+'>').join('\\n'):'—';
-   const listValue=list=>{
-    if(!list.length)return '—';
-    const lines=[];let size=0;
-    for(const member of list){const line='<@'+member.id+'>';if(size+line.length+1>950)break;lines.push(line);size+=line.length+1;}
-    if(lines.length<list.length)lines.push('… e mais '+(list.length-lines.length));
-    return lines.join('\\n');
-   };
-   if(cfg.autoLogChannelId){
-    const auto=await guild.channels.fetch(cfg.autoLogChannelId);
-    if(!auto?.isTextBased())throw Error('Canal de autolog inválido.');
-    const cards=entries.map(entry=>{
-     const member=participants.get(entry.user_id);
-     const responsible=String(cfg.responsibleUserId||'');
-     const card=new EmbedBuilder().setColor(entry.status==='approved'?0x22c55e:entry.status==='rejected'?0xef4444:0xf59e0b)
-      .setTitle(entry.status==='approved'?'✅ META APROVADA':entry.status==='rejected'?'❌ META REPROVADA':'⏳ META PENDENTE')
+   const allEntries=data.submissions||[];
+   for(let day=firstDay;day<=lastDay;day=addDays(day,1)){
+    if(cfg.lastClosedDay===day)continue;
+    const entries=allEntries.filter(s=>s.day===day);
+    const approvedIds=new Set(entries.filter(s=>s.status==='approved').map(s=>s.user_id));
+    const pendingIds=new Set(entries.filter(s=>s.status==='pending').map(s=>s.user_id));
+    const rejectedIds=new Set(entries.filter(s=>s.status==='rejected').map(s=>s.user_id));
+    const submittedIds=new Set(entries.map(s=>s.user_id));
+    const approved=participants.filter(m=>approvedIds.has(m.id));
+    const pending=participants.filter(m=>pendingIds.has(m.id));
+    const rejected=participants.filter(m=>rejectedIds.has(m.id));
+    const missing=participants.filter(m=>!submittedIds.has(m.id));
+    const listValue=list=>{
+     if(!list.length)return '—';
+     const lines=[];let size=0;
+     for(const member of list){const line='<@'+member.id+'>';if(size+line.length+1>950)break;lines.push(line);size+=line.length+1;}
+     if(lines.length<list.length)lines.push('… e mais '+(list.length-lines.length));
+     return lines.join('\n');
+    };
+    if(cfg.autoLogChannelId&&cfg.lastClosedLogDay!==day){
+     const auto=await guild.channels.fetch(cfg.autoLogChannelId);
+     if(!auto?.isTextBased())throw Error('Canal de autolog inválido.');
+     const cards=entries.map(entry=>{
+      const member=participants.get(entry.user_id);
+      const responsible=String(cfg.responsibleUserId||'');
+      const card=new EmbedBuilder().setColor(entry.status==='approved'?0x22c55e:entry.status==='rejected'?0xef4444:0xf59e0b)
+       .setTitle(entry.status==='approved'?'✅ META APROVADA':entry.status==='rejected'?'❌ META REPROVADA':'⏳ META PENDENTE')
+       .addFields(
+        {name:'👤 Nome',value:String(entry.display_name||member?.displayName||'Membro').slice(0,256),inline:true},
+        {name:'🆔 ID',value:String(entry.rp_id||'—').slice(0,100),inline:true},
+        {name:'💬 Discord',value:'<@'+entry.user_id+'>',inline:true},
+        {name:'📦 Quantidade',value:String(entry.quantity??'—'),inline:true},
+        {name:'🛡️ Responsável',value:responsible?'<@'+responsible+'>':'Não configurado',inline:true},
+        {name:'📝 Descrição',value:String(entry.description||'—').slice(0,1024),inline:false}
+       ).setFooter({text:'NERO BOT • Log de metas • '+day});
+      if(entry.evidence_url&&/^https:\/\//i.test(entry.evidence_url))card.setImage(entry.evidence_url);
+      return card;
+     });
+     if(cards.length)for(let start=0;start<cards.length;start+=10)await auto.send({embeds:cards.slice(start,start+10),allowedMentions:{users:[...new Set([...participants.map(m=>m.id),...(cfg.responsibleUserId?[cfg.responsibleUserId]:[])])] }});
+     const marked=await request(guild.id,'POST',{action:'closed',day,stage:'autolog'});
+     Object.assign(cfg,marked.config||{});
+    }
+    if(cfg.resultChannelId&&cfg.lastClosedReportDay!==day){
+     const channel=await guild.channels.fetch(cfg.resultChannelId);
+     if(!channel?.isTextBased())throw Error('Canal do relatório diário inválido.');
+     const embed=new EmbedBuilder().setColor(0xe32d4d).setTitle('📊 RESULTADO DAS METAS • '+day)
+      .setDescription('Fechamento do ciclo diário: **00:00 até 00:00 (horário de Brasília)**.')
       .addFields(
-       {name:'👤 Nome',value:String(entry.display_name||member?.displayName||'Membro').slice(0,256),inline:true},
-       {name:'🆔 ID',value:String(entry.rp_id||'—').slice(0,100),inline:true},
-       {name:'💬 Discord',value:'<@'+entry.user_id+'>',inline:true},
-       {name:'📦 Quantidade',value:String(entry.quantity??'—'),inline:true},
-       {name:'🛡️ Responsável',value:responsible?'<@'+responsible+'>':'Não configurado',inline:true},
-       {name:'📝 Descrição',value:String(entry.description||'—').slice(0,1024),inline:false}
-      ).setFooter({text:'NERO BOT • Log de metas • '+day});
-     if(entry.evidence_url&&/^https:\/\//i.test(entry.evidence_url))card.setImage(entry.evidence_url);
-     return card;
-    });
-    if(cards.length)for(let start=0;start<cards.length;start+=10)await auto.send({embeds:cards.slice(start,start+10),allowedMentions:{users:[...new Set([...participants.map(m=>m.id),...(cfg.responsibleUserId?[cfg.responsibleUserId]:[])])] }});
+       {name:'✅ Aprovadas ('+approved.length+')',value:listValue(approved),inline:false},
+       {name:'⏳ Aguardando análise ('+pending.length+')',value:listValue(pending),inline:false},
+       {name:'❌ Reprovadas ('+rejected.length+')',value:listValue(rejected),inline:false},
+       {name:'📭 Não enviaram ('+missing.length+')',value:listValue(missing),inline:false}
+      ).setFooter({text:'NERO BOT • Publicação automática à meia-noite'});
+     await channel.send({embeds:[embed],allowedMentions:{users:participants.map(m=>m.id)}});
+     const marked=await request(guild.id,'POST',{action:'closed',day,stage:'report'});
+     Object.assign(cfg,marked.config||{});
+    }
+    const completed=await request(guild.id,'POST',{action:'closed',day,stage:'complete'});
+    Object.assign(cfg,completed.config||{});
    }
-   if(cfg.resultChannelId){
-    const channel=await guild.channels.fetch(cfg.resultChannelId);
-    if(!channel?.isTextBased())throw Error('Canal do relatório diário inválido.');
-    const embed=new EmbedBuilder().setColor(0xe32d4d).setTitle('📊 RESULTADO DAS METAS • '+day)
-     .setDescription('Fechamento do ciclo diário: **00:00 até 00:00 (horário de Brasília)**.')
-     .addFields(
-      {name:'✅ Aprovadas ('+approved.length+')',value:listValue(approved),inline:false},
-      {name:'⏳ Aguardando análise ('+pending.length+')',value:listValue(pending),inline:false},
-      {name:'❌ Reprovadas ('+rejected.length+')',value:listValue(rejected),inline:false},
-      {name:'📭 Não enviaram ('+missing.length+')',value:listValue(missing),inline:false}
-     ).setFooter({text:'NERO BOT • Publicação automática à meia-noite'});
-    await channel.send({embeds:[embed],allowedMentions:{users:participants.map(m=>m.id)}});
-   }
-   await request(guild.id,'POST',{action:'closed',day});
   }catch(e){console.error('[Metas] Fechamento diário '+guild.id+':',e.message)}
-  finally{closing.delete(guild.id);}
+  finally{closing.delete(guild.id)}
  }
 }
 let panelSyncRunning=false;
