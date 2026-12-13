@@ -88,7 +88,7 @@ const draftKey=i=>i.guildId+':'+i.user.id;
 function settingsModal(){
  const m=new ModalBuilder().setCustomId('metas:banner').setTitle('Banner do painel');
  const upload=new FileUploadBuilder().setCustomId('bannerFile').setMinValues(0).setMaxValues(1).setRequired(false);
- const reset=new TextInputBuilder().setCustomId('reset').setLabel('Digite PADRAO para restaurar o banner').setStyle(TextInputStyle.Short).setMaxLength(20).setRequired(false);
+ const reset=new TextInputBuilder().setCustomId('reset').setStyle(TextInputStyle.Short).setMaxLength(20).setRequired(false);
  return m.addLabelComponents(
   new LabelBuilder().setLabel('Anexar novo banner GIF').setDescription('Envie o GIF diretamente aqui. Máximo 6 MB.').setFileUploadComponent(upload),
   new LabelBuilder().setLabel('Restaurar padrão (opcional)').setTextInputComponent(reset)
