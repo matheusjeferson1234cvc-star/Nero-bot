@@ -372,9 +372,9 @@ async function syncPanels(client){
  }finally{panelSyncRunning=false;}
 }
 function install(client){
- const timer=setInterval(()=>closeDaily(client).catch(e=>console.error('[Metas]',e.message)),30000);timer.unref?.();
+ const timer=setInterval(()=>closeDaily(client).catch(e=>console.error('[Metas]',e.message)),5*60*1000);timer.unref?.();
  // Atualiza os painéis já publicados em todos os servidores logo após o login.
- ready.register(client,()=>syncPanels(client).catch(e=>console.error('[Metas] Sincronização inicial dos painéis:',e.message)));
+ ready.register(client,()=>{closeDaily(client).catch(e=>console.error('[Metas] Retomada do fechamento diário:',e.message));syncPanels(client).catch(e=>console.error('[Metas] Sincronização inicial dos painéis:',e.message));});
  const panelTimer=setInterval(()=>syncPanels(client).catch(e=>console.error('[Metas] Sincronização visual:',e.message)),60000);panelTimer.unref?.();
 }
 module.exports={command,commands:[command],handle,install,panel,apiBase};
