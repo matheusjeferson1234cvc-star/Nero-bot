@@ -1,13 +1,14 @@
 'use strict';
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
- ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder,FileUploadBuilder,LabelBuilder,
+ ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder,FileUploadBuilder,LabelBuilder,StringSelectMenuBuilder,
  ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,RoleSelectMenuBuilder,ChannelSelectMenuBuilder,SectionBuilder,ThumbnailBuilder,
  MediaGalleryBuilder,MediaGalleryItemBuilder,MessageFlags,ChannelType
 }=require('discord.js');
 const path=require('node:path');
 const ready=require('./ready');
 const sharp=require('sharp');
+const testCommand=new SlashCommandBuilder().setName('testemetas').setDescription('Publicar um exemplo de relatório diário de metas (somente servidor oficial Nero)').setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 const command=new SlashCommandBuilder().setName('painelmetas').setDescription('Publicar o painel diário de metas')
  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 const id=v=>/^\d{15,25}$/.test(String(v||''));
@@ -67,18 +68,19 @@ async function panel(config={},guild=null){
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
  return {components:[container],flags:MessageFlags.IsComponentsV2,...(files.length?{files}:{})};
 }
-function registerModal(){
+function registerModal(config={}){
  const m=new ModalBuilder().setCustomId('metas:submit').setTitle('Registrar meta diária');
  const name=new TextInputBuilder().setCustomId('name').setPlaceholder('Como seu nome deve aparecer?').setStyle(TextInputStyle.Short).setMaxLength(90).setRequired(true);
  const rpId=new TextInputBuilder().setCustomId('rpId').setPlaceholder('Seu ID no jogo').setStyle(TextInputStyle.Short).setMaxLength(80).setRequired(true);
  const quantity=new TextInputBuilder().setCustomId('quantity').setPlaceholder('Quantidade realizada').setStyle(TextInputStyle.Short).setMaxLength(5).setRequired(true);
- const description=new TextInputBuilder().setCustomId('description').setPlaceholder('Descreva o que você realizou hoje').setStyle(TextInputStyle.Paragraph).setMaxLength(1200).setRequired(true);
+ const deliveryTypes=Array.isArray(config.deliveryTypes)?config.deliveryTypes:['Dinheiro sujo','Materiais','Outras entregas'];
+ const delivery=new StringSelectMenuBuilder().setCustomId('deliveryType').setPlaceholder('Escolha o tipo de entrega').setMinValues(1).setMaxValues(1).addOptions(deliveryTypes.slice(0,5).map(value=>({label:String(value).slice(0,100),value:String(value)})));
  const evidence=new FileUploadBuilder().setCustomId('evidence').setMinValues(1).setMaxValues(1).setRequired(true);
  return m.addLabelComponents(
   new LabelBuilder().setLabel('Nome do membro').setTextInputComponent(name),
   new LabelBuilder().setLabel('ID RP / personagem').setTextInputComponent(rpId),
   new LabelBuilder().setLabel('Quantidade').setDescription('Informe a quantidade entregue.').setTextInputComponent(quantity),
-  new LabelBuilder().setLabel('Descrição da meta').setTextInputComponent(description),
+  new LabelBuilder().setLabel('Tipo de entrega').setStringSelectMenuComponent(delivery),
   new LabelBuilder().setLabel('Imagem do comprovante').setDescription('Anexe uma imagem para comprovar sua meta.').setFileUploadComponent(evidence)
  );
 }
@@ -101,6 +103,7 @@ function settingsPayload(config){
   '**🧾 Autolog:** '+channelText(config.autoLogChannelId)+'\n' +
   '**📊 Resultado diário:** '+channelText(config.resultChannelId)+'\n' +
   '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
+  '**📦 Tipos de entrega:** '+(config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join(' • ')+'\n' +
   '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')+'\n' +
   '**🎞️ GIF do painel:** '+(config.gifUrl?'Personalizado':'Não configurado')+'\n' +
   '**💾 Salvamento:** '+(config.saveStatus||'As alterações serão salvas automaticamente.')
@@ -119,6 +122,7 @@ function settingsPayload(config){
  c.addActionRowComponents(new ActionRowBuilder().addComponents(channelSelect('metas:cfg:review','Selecionar canal de análise')));
  c.addSeparatorComponents(new SeparatorBuilder());
  c.addActionRowComponents(row(
+  btn('metas:cfg:types','Tipos de entrega',ButtonStyle.Secondary,'📦'),
   btn('metas:cfg:banner','Alterar banner',ButtonStyle.Secondary,'🖼️'),
   btn('metas:cfg:cancel','Fechar',ButtonStyle.Secondary,'✖️')
  ));
@@ -161,8 +165,19 @@ async function publish(i){
 }
 async function handle(i,client){
  if(!i.inGuild())return false;
+ if(i.isChatInputCommand()&&i.commandName==='testemetas'){
+  if(!process.env.NERO_OFFICIAL_GUILD_ID||i.guildId!==String(process.env.NERO_OFFICIAL_GUILD_ID).trim())return i.reply({content:'Este comando de teste está disponível somente no servidor oficial do NERO.',flags:MessageFlags.Ephemeral});
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem executar o teste.',flags:MessageFlags.Ephemeral});
+  const cfg=(await request(i.guildId)).config||{};const channel=await i.guild.channels.fetch(cfg.resultChannelId).catch(()=>null);
+  if(!channel?.isTextBased())return i.reply({content:'Configure primeiro o canal de resultado diário nas configurações de Metas.',flags:MessageFlags.Ephemeral});
+  const types=cfg.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas'];
+  const demo=[['Cetus','996',50000],['João','125',30000],['Pedro','456',20000]];
+  const embeds=types.slice(0,5).map((type,index)=>{const sample=demo.slice(0,index===0?3:index===1?2:1);return new EmbedBuilder().setColor(0xe32d4d).setTitle('🧪 TESTE • '+safe(type)).setDescription('**RELATÓRIO DE EXEMPLO — NÃO É UMA ENTREGA REAL**\nData: '+dayAt()).addFields({name:'Membros',value:sample.map(x=>'**'+x[0]+'** (ID '+x[1]+') — '+(x[2]/(index+1))).join('\n')},{name:'Total de exemplo',value:String(sample.reduce((sum,x)=>sum+x[2]/(index+1),0))}).setFooter({text:'NERO BOT • TESTE DE FORMATAÇÃO'});});
+  await channel.send({embeds,allowedMentions:{parse:[]}});
+  return i.reply({content:'✅ Relatórios de teste publicados em <#'+channel.id+'>. Nenhuma meta real foi criada ou alterada.',flags:MessageFlags.Ephemeral});
+ }
  if(i.isChatInputCommand()&&i.commandName==='painelmetas'){await publish(i);return true;}
- if(i.isButton()&&i.customId==='metas:register'){await i.showModal(registerModal());return true;}
+ if(i.isButton()&&i.customId==='metas:register'){const config=(await request(i.guildId)).config||{};await i.showModal(registerModal(config));return true;}
  if(i.isButton()&&i.customId==='metas:settings'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as Metas.',flags:MessageFlags.Ephemeral});
   const config=(await request(i.guildId)).config||{};
@@ -189,6 +204,21 @@ async function handle(i,client){
   try{await saveSettings(i.guildId,{[key]:i.values[0]});draft.saveStatus='✅ Alteração salva automaticamente.';}
   catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
   return i.editReply(settingsPayload(draft));
+ }
+ if(i.isButton()&&i.customId==='metas:cfg:types'){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as entregas.',flags:MessageFlags.Ephemeral});
+  const config=settingsDrafts.get(draftKey(i))||{};
+  const m=new ModalBuilder().setCustomId('metas:delivery-types').setTitle('Tipos de entrega');
+  const field=new TextInputBuilder().setCustomId('types').setLabel('Uma opção por linha (3 a 5)').setStyle(TextInputStyle.Paragraph).setMaxLength(220).setRequired(true).setValue((config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join('\n').slice(0,220));
+  return i.showModal(m.addComponents(row(field)));
+ }
+ if(i.isModalSubmit()&&i.customId==='metas:delivery-types'){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  const types=i.fields.getTextInputValue('types').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(types.length<3||types.length>5||types.some(x=>x.length>40)||new Set(types.map(x=>x.toLocaleLowerCase('pt-BR'))).size!==types.length)return i.reply({content:'Informe de 3 a 5 tipos diferentes, com até 40 caracteres cada, um por linha.',flags:MessageFlags.Ephemeral});
+  const draft=settingsDrafts.get(draftKey(i))||{};draft.deliveryTypes=types;settingsDrafts.set(draftKey(i),draft);
+  try{await saveSettings(i.guildId,{deliveryTypes:types});draft.saveStatus='✅ Tipos de entrega salvos automaticamente.';}catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
+  return i.reply(settingsPayload(draft));
  }
  if(i.isButton()&&i.customId==='metas:cfg:banner'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
@@ -229,30 +259,31 @@ async function handle(i,client){
 
  if(i.isModalSubmit()&&i.customId==='metas:submit'){
   await i.deferReply({ephemeral:true});
-  const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim(),quantity=Number(i.fields.getTextInputValue('quantity').trim()),description=i.fields.getTextInputValue('description').trim();
+  const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim(),quantity=Number(i.fields.getTextInputValue('quantity').trim()),deliveryType=i.fields.getStringSelectValues('deliveryType')?.[0]||'';
   const uploaded=i.fields.getUploadedFiles('evidence');
   const attachment=uploaded?.first();
-  if(!name||!rpId||!Number.isInteger(quantity)||quantity<1||quantity>99999||description.length<5)return i.editReply('Preencha nome, ID RP, uma quantidade válida e uma descrição.');
+  if(!name||!rpId||!Number.isInteger(quantity)||quantity<1||quantity>99999||!deliveryType)return i.editReply('Preencha nome, ID RP, quantidade e tipo de entrega.');
   if(!attachment)return i.editReply('Anexe uma imagem no campo de comprovante antes de enviar.');
   const isImage=String(attachment.contentType||'').startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(String(attachment.name||''));
   if(!isImage)return i.editReply('O comprovante precisa ser uma imagem PNG, JPG, GIF ou WEBP.');
   if(Number(attachment.size||0)>8*1024*1024)return i.editReply('A imagem deve ter no máximo 8 MB.');
   const config=(await request(i.guildId)).config||{};
+  if(!(config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).includes(deliveryType))return i.editReply('Este tipo de entrega não está mais configurado. Abra o formulário novamente.');
   const participant=await i.guild.members.fetch(i.user.id);
   if(!(config.participantRoles||[]).some(r=>participant.roles.cache.has(r)))return i.editReply('Seu usuário não possui um dos cargos participantes configurados.');
   const today=dayAt();
-  const saved=await request(i.guildId,'POST',{action:'submit',userId:i.user.id,displayName:name,rpId,quantity,description,evidenceUrl:attachment.url,day:today});
+  const saved=await request(i.guildId,'POST',{action:'submit',userId:i.user.id,displayName:name,rpId,quantity,deliveryType,evidenceUrl:attachment.url,day:today});
   let reviewQueued=false;
   try{
    const review=await i.guild.channels.fetch(config.reviewChannelId).catch(()=>null);
    if(review?.isTextBased()){
-    const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\n**Nome:** '+safe(name)+'\n**ID RP:** '+safe(rpId)+'\n**Quantidade:** '+quantity+'\n**Descrição:** '+safe(description)).setImage(attachment.url).addFields({name:'📅 Data de referência',value:today,inline:true},{name:'🕛 Ciclo',value:'00:00 às 00:00 (Brasília)',inline:true}).setFooter({text:'NERO BOT • Comprovante recebido'});
+    const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\n**Nome:** '+safe(name)+'\n**ID RP:** '+safe(rpId)+'\n**Tipo de entrega:** '+safe(deliveryType)+'\n**Quantidade:** '+quantity).setImage(attachment.url).addFields({name:'📅 Data de referência',value:today,inline:true},{name:'🕛 Ciclo',value:'00:00 às 00:00 (Brasília)',inline:true}).setFooter({text:'NERO BOT • Comprovante recebido'});
     const reviewPost=await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});
     reviewQueued=true;
     await request(i.guildId,'POST',{action:'review-message',submissionId:saved.id,channelId:review.id,messageId:reviewPost.id});
    }
   }catch(e){console.error('[Metas] Registro salvo, mas não foi possível publicar a análise:',e.message);}
-  const receipt=new EmbedBuilder().setColor(0x22c55e).setTitle('📨 COMPROVANTE DE META RECEBIDO').setDescription('Seu registro foi recebido pelo **Nero Bot** e enviado para análise. Você receberá outra mensagem quando a equipe decidir.').addFields({name:'👤 Membro',value:safe(name),inline:true},{name:'🆔 ID RP',value:safe(rpId),inline:true},{name:'📦 Quantidade',value:String(quantity),inline:true},{name:'📅 Data',value:today,inline:true},{name:'📝 Meta registrada',value:safe(description).slice(0,1024)}).setImage(attachment.url).setFooter({text:'NERO BOT • Metas diárias'});
+  const receipt=new EmbedBuilder().setColor(0x22c55e).setTitle('📨 COMPROVANTE DE META RECEBIDO').setDescription('Seu registro foi recebido pelo **Nero Bot** e enviado para análise. Você receberá outra mensagem quando a equipe decidir.').addFields({name:'👤 Membro',value:safe(name),inline:true},{name:'🆔 ID RP',value:safe(rpId),inline:true},{name:'📦 Tipo de entrega',value:safe(deliveryType),inline:true},{name:'🔢 Quantidade',value:String(quantity),inline:true},{name:'📅 Data',value:today,inline:true}).setImage(attachment.url).setFooter({text:'NERO BOT • Metas diárias'});
   let dmSent=false;try{await i.user.send({embeds:[receipt]});dmSent=true;}catch{}
   return i.editReply('✅ Comprovante registrado.'+(reviewQueued?' Foi encaminhado para análise.':' ⚠️ O registro foi salvo, mas não consegui publicar no canal de análise; a equipe pode revisar pelo painel do site.')+(dmSent?' Uma confirmação completa também foi enviada ao seu PV.':' Não consegui enviar a confirmação no PV; confira se suas mensagens privadas estão abertas.'));
  }
@@ -325,7 +356,8 @@ async function closeDaily(client){
         {name:'👤 Nome',value:String(entry.display_name||member?.displayName||'Membro').slice(0,256),inline:true},
         {name:'🆔 ID',value:String(entry.rp_id||'—').slice(0,100),inline:true},
         {name:'💬 Discord',value:'<@'+entry.user_id+'>',inline:true},
-        {name:'📦 Quantidade',value:String(entry.quantity??'—'),inline:true},
+        {name:'📦 Tipo de entrega',value:String(entry.delivery_type||'Não categorizada').slice(0,256),inline:true},
+        {name:'🔢 Quantidade',value:String(entry.quantity??'—'),inline:true},
         {name:'🛡️ Responsável',value:responsible?'<@'+responsible+'>':'Não configurado',inline:true},
         {name:'📝 Descrição',value:String(entry.description||'—').slice(0,1024),inline:false}
        ).setFooter({text:'NERO BOT • Log de metas • '+day});
@@ -339,15 +371,30 @@ async function closeDaily(client){
     if(cfg.resultChannelId&&cfg.lastClosedReportDay!==day){
      const channel=await guild.channels.fetch(cfg.resultChannelId);
      if(!channel?.isTextBased())throw Error('Canal do relatório diário inválido.');
-     const embed=new EmbedBuilder().setColor(0xe32d4d).setTitle('📊 RESULTADO DAS METAS • '+day)
-      .setDescription('Fechamento do ciclo diário: **00:00 até 00:00 (horário de Brasília)**.')
-      .addFields(
-       {name:'✅ Aprovadas ('+approved.length+')',value:listValue(approved),inline:false},
-       {name:'⏳ Aguardando análise ('+pending.length+')',value:listValue(pending),inline:false},
-       {name:'❌ Reprovadas ('+rejected.length+')',value:listValue(rejected),inline:false},
-       {name:'📭 Não enviaram ('+missing.length+')',value:listValue(missing),inline:false}
-      ).setFooter({text:'NERO BOT • Publicação automática à meia-noite'});
-     await channel.send({embeds:[embed],allowedMentions:{users:participants.map(m=>m.id)}});
+     const deliveryTypes=cfg.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas'];
+     const reportEmbeds=[];
+     for(const type of deliveryTypes){
+      const typed=entries.filter(entry=>String(entry.delivery_type||'Dinheiro sujo')===type);
+      if(!typed.length)continue;
+      const approvedType=typed.filter(entry=>entry.status==='approved');
+      const pendingType=typed.filter(entry=>entry.status==='pending');
+      const rejectedType=typed.filter(entry=>entry.status==='rejected');
+      const total=typed.reduce((sum,entry)=>sum+Number(entry.quantity||0),0);
+      const lines=list=>list.length?list.map(entry=>'**'+safe(entry.display_name||'Membro')+'** (ID '+safe(entry.rp_id||'—')+') — '+Number(entry.quantity||0)).join('\n').slice(0,3900):'—';
+      reportEmbeds.push(new EmbedBuilder().setColor(0xe32d4d).setTitle('📊 RELATÓRIO DIÁRIO • '+safe(type).slice(0,200))
+       .setDescription('**Data:** '+day+'\nFechamento: 00:00 às 00:00 (horário de Brasília).')
+       .addFields(
+        {name:'✅ Entregas aprovadas ('+approvedType.length+')',value:lines(approvedType),inline:false},
+        {name:'⏳ Aguardando análise ('+pendingType.length+')',value:lines(pendingType),inline:false},
+        {name:'❌ Reprovadas ('+rejectedType.length+')',value:lines(rejectedType),inline:false},
+        {name:'📦 Total registrado',value:String(total),inline:true}
+       ).setFooter({text:'NERO BOT • Metas diárias • '+day}));
+     }
+     if(reportEmbeds.length)await channel.send({embeds:reportEmbeds.slice(0,10),allowedMentions:{users:participants.map(m=>m.id)}});
+     const summary=new EmbedBuilder().setColor(0x64748b).setTitle('📈 RESUMO GERAL • '+day)
+      .setDescription('Participantes com registro: **'+submittedIds.size+'**\nTipos de entrega publicados: **'+reportEmbeds.length+'**\nOs membros que entregaram em mais de uma categoria aparecem em cada relatório correspondente.')
+      .setFooter({text:'NERO BOT • Fechamento diário'});
+     await channel.send({embeds:[summary],allowedMentions:{parse:[]}});
      const marked=await request(guild.id,'POST',{action:'closed',day,stage:'report'});
      Object.assign(cfg,marked.config||{});
     }
@@ -377,4 +424,4 @@ function install(client){
  ready.register(client,()=>{closeDaily(client).catch(e=>console.error('[Metas] Retomada do fechamento diário:',e.message));syncPanels(client).catch(e=>console.error('[Metas] Sincronização inicial dos painéis:',e.message));});
  const panelTimer=setInterval(()=>syncPanels(client).catch(e=>console.error('[Metas] Sincronização visual:',e.message)),60000);panelTimer.unref?.();
 }
-module.exports={command,commands:[command],handle,install,panel,apiBase};
+module.exports={command,commands:[command,testCommand],handle,install,panel,apiBase};
