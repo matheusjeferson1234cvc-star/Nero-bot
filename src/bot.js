@@ -72,7 +72,7 @@ function visualModal(id,title,values){
  };
  addText('title','Título',values.title,90);
  addText('description','Descrição',values.description,700,TextInputStyle.Paragraph);
- addText('gif','Link GIF HTTPS (opcional)',values.gif||'',500,TextInputStyle.Short,false);
+ addText('reset','Digite PADRAO para restaurar o banner', '',20,TextInputStyle.Short,false);
  const upload=new FileUploadBuilder().setCustomId('gif_file').setMinValues(0).setMaxValues(1).setRequired(false);
  m.addLabelComponents(new LabelBuilder().setLabel('Anexar GIF (opcional)').setDescription('Se anexar um GIF, ele terá prioridade sobre o link. Máximo de 6 MB.').setFileUploadComponent(upload));
  return m;
@@ -635,18 +635,13 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   if(!(await isAdmin(i)))return fail(i,'Somente administradores podem configurar.');
   const title=i.fields.getTextInputValue('title').trim();
   const description=i.fields.getTextInputValue('description').trim();
-  const gif=i.fields.getTextInputValue('gif').trim();
+  const reset=i.fields.getTextInputValue('reset').trim().toLowerCase();
   if(!title||!description)return fail(i,'Título e descrição são obrigatórios.');
   try{
    const hasAttachment=!!i.fields.getUploadedFiles('gif_file')?.first();
    if(hasAttachment)await i.deferReply({flags:eph});
    const uploaded=await uploadPanelGif(i,'justificativas');
-   let customGif=uploaded||null;
-   if(!uploaded&&gif&&gif.toLowerCase()!=='padrao'){
-    let url;try{url=new URL(gif);}catch{return fail(i,'Anexe um GIF ou informe um link HTTPS válido.');}
-    if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.gif'))return fail(i,'O GIF precisa ser HTTPS e terminar em .gif.');
-    customGif=gif.slice(0,500);
-   }
+   const customGif=uploaded|| (reset==='padrao'?null:s.justifications.panelVisual.customGif||null);
    s.justifications.panelVisual={title,description,customGif};
    store.save();siteSync.requestUpdate(client);
    const updated=await refreshJustificationPanel(guild);
@@ -671,17 +666,14 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
    Object.assign(s,{minMembers:min,maxMembers:max,inviteMinutes:minutes,timezone});store.save();return present(i,ui.config(s));
   }
   if(verb==='visual'){
-   const title=i.fields.getTextInputValue('title').trim(),description=i.fields.getTextInputValue('description').trim(),gif=i.fields.getTextInputValue('gif').trim();
+   const title=i.fields.getTextInputValue('title').trim(),description=i.fields.getTextInputValue('description').trim(),reset=i.fields.getTextInputValue('reset').trim().toLowerCase();
    if(!title||!description)throw Error('Título e descrição são obrigatórios.');
    try{
     const hasAttachment=!!i.fields.getUploadedFiles('gif_file')?.first();
     if(hasAttachment)await i.deferReply({flags:eph});
     const uploaded=await uploadPanelGif(i,'bate-ponto');
     if(uploaded)s.panel.customGif=uploaded;
-    else if(gif&&gif.toLowerCase()!=='padrao'){
-     const url=new URL(gif);if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.gif'))throw Error('O GIF precisa ser HTTPS e terminar em .gif.');
-     s.panel.customGif=gif;
-    }else if(gif.toLowerCase()==='padrao')s.panel.customGif=null;
+    else if(reset==='padrao')s.panel.customGif=null;
     s.panel.title=title;s.panel.description=description;store.save();await refreshPanel(guild);
     return present(i,ui.msg('✅ Visual salvo e painel atualizado.'));
    }catch(error){console.error('[Upload GIF bate-ponto]',error);return fail(i,error.message||'Não foi possível atualizar o banner.');}
