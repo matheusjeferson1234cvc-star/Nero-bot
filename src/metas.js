@@ -33,7 +33,7 @@ async function request(guildId,method='GET',body){
    lastError=error;
   }catch(error){
    lastError=error;
-   if(!canRetry||attempt===2||/HTTP (?!502|503|504)\\d{3}/.test(String(error.message||'')))throw error;
+   if(!canRetry||attempt===2||/HTTP (?!502|503|504)\d{3}/.test(String(error.message||'')))throw error;
   }
   await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
  }
