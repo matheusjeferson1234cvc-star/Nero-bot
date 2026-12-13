@@ -209,13 +209,13 @@ async function handle(i,client){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as entregas.',flags:MessageFlags.Ephemeral});
   const config=settingsDrafts.get(draftKey(i))||{};
   const m=new ModalBuilder().setCustomId('metas:delivery-types').setTitle('Tipos de entrega');
-  const field=new TextInputBuilder().setCustomId('types').setLabel('Uma opção por linha (3 a 5)').setStyle(TextInputStyle.Paragraph).setMaxLength(220).setRequired(true).setValue((config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join('\n').slice(0,220));
+  const field=new TextInputBuilder().setCustomId('types').setLabel('Uma opção por linha (1 a 5)').setStyle(TextInputStyle.Paragraph).setMaxLength(220).setRequired(true).setValue((config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join('\n').slice(0,220));
   return i.showModal(m.addComponents(row(field)));
  }
  if(i.isModalSubmit()&&i.customId==='metas:delivery-types'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
   const types=i.fields.getTextInputValue('types').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  if(types.length<3||types.length>5||types.some(x=>x.length>40)||new Set(types.map(x=>x.toLocaleLowerCase('pt-BR'))).size!==types.length)return i.reply({content:'Informe de 3 a 5 tipos diferentes, com até 40 caracteres cada, um por linha.',flags:MessageFlags.Ephemeral});
+  if(types.length<1||types.length>5||types.some(x=>x.length>40)||new Set(types.map(x=>x.toLocaleLowerCase('pt-BR'))).size!==types.length)return i.reply({content:'Informe de 1 a 5 tipos diferentes, com até 40 caracteres cada, um por linha.',flags:MessageFlags.Ephemeral});
   const draft=settingsDrafts.get(draftKey(i))||{};draft.deliveryTypes=types;settingsDrafts.set(draftKey(i),draft);
   try{await saveSettings(i.guildId,{deliveryTypes:types});draft.saveStatus='✅ Tipos de entrega salvos automaticamente.';}catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
   return i.reply(settingsPayload(draft));
