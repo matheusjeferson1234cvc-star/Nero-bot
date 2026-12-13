@@ -390,7 +390,7 @@ async function closeDaily(client){
         {name:'📦 Total registrado',value:String(total),inline:true}
        ).setFooter({text:'NERO BOT • Metas diárias • '+day}));
      }
-     if(reportEmbeds.length)await channel.send({embeds:reportEmbeds.slice(0,10),allowedMentions:{users:participants.map(m=>m.id)}});
+     for(const reportEmbed of reportEmbeds)await channel.send({embeds:[reportEmbed],allowedMentions:{users:participants.map(m=>m.id)}});
      const summary=new EmbedBuilder().setColor(0x64748b).setTitle('📈 RESUMO GERAL • '+day)
       .setDescription('Participantes com registro: **'+submittedIds.size+'**\nTipos de entrega publicados: **'+reportEmbeds.length+'**\nOs membros que entregaram em mais de uma categoria aparecem em cada relatório correspondente.')
       .setFooter({text:'NERO BOT • Fechamento diário'});
