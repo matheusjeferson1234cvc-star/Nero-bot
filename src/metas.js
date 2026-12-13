@@ -170,9 +170,21 @@ async function handle(i,client){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem executar o teste.',flags:MessageFlags.Ephemeral});
   const cfg=(await request(i.guildId)).config||{};const channel=await i.guild.channels.fetch(cfg.resultChannelId).catch(()=>null);
   if(!channel?.isTextBased())return i.reply({content:'Configure primeiro o canal de resultado diário nas configurações de Metas.',flags:MessageFlags.Ephemeral});
-  const types=cfg.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas'];
-  const demo=[['Cetus','996',50000],['João','125',30000],['Pedro','456',20000]];
-  const embeds=types.slice(0,5).map((type,index)=>{const sample=demo.slice(0,index===0?3:index===1?2:1);return new EmbedBuilder().setColor(0xe32d4d).setTitle('🧪 TESTE • '+safe(type)).setDescription('**RELATÓRIO DE EXEMPLO — NÃO É UMA ENTREGA REAL**\nData: '+dayAt()).addFields({name:'Membros',value:sample.map(x=>'**'+x[0]+'** (ID '+x[1]+') — '+(x[2]/(index+1))).join('\n')},{name:'Total de exemplo',value:String(sample.reduce((sum,x)=>sum+x[2]/(index+1),0))}).setFooter({text:'NERO BOT • TESTE DE FORMATAÇÃO'});});
+  const testReports=[
+   {type:'Dinheiro sujo',items:[['Cetus','996',50000],['João','125',30000],['Pedro','456',20000]],money:true},
+   {type:'Materiais',items:[['Cetus','996',500],['João','125',700],['Pedro','456',300]],money:false}
+  ];
+  const embeds=testReports.map(report=>{
+   const total=report.items.reduce((sum,item)=>sum+item[2],0);
+   const format=value=>report.money?'R$ '+new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value):new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value)+' unidades';
+   return new EmbedBuilder().setColor(0xe32d4d)
+    .setTitle('🧪 TESTE • RELATÓRIO DIÁRIO DE '+report.type.toLocaleUpperCase('pt-BR'))
+    .setDescription('**EXEMPLO — NÃO É UMA ENTREGA REAL**\\n📅 Data: '+dayAt()+'\\n🕒 Período: Dia completo (00:00 às 23:59)')
+    .addFields(
+     {name:'👥 ENTREGAS DO DIA',value:report.items.map(item=>'**'+item[0]+'** (ID '+item[1]+') — '+format(item[2])).join('\\n')},
+     {name:'📊 TOTAL GERAL',value:'**'+format(total)+'**'}
+    ).setFooter({text:'NERO BOT • TESTE DE FORMATAÇÃO'});
+  });
   await channel.send({embeds,allowedMentions:{parse:[]}});
   return i.reply({content:'✅ Relatórios de teste publicados em <#'+channel.id+'>. Nenhuma meta real foi criada ou alterada.',flags:MessageFlags.Ephemeral});
  }
@@ -371,45 +383,32 @@ async function closeDaily(client){
     if(cfg.resultChannelId&&cfg.lastClosedReportDay!==day){
      const channel=await guild.channels.fetch(cfg.resultChannelId);
      if(!channel?.isTextBased())throw Error('Canal do relatório diário inválido.');
-     const deliveryTypes=[...new Set([...(cfg.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']),...entries.map(entry=>String(entry.delivery_type||'Dinheiro sujo'))])];
-     const reportEmbeds=[];
+     const deliveryTypes=[...new Set(entries.map(entry=>String(entry.delivery_type||'Dinheiro sujo')))];
      for(const type of deliveryTypes){
       const typed=entries.filter(entry=>String(entry.delivery_type||'Dinheiro sujo')===type);
       if(!typed.length)continue;
-      const approvedType=typed.filter(entry=>entry.status==='approved');
-      const pendingType=typed.filter(entry=>entry.status==='pending');
-      const rejectedType=typed.filter(entry=>entry.status==='rejected');
       const total=typed.reduce((sum,entry)=>sum+Number(entry.quantity||0),0);
-      const chunks=list=>{
-       if(!list.length)return ['—'];
-       const pages=[];let current=[];
-       for(const entry of list){
-        const line='**'+safe(entry.display_name||'Membro')+'** (ID '+safe(entry.rp_id||'—')+') — '+Number(entry.quantity||0);
-        const candidate=[...current,line].join('\\n');
-        if(candidate.length>900&&current.length){pages.push(current.join('\\n'));current=[line];}
-        else current.push(line);
-       }
-       if(current.length)pages.push(current.join('\\n'));
-       return pages;
-      };
-      const approvedPages=chunks(approvedType),pendingPages=chunks(pendingType),rejectedPages=chunks(rejectedType);
-      const pageCount=Math.max(approvedPages.length,pendingPages.length,rejectedPages.length);
-      for(let page=0;page<pageCount;page++){
-       reportEmbeds.push(new EmbedBuilder().setColor(0xe32d4d).setTitle('📊 RELATÓRIO DIÁRIO • '+safe(type).slice(0,170)+(pageCount>1?' • PARTE '+(page+1)+'/'+pageCount:'' ))
-        .setDescription('**Data:** '+day+'\\nFechamento: 00:00 às 00:00 (horário de Brasília).')
+      const money=/dinheiro|sujo|pix|reais|valor/i.test(type);
+      const format=value=>money?'R$ '+new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value):new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value)+' unidades';
+      const lines=typed.map(entry=>'**'+safe(entry.display_name||'Membro')+'** — '+format(Number(entry.quantity||0)));
+      const pages=[];let current=[];
+      for(const line of lines){
+       const candidate=[...current,line].join('\\n');
+       if(candidate.length>900&&current.length){pages.push(current.join('\\n'));current=[line];}
+       else current.push(line);
+      }
+      if(current.length)pages.push(current.join('\\n'));
+      for(let page=0;page<pages.length;page++){
+       const embed=new EmbedBuilder().setColor(0xe32d4d)
+        .setTitle('📊 RELATÓRIO DIÁRIO • '+safe(type).slice(0,170)+(pages.length>1?' • PARTE '+(page+1)+'/'+pages.length:''))
+        .setDescription('📅 **Data:** '+day+'\\n🕒 **Período:** Dia completo (00:00 às 23:59)')
         .addFields(
-         {name:'✅ Entregas aprovadas ('+approvedType.length+')',value:approvedPages[page]||'—',inline:false},
-         {name:'⏳ Aguardando análise ('+pendingType.length+')',value:pendingPages[page]||'—',inline:false},
-         {name:'❌ Reprovadas ('+rejectedType.length+')',value:rejectedPages[page]||'—',inline:false},
-         ...(page===0?[{name:'📦 Total registrado',value:String(total),inline:true}]:[])
-        ).setFooter({text:'NERO BOT • Metas diárias • '+day}));
+         {name:'👥 Entregas do dia',value:pages[page]||'—',inline:false},
+         ...(page===0?[{name:money?'💵 Total geral':'📦 Total geral de materiais',value:'**'+format(total)+'**',inline:false}]:[])
+        ).setFooter({text:'NERO BOT • Metas diárias • '+day});
+       await channel.send({embeds:[embed],allowedMentions:{users:participants.map(m=>m.id)}});
       }
      }
-     for(const reportEmbed of reportEmbeds)await channel.send({embeds:[reportEmbed],allowedMentions:{users:participants.map(m=>m.id)}});
-     const summary=new EmbedBuilder().setColor(0x64748b).setTitle('📈 RESUMO GERAL • '+day)
-      .setDescription('Participantes com registro: **'+submittedIds.size+'**\nTipos de entrega publicados: **'+reportEmbeds.length+'**\nOs membros que entregaram em mais de uma categoria aparecem em cada relatório correspondente.')
-      .setFooter({text:'NERO BOT • Fechamento diário'});
-     await channel.send({embeds:[summary],allowedMentions:{parse:[]}});
      const marked=await request(guild.id,'POST',{action:'closed',day,stage:'report'});
      Object.assign(cfg,marked.config||{});
     }
