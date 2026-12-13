@@ -85,11 +85,30 @@ function registerModal(config={}){
  );
 }
 const draftKey=i=>i.guildId+':'+i.user.id;
-function settingsModal(config={}){
+function settingsModal(){
  const m=new ModalBuilder().setCustomId('metas:banner').setTitle('Banner do painel');
- const input=new TextInputBuilder().setCustomId('bannerUrl').setLabel('URL HTTPS do banner (vazio para remover)').setPlaceholder('https://...').setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(false);
- if(config.bannerUrl)input.setValue(String(config.bannerUrl).slice(0,500));
- return m.addComponents(row(input));
+ const upload=new FileUploadBuilder().setCustomId('bannerFile').setMinValues(0).setMaxValues(1).setRequired(false);
+ const reset=new TextInputBuilder().setCustomId('reset').setLabel('Digite PADRAO para restaurar o banner').setStyle(TextInputStyle.Short).setMaxLength(20).setRequired(false);
+ return m.addLabelComponents(
+  new LabelBuilder().setLabel('Anexar novo banner GIF').setDescription('Envie o GIF diretamente aqui. Máximo 6 MB.').setFileUploadComponent(upload),
+  new LabelBuilder().setLabel('Restaurar padrão (opcional)').setTextInputComponent(reset)
+ );
+}
+async function uploadMetasBanner(i,attachment){
+ if(!attachment)return null;
+ if(attachment.size>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');
+ if(attachment.contentType&&attachment.contentType.toLowerCase()!=='image/gif')throw Error('Anexe um arquivo GIF válido.');
+ const downloaded=await fetch(attachment.url,{signal:AbortSignal.timeout(20000)});
+ if(!downloaded.ok)throw Error('Falha ao baixar GIF do Discord (HTTP '+downloaded.status+').');
+ const bytes=Buffer.from(await downloaded.arrayBuffer());
+ if(!bytes.length||bytes.length>6*1024*1024||!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido de até 6 MB.');
+ const base=String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim().replace(/\\/+$/,'').replace(/\\/api$/i,'');
+ const secret=String(process.env.BOT_SYNC_SECRET||'').trim();
+ if(!base||!secret)throw Error('A conexão de armazenamento do banner não está configurada no bot.');
+ const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'metas-banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose:'metas'}),signal:AbortSignal.timeout(30000)});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar o GIF (HTTP '+response.status+').');
+ return result.url;
 }
 function settingsPayload(config){
  const c=new ContainerBuilder().setAccentColor(0xe32d4d);
@@ -239,12 +258,19 @@ async function handle(i,client){
  if(i.isModalSubmit()&&i.customId==='metas:banner'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
   const draft=settingsDrafts.get(draftKey(i))||{};
-  const value=i.fields.getTextInputValue('bannerUrl').trim();
-  if(value){try{const u=new URL(value);if(u.protocol!=='https:')throw Error();}catch{return i.reply({content:'Informe uma URL HTTPS válida para o banner.',flags:MessageFlags.Ephemeral});}}
-  draft.bannerUrl=value;settingsDrafts.set(draftKey(i),draft);
-  try{await saveSettings(i.guildId,{bannerUrl:value});draft.saveStatus='✅ Banner salvo automaticamente.';}
-  catch(e){draft.saveStatus='⚠️ Banner não foi salvo: '+safe(e.message);}
-  return i.reply(settingsPayload(draft));
+  const attachment=i.fields.getUploadedFiles('bannerFile')?.first();
+  const reset=i.fields.getTextInputValue('reset').trim().toLowerCase()==='padrao';
+  if(!attachment&&!reset)return i.reply({content:'Anexe um GIF ou digite PADRAO para restaurar o banner original.',flags:MessageFlags.Ephemeral});
+  await i.deferReply({flags:MessageFlags.Ephemeral});
+  try{
+   const value=attachment?await uploadMetasBanner(i,attachment):null;
+   await saveSettings(i.guildId,{bannerUrl:value,gifUrl:null});
+   draft.bannerUrl=value;draft.gifUrl=null;draft.saveStatus=attachment?'✅ GIF enviado e salvo no armazenamento.':'✅ Banner padrão restaurado.';
+   settingsDrafts.set(draftKey(i),draft);
+   const config=(await request(i.guildId)).config||draft;
+   await refreshPanel(i.guild,config).catch(e=>console.warn('[Metas] Falha ao atualizar painel publicado:',e.message));
+   return i.editReply(settingsPayload(draft));
+  }catch(e){console.error('[Metas] Falha ao atualizar banner:',e);return i.editReply({content:'❌ '+safe(e.message)});}
  }
  if(i.isButton()&&i.customId==='metas:cfg:cancel'){
   settingsDrafts.delete(draftKey(i));
