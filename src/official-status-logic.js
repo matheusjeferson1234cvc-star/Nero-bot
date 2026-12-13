@@ -1,5 +1,5 @@
 'use strict';
-const names=['painelstatus','manutencao','configurarmonitoramento','monitoramento','testemonitoramento'];
+const names=['painelstatus','manutencao','configurarmonitoramento','monitoramento','testemonitoramento','testemetas'];
 const commands=[
  {name:'painelstatus',description:'Publicar ou atualizar o painel oficial de status do Nero',default_member_permissions:'8',options:[{type:7,name:'canal',description:'Canal de texto do painel oficial',required:false,channel_types:[0]}]},
  {name:'manutencao',description:'Alterar o estado de manutenção do Nero',default_member_permissions:'8',options:[{type:3,name:'estado',description:'Ativar ou desativar manutenção',required:true,choices:[{name:'Ativar',value:'on'},{name:'Desativar',value:'off'}]}]},
