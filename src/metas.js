@@ -60,7 +60,10 @@ async function panel(config={},guild=null){
   '**📊 Resultado:** o resultado diário será publicado automaticamente.'
  ));
  container.addSeparatorComponents(new SeparatorBuilder());
- container.addActionRowComponents(row(btn('metas:register','Registrar',ButtonStyle.Success,'📝')));
+ container.addActionRowComponents(row(
+  btn('metas:register','Registrar',ButtonStyle.Success,'📝'),
+  btn('metas:settings','Configurar',ButtonStyle.Secondary,'⚙️')
+ ));
  container.addSeparatorComponents(new SeparatorBuilder());
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
  return {components:[container],flags:MessageFlags.IsComponentsV2,...(files.length?{files}:{})};
@@ -323,10 +326,6 @@ async function closeDaily(client){
      return card;
     });
     if(cards.length)for(let start=0;start<cards.length;start+=10)await auto.send({embeds:cards.slice(start,start+10),allowedMentions:{users:[...new Set([...participants.map(m=>m.id),...(cfg.responsibleUserId?[cfg.responsibleUserId]:[])])] }});
-    const summary=new EmbedBuilder().setColor(0x64748b).setTitle('🧾 FECHAMENTO DE METAS • '+day)
-     .setDescription('**📨 Entregaram:** '+delivered.length+'\n**⏳ Não entregaram:** '+notDelivered.length+'\n**✅ Aprovadas:** '+approved.length+'\n**❌ Reprovadas:** '+rejected.length+'\n**🕓 Pendentes:** '+pending.length)
-     .setFooter({text:'NERO BOT • Fechamento diário às 00:00 (Brasília)'});
-    await auto.send({embeds:[summary],allowedMentions:{parse:[]}});
    }
    if(cfg.resultChannelId){
     const channel=await guild.channels.fetch(cfg.resultChannelId);
