@@ -101,7 +101,7 @@ async function refresh(g,{channelId=null,create=false}={}){
  }finally{locks.delete(g.id);}
 }
 async function handle(i){
- if(!i.isChatInputCommand()||!L.names.includes(i.commandName))return false;
+ if(!i.isChatInputCommand()||!L.handledNames.includes(i.commandName))return false;
  if(!L.official(i.guildId)||!i.memberPermissions?.has(P.Administrator)){
   await i.reply({content:'Comando exclusivo dos administradores do servidor oficial do Nero.',flags:F.Ephemeral});return true;
  }
