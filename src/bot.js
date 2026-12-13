@@ -66,7 +66,7 @@ function modal(id,title,fields){const m=new ModalBuilder().setCustomId(id).setTi
 function visualModal(id,title,values){
  const m=new ModalBuilder().setCustomId(id).setTitle(title);
  const addText=(customId,label,value,max,style=TextInputStyle.Short,required=true)=>{
-  const input=new TextInputBuilder().setCustomId(customId).setLabel(label).setStyle(style).setRequired(required).setMaxLength(max);
+  const input=new TextInputBuilder().setCustomId(customId).setStyle(style).setRequired(required).setMaxLength(max);
   if(value!==undefined&&value!==null&&String(value))input.setValue(String(value).slice(0,max));
   m.addLabelComponents(new LabelBuilder().setLabel(label).setTextInputComponent(input));
  };
