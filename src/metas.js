@@ -15,7 +15,7 @@ const id=v=>/^\d{15,25}$/.test(String(v||''));
 const dayAt=(date=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 const yesterday=()=>{const d=new Date(dayAt()+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
 const centralApiUrl=()=>String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim();
-const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
+const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api(?:\/[a-z0-9_-]+)?$/i,'');
 const api=()=>apiBase(centralApiUrl())+'/api/metas';
 async function request(guildId,method='GET',body){
  if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)throw Error('Configure NERO_BOT_API (ou CENTRAL_API_URL) e BOT_SYNC_SECRET para sincronizar as Metas.');
@@ -102,7 +102,7 @@ async function uploadMetasBanner(i,attachment){
  if(!downloaded.ok)throw Error('Falha ao baixar GIF do Discord (HTTP '+downloaded.status+').');
  const bytes=Buffer.from(await downloaded.arrayBuffer());
  if(!bytes.length||bytes.length>6*1024*1024||!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido de até 6 MB.');
- const base=String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
+ const base=apiBase(centralApiUrl());
  const secret=String(process.env.BOT_SYNC_SECRET||'').trim();
  if(!base||!secret)throw Error('A conexão de armazenamento do banner não está configurada no bot.');
  const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'metas-banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose:'metas'}),signal:AbortSignal.timeout(30000)});
