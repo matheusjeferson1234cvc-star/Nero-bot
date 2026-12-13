@@ -457,9 +457,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(verb==='rules')return i.showModal(modal('mod:rules:all','Equipes e convites',[
    {id:'min',label:'Mínimo de pessoas (2–4)',value:s.minMembers,max:1},{id:'max',label:'Máximo de pessoas (2–4)',value:s.maxMembers,max:1},
    {id:'minutes',label:'Convites (5–60 minutos)',value:s.inviteMinutes,max:2},{id:'timezone',label:'Fuso horário (IANA)',value:s.timezone,max:80}]));
-  if(verb==='visual')return i.showModal(modal('mod:visual:all','Visual do painel',[
-   {id:'title',label:'Título',value:s.panel.title,max:90},{id:'description',label:'Descrição do painel',value:s.panel.description,max:600,style:TextInputStyle.Paragraph},
-   {id:'gif',label:'Link GIF HTTPS (ou "padrao")',value:s.panel.customGif||'',max:300,required:false}]));
+  if(verb==='visual')return i.showModal(visualModal('mod:visual:all','Visual do painel',{title:s.panel.title,description:s.panel.description,gif:s.panel.customGif||''}));
   if(verb==='monitor')return showMonitor(i);
   if(verb==='mode')return present(i,ui.modeConfig(s));
    if(verb==='presence')return present(i,ui.presenceConfig(s));
@@ -469,10 +467,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
    s.pointMode=verb==='mode-individual'?'individual':'team';store.save();siteSync.requestUpdate(client);await refreshPanel(guild);return present(i,ui.modeConfig(s));
   }
   if(verb==='just')return present(i,ui.justificationConfig(s));
-  if(verb==='just-visual')return i.showModal(modal('mod:just-visual:all','Aparência das justificativas',[
-   {id:'title',label:'Título do painel',value:s.justifications.panelVisual.title,max:80},
-   {id:'description',label:'Descrição',value:s.justifications.panelVisual.description,max:700,style:TextInputStyle.Paragraph},
-   {id:'gif',label:'Link GIF HTTPS ou "padrao"',value:s.justifications.panelVisual.customGif||'',max:300,required:false}]));
+  if(verb==='just-visual')return i.showModal(visualModal('mod:just-visual:all','Aparência das justificativas',{title:s.justifications.panelVisual.title,description:s.justifications.panelVisual.description,gif:s.justifications.panelVisual.customGif||''}));
   if(verb==='notify')return present(i,ui.notificationsConfig(s));
   if(verb==='notify-dm'){
    s.notifications.pointDm=!s.notifications.pointDm;
@@ -641,17 +636,21 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   const title=i.fields.getTextInputValue('title').trim();
   const description=i.fields.getTextInputValue('description').trim();
   const gif=i.fields.getTextInputValue('gif').trim();
-  if(!title||!description) return fail(i,'Título e descrição são obrigatórios.');
-  let customGif=null;
-  if(gif&&gif.toLowerCase()!=='padrao'){
-   let url;try{url=new URL(gif);}catch{return fail(i,'Informe um link válido para o GIF.');}
-   if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.gif'))return fail(i,'O GIF precisa ser HTTPS e terminar em .gif.');
-   customGif=gif.slice(0,500);
-  }
-  s.justifications.panelVisual={title,description,customGif};
-  store.save();siteSync.requestUpdate(client);
-  const updated=await refreshJustificationPanel(guild);
-  return present(i,ui.justificationConfig(s,updated?'Aparência salva e painel atualizado.':'Aparência salva. Não foi possível atualizar a mensagem publicada; confira as permissões do bot.'));
+  if(!title||!description)return fail(i,'Título e descrição são obrigatórios.');
+  try{
+   const uploaded=await uploadPanelGif(i,'justificativas');
+   if(uploaded)await i.deferReply({flags:eph});
+   let customGif=uploaded||null;
+   if(!uploaded&&gif&&gif.toLowerCase()!=='padrao'){
+    let url;try{url=new URL(gif);}catch{return fail(i,'Anexe um GIF ou informe um link HTTPS válido.');}
+    if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.gif'))return fail(i,'O GIF precisa ser HTTPS e terminar em .gif.');
+    customGif=gif.slice(0,500);
+   }
+   s.justifications.panelVisual={title,description,customGif};
+   store.save();siteSync.requestUpdate(client);
+   const updated=await refreshJustificationPanel(guild);
+   return present(i,ui.justificationConfig(s,updated?'Aparência salva e painel atualizado.':'Aparência salva. Não foi possível atualizar a mensagem publicada; confira as permissões do bot.'));
+  }catch(error){console.error('[Upload GIF justificativas]',error);return fail(i,error.message||'Não foi possível atualizar o banner.');}
  }
  if(prefix==='mod'){
   if(!(await isAdmin(i)))return fail(i,'Somente administradores podem configurar.');
@@ -673,11 +672,17 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   if(verb==='visual'){
    const title=i.fields.getTextInputValue('title').trim(),description=i.fields.getTextInputValue('description').trim(),gif=i.fields.getTextInputValue('gif').trim();
    if(!title||!description)throw Error('Título e descrição são obrigatórios.');
-   if(gif&&gif.toLowerCase()!=='padrao'){
-    const url=new URL(gif);if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.gif'))throw Error('O GIF precisa ser HTTPS e terminar em .gif.');
-    s.panel.customGif=gif;
-   }else if(gif.toLowerCase()==='padrao')s.panel.customGif=null;
-   s.panel.title=title;s.panel.description=description;store.save();await refreshPanel(guild);return present(i,ui.msg('✅ Visual salvo e painel atualizado.'));
+   try{
+    const uploaded=await uploadPanelGif(i,'bate-ponto');
+    if(uploaded)await i.deferReply({flags:eph});
+    if(uploaded)s.panel.customGif=uploaded;
+    else if(gif&&gif.toLowerCase()!=='padrao'){
+     const url=new URL(gif);if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.gif'))throw Error('O GIF precisa ser HTTPS e terminar em .gif.');
+     s.panel.customGif=gif;
+    }else if(gif.toLowerCase()==='padrao')s.panel.customGif=null;
+    s.panel.title=title;s.panel.description=description;store.save();await refreshPanel(guild);
+    return present(i,ui.msg('✅ Visual salvo e painel atualizado.'));
+   }catch(error){console.error('[Upload GIF bate-ponto]',error);return fail(i,error.message||'Não foi possível atualizar o banner.');}
   }
  }
  return fail(i,'Formulário inválido.');
