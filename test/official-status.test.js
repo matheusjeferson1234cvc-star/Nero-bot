@@ -12,6 +12,11 @@ test('comandos oficiais somente no servidor configurado, sem duplicatas',()=>{
  assert.deepEqual(L.forGuild(client,result,official),normal);
  assert.equal(L.official(client,official),false);
 });
+test('testemetas é reservado ao servidor oficial, mas não é tratado como comando de manutenção',()=>{
+ assert.ok(L.names.includes('testemetas'));
+ assert.ok(!L.handledNames.includes('testemetas'));
+ assert.deepEqual(L.handledNames,['painelstatus','manutencao']);
+});
 test('estado não confunde falta de verificação com online',()=>{
  assert.equal(L.state({discord:'online',site:'online',database:'online'}),'online');
  assert.equal(L.state({discord:'online',site:'online',database:'unknown'}),'online');
