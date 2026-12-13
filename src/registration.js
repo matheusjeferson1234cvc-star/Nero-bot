@@ -47,7 +47,7 @@ function settingsPanel(s){
  container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-reviewers').setPlaceholder('Selecionar cargos responsáveis').setMinValues(0).setMaxValues(25)));
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏷️ TAG e nome automático\n**TAG:** '+safe(s.nicknameTag||'Não definida')+'\n**Apelido:** 『'+safe(s.nicknameTag||'TAG')+'』 Nome ID\nSem barra ou ponto entre o nome e o ID.'));
- container.addActionRowComponents(row(btn('nero-reg:tag','Adicionar / editar TAG',B.Primary,'🏷️')));
+ container.addActionRowComponents(row(btn('nero-reg:tag','Adicionar / editar TAG',B.Primary,'🏷️'),btn('nero-reg:banner','Alterar banner',B.Secondary,'🖼️')));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# NERO • Configuração exclusiva do Registro'));
  return {components:[container],flags:F.IsComponentsV2,allowedMentions:{parse:[]}};
 }
@@ -57,6 +57,32 @@ function tagModal(s){
  if(s.nicknameTag)tag.setValue(s.nicknameTag);
  m.addLabelComponents(new D.LabelBuilder().setLabel('TAG do registro').setDescription('O apelido ficará no formato 『TAG』 Nome ID, sem barra ou ponto.').setTextInputComponent(tag));
  return m;
+}
+function bannerModal(){
+ const m=new D.ModalBuilder().setCustomId('nero-reg:banner-submit').setTitle('Banner do Registro');
+ const upload=new D.FileUploadBuilder().setCustomId('bannerFile').setMinValues(0).setMaxValues(1).setRequired(false);
+ const reset=new D.TextInputBuilder().setCustomId('reset').setStyle(D.TextInputStyle.Short).setMaxLength(20).setRequired(false);
+ m.addLabelComponents(
+  new D.LabelBuilder().setLabel('Anexar novo banner GIF').setDescription('Envie um GIF de até 6 MB.').setFileUploadComponent(upload),
+  new D.LabelBuilder().setLabel('Restaurar banner padrão (opcional)').setTextInputComponent(reset)
+ );
+ return m;
+}
+async function uploadRegistrationBanner(i,attachment){
+ if(!attachment)return null;
+ if(attachment.size>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');
+ if(attachment.contentType&&attachment.contentType.toLowerCase()!=='image/gif')throw Error('Anexe um arquivo GIF válido.');
+ const downloaded=await fetch(attachment.url,{signal:AbortSignal.timeout(20000)});
+ if(!downloaded.ok)throw Error('Falha ao baixar GIF do Discord (HTTP '+downloaded.status+').');
+ const bytes=Buffer.from(await downloaded.arrayBuffer());
+ if(!bytes.length||bytes.length>6*1024*1024||!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido de até 6 MB.');
+ const base=String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim().replace(/\\/+$/,'').replace(/\\/api$/i,'');
+ const secret=String(process.env.BOT_SYNC_SECRET||'').trim();
+ if(!base||!secret)throw Error('A conexão de armazenamento do banner não está configurada no bot.');
+ const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'registro-banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose:'registro'}),signal:AbortSignal.timeout(30000)});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar o GIF (HTTP '+response.status+').');
+ return result.url;
 }
 function reviewEmbed(guild,r){
  return new D.EmbedBuilder().setColor(r.status==='pending'?0xd97706:r.status==='approved'?0x16a34a:0xdc2626).setTitle('📋 Novo Registro • '+(r.code||r.id))
@@ -167,6 +193,26 @@ async function handle(i,client,siteSync){
  if(i.isButton()&&action==='settings'){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem abrir as configurações.'});
   return i.reply({...settingsPanel(s.settings),...eph,flags:F.Ephemeral|F.IsComponentsV2});
+ }
+ if(i.isButton()&&action==='banner'){
+  if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem alterar o banner.'});
+  return i.showModal(bannerModal());
+ }
+ if(i.isModalSubmit()&&action==='banner-submit'){
+  if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem alterar o banner.'});
+  await i.deferReply(eph);
+  try{
+   const attachment=i.fields.getUploadedFiles('bannerFile')?.first();
+   const reset=i.fields.getTextInputValue('reset').trim().toLowerCase();
+   if(!attachment&&reset!=='padrao')return i.editReply({content:'Anexe um GIF ou digite PADRAO para restaurar o banner original.'});
+   s.settings.bannerUrl=attachment?await uploadRegistrationBanner(i,attachment):null;
+   store.save();
+   const channel=s.panel?.channelId?await g.channels.fetch(s.panel.channelId).catch(()=>null):null;
+   const message=channel?.isTextBased()&&s.panel?.messageId?await channel.messages.fetch(s.panel.messageId).catch(()=>null):null;
+   if(message?.author?.id===client.user.id)await message.edit({...publicPanel(g,s.settings,client),attachments:[]});
+   try{siteSync?.requestUpdate?.(client,1200);}catch(e){console.warn('[Registro] Atualização do site pendente:',e.message);}
+   return i.editReply({content:'✅ Banner do painel de Registro atualizado.'+(message?' O painel publicado também foi atualizado.':' Publique novamente o painel para aplicar a alteração.')});
+  }catch(error){console.error('[Registro] Falha ao atualizar banner:',error);return i.editReply({content:'❌ '+safe(error.message||'Não foi possível atualizar o banner.')});}
  }
  if(i.isButton()&&action==='tag'){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem editar a TAG.'});
