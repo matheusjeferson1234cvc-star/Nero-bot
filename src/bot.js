@@ -73,7 +73,7 @@ function visualModal(id,title,values){
  addText('title','Título',values.title,90);
  addText('description','Descrição',values.description,700,TextInputStyle.Paragraph);
  addText('gif','Link GIF HTTPS (opcional)',values.gif||'',500,TextInputStyle.Short,false);
- const upload=new FileUploadBuilder().setCustomId('gif_file').setMinValues(0).setMaxValues(1).setRequired(false).setFileTypes('image');
+ const upload=new FileUploadBuilder().setCustomId('gif_file').setMinValues(0).setMaxValues(1).setRequired(false);
  m.addLabelComponents(new LabelBuilder().setLabel('Anexar GIF (opcional)').setDescription('Se anexar um GIF, ele terá prioridade sobre o link. Máximo de 6 MB.').setFileUploadComponent(upload));
  return m;
 }
@@ -638,8 +638,9 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   const gif=i.fields.getTextInputValue('gif').trim();
   if(!title||!description)return fail(i,'Título e descrição são obrigatórios.');
   try{
+   const hasAttachment=!!i.fields.getUploadedFiles('gif_file')?.first();
+   if(hasAttachment)await i.deferReply({flags:eph});
    const uploaded=await uploadPanelGif(i,'justificativas');
-   if(uploaded)await i.deferReply({flags:eph});
    let customGif=uploaded||null;
    if(!uploaded&&gif&&gif.toLowerCase()!=='padrao'){
     let url;try{url=new URL(gif);}catch{return fail(i,'Anexe um GIF ou informe um link HTTPS válido.');}
@@ -673,8 +674,9 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
    const title=i.fields.getTextInputValue('title').trim(),description=i.fields.getTextInputValue('description').trim(),gif=i.fields.getTextInputValue('gif').trim();
    if(!title||!description)throw Error('Título e descrição são obrigatórios.');
    try{
+    const hasAttachment=!!i.fields.getUploadedFiles('gif_file')?.first();
+    if(hasAttachment)await i.deferReply({flags:eph});
     const uploaded=await uploadPanelGif(i,'bate-ponto');
-    if(uploaded)await i.deferReply({flags:eph});
     if(uploaded)s.panel.customGif=uploaded;
     else if(gif&&gif.toLowerCase()!=='padrao'){
      const url=new URL(gif);if(url.protocol!=='https:'||!url.pathname.toLowerCase().endsWith('.gif'))throw Error('O GIF precisa ser HTTPS e terminar em .gif.');
