@@ -19,10 +19,25 @@ const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api(
 const api=()=>apiBase(centralApiUrl())+'/api/metas';
 async function request(guildId,method='GET',body){
  if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)throw Error('Configure NERO_BOT_API (ou CENTRAL_API_URL) e BOT_SYNC_SECRET para sincronizar as Metas.');
- const r=await fetch(api()+'?guildId='+encodeURIComponent(guildId)+'&source=bot',{method,headers:{'Content-Type':'application/json','X-Bot-Secret':process.env.BOT_SYNC_SECRET},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});
- const data=await r.json().catch(()=>({}));
- if(!r.ok)throw Error(data.error||'Falha ao sincronizar Metas (HTTP '+r.status+').');
- return data;
+ const url=api()+'?guildId='+encodeURIComponent(guildId)+'&source=bot';
+ const headers={'Content-Type':'application/json','X-Bot-Secret':process.env.BOT_SYNC_SECRET};
+ const canRetry=method==='GET';
+ let lastError;
+ for(let attempt=0;attempt<(canRetry?3:1);attempt++){
+  try{
+   const r=await fetch(url,{method,headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});
+   const data=await r.json().catch(()=>({}));
+   if(r.ok)return data;
+   const error=Error(data.error||'Falha ao sincronizar Metas (HTTP '+r.status+').');
+   if(!canRetry||![502,503,504].includes(r.status)||attempt===2)throw error;
+   lastError=error;
+  }catch(error){
+   lastError=error;
+   if(!canRetry||attempt===2||/HTTP (?!502|503|504)\\d{3}/.test(String(error.message||'')))throw error;
+  }
+  await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+ }
+ throw lastError||Error('Falha temporária ao sincronizar Metas.');
 }
 const row=(...components)=>new ActionRowBuilder().addComponents(...components);
 const panelCache=new Map();
