@@ -106,7 +106,7 @@ async function publish(i,m){requireAdmin(i);await defer(i);const ch=i.channel;if
 }
 async function settingsAction(i,m,action,a){
  requireAdmin(i);if(!m.panels.support)throw Error('Publique o painel primeiro.');const c=config(m.panels.support);let tab='main',selected=a;
- const show=(tab,selected)=>i.isModalSubmit()||!i.message?.flags?.has(E)?i.reply(settings(c,tab,selected)):i.update({...settings(c,tab,selected),flags:V});
+ const show=(tab,selected)=>i.deferred?i.editReply(settings(c,tab,selected)):i.isModalSubmit()||!i.message?.flags?.has(E)?i.reply(settings(c,tab,selected)):i.update({...settings(c,tab,selected),flags:V});
  if(action==='settings'||['visual','channels','options','general'].includes(action))return show(action==='settings'?'main':action);
  if(action==='selectOption')return show('option',i.values[0]);
  if(action==='settingsrefresh'){await defer(i);await updateSupport(i,c);return reply(i,'Painel público atualizado.');}
