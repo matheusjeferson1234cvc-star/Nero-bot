@@ -3,7 +3,7 @@ const ready=require('./ready');
 // Em produção, o token vem exclusivamente das variáveis de ambiente da hospedagem.
 const {
  Client,GatewayIntentBits,Events,PermissionFlagsBits,MessageFlags,ButtonStyle,
- SlashCommandBuilder,ChannelType,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder
+ SlashCommandBuilder,ChannelType,ModalBuilder,TextInputBuilder,TextInputStyle,ActionRowBuilder,LabelBuilder,FileUploadBuilder
 }=require('discord.js');
 const crypto=require('node:crypto');
 const core=require('./core');
@@ -62,6 +62,38 @@ function modal(id,title,fields){const m=new ModalBuilder().setCustomId(id).setTi
   if(f.placeholder)t.setPlaceholder(f.placeholder);
   if(f.value!==undefined&&f.value!==null&&String(f.value))t.setValue(String(f.value).slice(0,f.max||500));m.addComponents(new ActionRowBuilder().addComponents(t));}
  return m;
+}
+function visualModal(id,title,values){
+ const m=new ModalBuilder().setCustomId(id).setTitle(title);
+ const addText=(customId,label,value,max,style=TextInputStyle.Short,required=true)=>{
+  const input=new TextInputBuilder().setCustomId(customId).setLabel(label).setStyle(style).setRequired(required).setMaxLength(max);
+  if(value!==undefined&&value!==null&&String(value))input.setValue(String(value).slice(0,max));
+  m.addLabelComponents(new LabelBuilder().setLabel(label).setTextInputComponent(input));
+ };
+ addText('title','Título',values.title,90);
+ addText('description','Descrição',values.description,700,TextInputStyle.Paragraph);
+ addText('gif','Link GIF HTTPS (opcional)',values.gif||'',500,TextInputStyle.Short,false);
+ const upload=new FileUploadBuilder().setCustomId('gif_file').setMinValues(0).setMaxValues(1).setRequired(false).setFileTypes('image');
+ m.addLabelComponents(new LabelBuilder().setLabel('Anexar GIF (opcional)').setDescription('Se anexar um GIF, ele terá prioridade sobre o link. Máximo de 6 MB.').setFileUploadComponent(upload));
+ return m;
+}
+async function uploadPanelGif(i,purpose){
+ const attachment=i.fields.getUploadedFiles('gif_file')?.first();
+ if(!attachment)return null;
+ if(attachment.size>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');
+ if(attachment.contentType&&attachment.contentType.toLowerCase()!=='image/gif')throw Error('Anexe um arquivo GIF válido.');
+ const downloaded=await fetch(attachment.url,{signal:AbortSignal.timeout(20000)});
+ if(!downloaded.ok)throw Error('Não consegui baixar o GIF anexado pelo Discord (HTTP '+downloaded.status+').');
+ const bytes=Buffer.from(await downloaded.arrayBuffer());
+ if(!bytes.length||bytes.length>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');
+ if(!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido.');
+ const base=String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
+ const secret=String(process.env.BOT_SYNC_SECRET||'').trim();
+ if(!base||!secret)throw Error('A integração com o NERO SITE não está configurada. Confira NERO_BOT_API e BOT_SYNC_SECRET na Discloud.');
+ const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose}),signal:AbortSignal.timeout(35000)});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar o GIF no armazenamento (HTTP '+response.status+').');
+ return result.url;
 }
 async function member(guild,id){return guild.members.fetch(id);}
 async function isAdmin(i,guild=i.guild){return (await member(guild,i.user.id)).permissions.has(PermissionFlagsBits.ManageGuild);}
