@@ -115,8 +115,13 @@ function install(client) {
   clientRef = client;
   client.on('error', e => report(e, { source: 'Discord.js', event: 'clientError' }));
   client.on('shardError', e => report(e, { source: 'Gateway Discord', event: 'shardError' }));
+  // Uma tentativa de reconexão é um estado transitório normal do Gateway, não uma falha crítica.
+  // Mantemos o registro no log do processo e aguardamos shardReady/shardResume.
+  client.on('shardReconnecting', id => console.warn('[Nero Gateway] Shard ' + id + ' tentando reconectar; aguardando recuperação.'));
+  client.on('shardReady', id => console.info('[Nero Gateway] Shard ' + id + ' pronto.'));
+  client.on('shardResume', (id, replayedEvents) => console.info('[Nero Gateway] Shard ' + id + ' recuperado; eventos reproduzidos: ' + replayedEvents + '.'));
+  // shardDisconnect indica que o socket encerrou sem reconexão automática; manter alerta para investigação.
   client.on('shardDisconnect', (e, id) => report(new Error('Shard ' + id + ' desconectado (código ' + (e?.code ?? 'desconhecido') + ').'), { source: 'Gateway Discord', event: 'shardDisconnect' }));
-  client.on('shardReconnecting', id => report(new Error('Shard ' + id + ' tentando reconectar.'), { source: 'Gateway Discord', event: 'shardReconnecting' }));
   process.on('unhandledRejection', e => report(e, { source: 'Node.js', event: 'unhandledRejection' }));
   process.on('uncaughtException', e => report(e, { source: 'Node.js', event: 'uncaughtException' }));
 }
