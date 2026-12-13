@@ -210,7 +210,7 @@ async function handle(i,client,siteSync){
    const channel=s.panel?.channelId?await g.channels.fetch(s.panel.channelId).catch(()=>null):null;
    const message=channel?.isTextBased()&&s.panel?.messageId?await channel.messages.fetch(s.panel.messageId).catch(()=>null):null;
    if(message?.author?.id===client.user.id)await message.edit({...publicPanel(g,s.settings,client),attachments:[]});
-   try{siteSync?.requestUpdate?.(client,1200);}catch(e){console.warn('[Registro] Atualização do site pendente:',e.message);}
+   try{await siteSync?.pushGuildSettings?.(g);siteSync?.requestUpdate?.(client,1200);}catch(e){console.warn('[Registro] Banner salvo no bot, mas a sincronização com o site ficou pendente:',e.message);}
    return i.editReply({content:'✅ Banner do painel de Registro atualizado.'+(message?' O painel publicado também foi atualizado.':' Publique novamente o painel para aplicar a alteração.')});
   }catch(error){console.error('[Registro] Falha ao atualizar banner:',error);return i.editReply({content:'❌ '+safe(error.message||'Não foi possível atualizar o banner.')});}
  }
