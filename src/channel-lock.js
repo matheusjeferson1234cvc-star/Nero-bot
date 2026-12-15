@@ -36,27 +36,35 @@ async function affectedChannels(guild, target) {
   return [target, ...children];
 }
 
+async function restoreChannel(channel, overwrites, reason) {
+  await channel.permissionOverwrites.set(overwrites, reason);
+}
+
 async function lock(guild, target, guildData, actorId) {
   guildData.channelLocks ??= {};
-  const previous = guildData.channelLocks[target.id];
-  if (previous) throw new Error('Este canal ou categoria já está bloqueado. Use /unlock para liberar.');
+  if (guildData.channelLocks[target.id]) {
+    throw new Error('Este canal ou categoria já está bloqueado. Use /unlock para liberar.');
+  }
 
   const channels = await affectedChannels(guild, target);
   const saved = channels.map(channel => ({
     id: channel.id,
     overwrites: snapshot(channel)
   }));
-  guildData.channelLocks[target.id] = {
+  const record = {
     channelId: target.id,
     channelName: target.name,
     actorId,
     createdAt: Date.now(),
     channels: saved
   };
+  guildData.channelLocks[target.id] = record;
 
   const changed = [];
   try {
     for (const channel of channels) {
+      // Inclui o canal antes da primeira alteração para cobrir falhas no meio da sequência.
+      changed.push(channel);
       const existing = [...channel.permissionOverwrites.cache.values()];
       await channel.permissionOverwrites.edit(guild.roles.everyone.id,
         Object.fromEntries(LOCKED_PERMISSIONS.map(permission => [permission, false])),
@@ -74,15 +82,28 @@ async function lock(guild, target, guildData, actorId) {
           Object.fromEntries(LOCKED_PERMISSIONS.map(permission => [permission, true])),
           { reason: 'Preservar equipe autorizada durante o bloqueio' });
       }
-      changed.push(channel);
     }
     return { channels: channels.length, category: target.type === 4 };
   } catch (error) {
-    for (const item of saved) {
-      const channel = guild.channels.cache.get(item.id);
-      if (channel) await channel.permissionOverwrites.set(item.overwrites, 'Reversão de bloqueio incompleto').catch(() => {});
+    const rollbackErrors = [];
+    for (const channel of changed.reverse()) {
+      const original = saved.find(item => item.id === channel.id);
+      if (!original) continue;
+      try {
+        await restoreChannel(channel, original.overwrites, 'Reversão de bloqueio incompleto');
+      } catch (rollbackError) {
+        rollbackErrors.push({ channelId: channel.id, message: rollbackError.message });
+      }
     }
-    delete guildData.channelLocks[target.id];
+    if (!rollbackErrors.length) {
+      delete guildData.channelLocks[target.id];
+      throw error;
+    }
+
+    // Mantém o snapshot para que /unlock possa concluir a recuperação depois.
+    error.recoveryRequired = true;
+    error.message = `O bloqueio falhou e não foi possível reverter todos os canais. O estado original foi mantido para recuperação: ${rollbackErrors.map(item => item.channelId).join(', ')}. Use /unlock novamente após corrigir as permissões do bot. Erro original: ${error.message}`;
+    error.rollbackErrors = rollbackErrors;
     throw error;
   }
 }
@@ -93,16 +114,40 @@ async function unlock(guild, target, guildData) {
   if (!record) throw new Error('Não encontrei um bloqueio salvo para este canal ou categoria.');
 
   const restored = [];
+  const deleted = [];
+  const failures = [];
   for (const item of record.channels) {
-    const channel = await guild.channels.fetch(item.id).catch(() => null);
-    if (!channel) continue;
-    await channel.permissionOverwrites.set(item.overwrites, 'Restauração do bloqueio salvo');
-    restored.push(channel.id);
+    let channel;
+    try {
+      channel = await guild.channels.fetch(item.id);
+    } catch (error) {
+      // Canal realmente apagado não precisa mais de restauração; falta de acesso deve continuar pendente.
+      if (Number(error.code) === 10003) {
+        deleted.push(item.id);
+        continue;
+      }
+      failures.push({ channelId: item.id, message: error.message });
+      continue;
+    }
+    if (!channel) {
+      failures.push({ channelId: item.id, message: 'Canal não encontrado ou inacessível.' });
+      continue;
+    }
+    try {
+      await restoreChannel(channel, item.overwrites, 'Restauração do bloqueio salvo');
+      restored.push(item.id);
+    } catch (error) {
+      failures.push({ channelId: item.id, message: error.message });
+    }
   }
-  if (restored.length !== record.channels.length) {
-    record.channels = record.channels.filter(item => !restored.includes(item.id));
-    throw new Error('Alguns canais foram restaurados, mas outros não existem ou estão inacessíveis. Execute /unlock novamente para concluir.');
+
+  const completed = new Set([...restored, ...deleted]);
+  record.channels = record.channels.filter(item => !completed.has(item.id));
+  if (record.channels.length) {
+    const details = failures.map(item => item.channelId).join(', ');
+    throw new Error(`Restauração parcial: ${restored.length} canal(is) restaurado(s), mas ainda faltam ${record.channels.length}. Corrija o acesso do bot e execute /unlock novamente. Canais pendentes: ${details || record.channels.map(item => item.id).join(', ')}.`);
   }
+
   delete guildData.channelLocks[target.id];
   return { channels: restored.length, category: target.type === 4 };
 }
