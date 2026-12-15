@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'..');
-const files=['index.js','src/bot.js','src/meeting-v2.js','src/metas.js','src/core.js','src/store.js','src/ui.js','src/server-branding.js','src/recruitment-v2.js','src/registration.js','package.json','discloud.config','assets/central-de-ponto.gif','assets/animados/org-registro.gif'];
+const files=['index.js','src/bot.js','src/channel-lock.js','src/meeting-v2.js','src/metas.js','src/core.js','src/store.js','src/ui.js','src/server-branding.js','src/recruitment-v2.js','src/registration.js','package.json','discloud.config','assets/central-de-ponto.gif','assets/animados/org-registro.gif'];
 for(const name of files){const p=path.join(root,name);if(!fs.existsSync(p))throw Error(`Falta arquivo ${name}`);if(name.endsWith('.js'))cp.execFileSync(process.execPath,['--check',p]);}
 const gif=fs.readFileSync(path.join(root,'assets/central-de-ponto.gif'));if(!['GIF89a','GIF87a'].includes(gif.toString('ascii',0,6)))throw Error('Banner animado inválido.');
 const registrationGif=fs.readFileSync(path.join(root,'assets/animados/org-registro.gif'));if(!['GIF89a','GIF87a'].includes(registrationGif.toString('ascii',0,6)))throw Error('Banner do registro inválido.');
@@ -28,7 +28,8 @@ if(!registration.includes("const suffix=id?' '+id:''")||!registration.includes('
 if(registration.includes("[{tag}] {name} | {id}")||registration.includes("' | '+record.playerId")||!registration.includes("const suffix=id?' '+id:''"))throw Error('Formato de apelido TAG, nome e ID sem separador está incorreto.');
 if(!registration.includes("setName('painelregistro')")&&!fs.readFileSync(path.join(root,'src/commands.js'),'utf8').includes("setName('painelregistro')"))throw Error('Comando /painelregistro não registrado.');
 for(const feature of ['nero-reg:apply','nero-reg:submit','nero-reg:approve','nero-reg:reject','pushRegistrationRecord','nicknameTemplate','Central de Registro'])if(!registration.includes(feature))throw Error('Recurso de registro ausente: '+feature);
-const commands=fs.readFileSync(path.join(root,'src/commands.js'),'utf8');if(!commands.includes('recruitment.command')||!commands.includes("'painelrecrutamento'"))throw Error('Comando /painelrecrutamento não registrado.');
+const commands=fs.readFileSync(path.join(root,'src/commands.js'),'utf8');
+if(!commands.includes("setName('lock')")||!commands.includes("setName('unlock')")||!code.includes('handleChannelLock')||!code.includes("['lock','unlock'].includes(i.commandName)"))throw Error('Comandos /lock e /unlock não foram integrados ao runtime.');if(!commands.includes('recruitment.command')||!commands.includes("'painelrecrutamento'"))throw Error('Comando /painelrecrutamento não registrado.');
 if(recruitment.includes('## 📋 FORMULÁRIO RECEBIDO'))throw Error('Painel extra de formulário ainda aparece no ticket.');
 for(const feature of ['function reviewPage(app,page=0)','function completionPanel(app)','async function submissionNotice(guild,app)','async function dispatchResult(guild,s,app)','async function finishApplication(guild,s,app)','recruitment.install(client)']){const source=feature==='recruitment.install(client)'?fs.readFileSync(path.join(root,'src/bot.js'),'utf8'):recruitment;if(!source.includes(feature))throw Error('Fluxo de recrutamento ausente: '+feature);}
 if(recruitment.includes('await ticket.send({ files:'))throw Error('A imagem do candidato não deve ser enviada no ticket das perguntas.');
