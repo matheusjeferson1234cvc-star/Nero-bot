@@ -10,7 +10,7 @@ const LOCKED_PERMISSIONS = Object.freeze([
 ]);
 
 function snapshot(channel) {
-  return channel.permissionOverwrites.cache.map(overwrite => ({
+  return [...channel.permissionOverwrites.cache.values()].map(overwrite => ({
     id: overwrite.id,
     type: overwrite.type,
     allow: overwrite.allow.bitfield.toString(),
