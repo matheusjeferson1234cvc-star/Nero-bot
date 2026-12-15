@@ -14,8 +14,9 @@ function defaultSettings(){
   panel:{title:'🕒 CENTRAL DE PONTO',description:'🟢 **Iniciar / Encerrar** · Monte a equipe e registre o serviço.\n⏯️ **Pausar / Retornar** · Controle a contagem de horas.\n👥 **Gerenciar equipe** · Convide membros do seu turno.\n📋 **Meus pontos** · Consulte cartões e tempo trabalhado.',customGif:null,published:null}
  };
 }
-function defaultGuild(){return {settings:defaultSettings(),cards:{},nextNumber:1,audit:[],justifications:{},nextJustification:1,attendance:{rosters:{},days:{},processed:{},streaks:{},warningLevels:{},warnings:{},presenceReports:{},presenceReportStartedAt:0,nextWarning:1,enabledAfterDate:'9999-12-31'},siteOff:{data:{weekly:{all:[0]},dates:[]},syncedAt:0}};}
+function defaultGuild(){return {channelLocks:{},settings:defaultSettings(),cards:{},nextNumber:1,audit:[],justifications:{},nextJustification:1,attendance:{rosters:{},days:{},processed:{},streaks:{},warningLevels:{},warnings:{},presenceReports:{},presenceReportStartedAt:0,nextWarning:1,enabledAfterDate:'9999-12-31'},siteOff:{data:{weekly:{all:[0]},dates:[]},syncedAt:0}};}
 function padGuild(g){
+ g.channelLocks??={};
  const base=defaultSettings();g.settings??={};g.cards??={};g.audit??=[];g.nextNumber??=1;g.justifications??={};g.nextJustification??=1;g.siteOff??={data:{weekly:{all:[0]},dates:[]},syncedAt:0};g.attendance??={};
  for(const key of ['rosters','days','processed','streaks','warningLevels','warnings','presenceReports'])g.attendance[key]??={};
  g.attendance.nextWarning??=1;g.attendance.enabledAfterDate??='9999-12-31';g.attendance.presenceReportStartedAt??=0;

@@ -23,7 +23,7 @@ test('convite de entrada vencido libera vaga',()=>{const {guild,card}=active();c
 test('cancelamento individual preserva os demais',()=>{const {guild,card}=active();core.finish(card,'1',T+61*60000);const a=core.cancelHours(card,['2'],{actor:'mod',reason:'Registro irregular',now:T+62*60000});assert.equal(a.length,1);assert.equal(core.durationFor(card.members[1]),0);assert(core.durationFor(card.members[0])>0);assert.equal(core.ranking(guild).length,1);});
 test('cancelamento de todos invalida cartão',()=>{const {guild,card}=active();core.cancelHours(card,['1','2'],{actor:'mod',reason:'Registro irregular',now:T+10*60000});assert.equal(card.status,'canceled');assert.equal(core.ranking(guild).length,0);});
 test('não duplica cancelamento e exige motivo',()=>{const {card}=active();assert.throws(()=>core.cancelHours(card,['2'],{actor:'mod',reason:'a'}));core.cancelHours(card,['2','2'],{actor:'mod',reason:'Motivo completo',now:T+100000});assert.throws(()=>core.cancelHours(card,['2'],{actor:'mod',reason:'Motivo outro'}));});
-test('projeto permanece independente de outros módulos',()=>{assert.deepEqual(Object.keys(g()).sort(),['attendance','audit','cards','justifications','nextJustification','nextNumber','settings','siteOff']);});
+test('projeto permanece independente de outros módulos',()=>{assert.deepEqual(Object.keys(g()).sort(),['attendance','audit','cards','channelLocks','justifications','nextJustification','nextNumber','settings','siteOff']);});
 
 test('após migração é possível limpar cargos do turno sem ressuscitar cargo antigo',()=>{const guild=g();guild.settings.shifts.noite.roleId='antigo';core.padGuild(guild);guild.settings.shifts.noite.roleIds=[];core.padGuild(guild);assert.deepEqual(guild.settings.shifts.noite.roleIds,[]);});
 
