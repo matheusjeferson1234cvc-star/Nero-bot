@@ -6,7 +6,11 @@ const LOCKED_PERMISSIONS = Object.freeze([
   'SendMessagesInThreads',
   'CreatePublicThreads',
   'CreatePrivateThreads',
-  'SendPolls'
+  'SendPolls',
+  'SendVoiceMessages',
+  'AddReactions',
+  'UseApplicationCommands',
+  'UseExternalApps'
 ]);
 
 function snapshot(channel) {
