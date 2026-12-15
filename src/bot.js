@@ -31,6 +31,7 @@ const recruitment=require('./recruitment-v2');
 const registration=require('./registration');
 const inbox=require('./invite-inbox');
 const serverBranding=require('./server-branding');
+const channelLock=require('./channel-lock');
 const token=String(process.env.DISCORD_TOKEN || '').trim();
 if(!token){console.error('❌ Variável DISCORD_TOKEN ausente nas variáveis de ambiente da hospedagem.');process.exit(1);}
 // Para listas de membros realmente filtradas, habilite SERVER MEMBERS INTENT no Developer Portal.
@@ -739,6 +740,24 @@ async function handleDM(i){
   return respond(action==='yes'?`✅ Você entrou na equipe ${ui.safe(c.name)} como integrante do turno. Contagem iniciada agora.`:'❌ Convite recusado.');
  }finally{locks.delete(c.id);}
 }
+async function handleChannelLock(i) {
+ const action=i.commandName;
+ const target=i.options.getChannel('canal')||i.channel;
+ if(!target) return fail(i,'Não consegui identificar o canal.');
+ const permissions=i.memberPermissions;
+ if(!permissions?.has(PermissionFlagsBits.ManageChannels)) return fail(i,'Você precisa da permissão Gerenciar Canais para usar este comando.');
+ await i.deferReply({flags:eph});
+ const data=db(i.guild);
+ const result=action==='lock'
+  ? await channelLock.lock(i.guild,target,data,i.user.id)
+  : await channelLock.unlock(i.guild,target,data);
+ store.save();
+ const verb=action==='lock'?'bloqueado':'desbloqueado';
+ const count=result.channels;
+ return i.editReply({content:action==='lock'
+  ? `🔒 **${target.name}** bloqueado. Continua visível, mas membros sem permissão de equipe não podem enviar mensagens, criar tópicos ou publicar. ${result.category?`Categoria aplicada a ${Math.max(0,count-1)} canal(is) de texto.`:''}`
+  : `🔓 **${target.name}** desbloqueado. As permissões anteriores foram restauradas em ${count} canal(is).`});
+}
 async function syncGuild(guild){return syncGuildCommands(guild);}
 ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of client.guilds.cache.values()){await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);}if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
 client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));await syncGuild(guild);await refreshAllPanels(guild);});
@@ -754,6 +773,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(await metas.handle(i,client))return;
   if(await competitions.handle(i))return;
   if(await exams.handle(i))return;
+  if(i.isChatInputCommand()&&['lock','unlock'].includes(i.commandName))return handleChannelLock(i);
   if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
   if(await registration.handle(i,client,siteSync))return;
   if(await boletins.handle(i))return;
