@@ -54,7 +54,7 @@ test('lock em categoria inclui os canais de texto filhos',async()=>{
 test('lock mantém snapshot quando não consegue reverter todas as alterações',async()=>{
  const channel=mockChannel('text');
  let edits=0,failRollback=true;
- channel.permissionOverwrites.edit=async(id,permissions)=>{edits++;if(edits===2)throw new Error('falha ao aplicar overwrite');};
+ channel.permissionOverwrites.edit=async(id,permissions)=>{edits++;if(edits===1)throw new Error('falha ao aplicar overwrite');};
  channel.permissionOverwrites.set=async(overwrites)=>{channel.calls.push({kind:'set',overwrites});if(failRollback)throw new Error('falha ao reverter');};
  const guild={id:'g',roles:{everyone:{id:'everyone'},cache:new Map()},channels:{fetch:async()=>new Map([['text',channel]]),cache:new Map([['text',channel]])}};
  const data={channelLocks:{}};
