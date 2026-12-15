@@ -1,4 +1,5 @@
 'use strict';
+const { PermissionFlagsBits } = require('discord.js');
 
 const LOCKED_PERMISSIONS = Object.freeze([
   'SendMessages',
@@ -20,7 +21,7 @@ function snapshot(channel) {
 function isPrivilegedOverwrite(guild, overwrite) {
   if (overwrite.type !== 0) return false;
   const role = guild.roles.cache.get(overwrite.id);
-  return Boolean(role?.permissions.has(['Administrator', 'ManageMessages']));
+  return Boolean(role?.permissions.has(PermissionFlagsBits.Administrator));
 }
 
 async function affectedChannels(guild, target) {
@@ -65,6 +66,13 @@ async function lock(guild, target, guildData, actorId) {
         await channel.permissionOverwrites.edit(overwrite.id,
           Object.fromEntries(LOCKED_PERMISSIONS.map(permission => [permission, false])),
           { reason: 'Bloqueio de escrita solicitado por ' + actorId });
+      }
+      for (const role of guild.roles.cache.values()) {
+        if (role.id === guild.roles.everyone.id || role.managed || role.permissions.has(PermissionFlagsBits.Administrator)) continue;
+        if (!role.permissions.has(PermissionFlagsBits.ManageMessages)) continue;
+        await channel.permissionOverwrites.edit(role.id,
+          Object.fromEntries(LOCKED_PERMISSIONS.map(permission => [permission, true])),
+          { reason: 'Preservar equipe autorizada durante o bloqueio' });
       }
       changed.push(channel);
     }
