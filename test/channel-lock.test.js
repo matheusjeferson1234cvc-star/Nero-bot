@@ -50,3 +50,36 @@ test('lock em categoria inclui os canais de texto filhos',async()=>{
  assert.equal(result.channels,2);
  assert.deepEqual(data.channelLocks.cat.channels.map(x=>x.id),['cat','child']);
 });
+
+test('lock mantém snapshot quando não consegue reverter todas as alterações',async()=>{
+ const channel=mockChannel('text');
+ let edits=0,failRollback=true;
+ channel.permissionOverwrites.edit=async(id,permissions)=>{edits++;if(edits===2)throw new Error('falha ao aplicar overwrite');};
+ channel.permissionOverwrites.set=async(overwrites)=>{channel.calls.push({kind:'set',overwrites});if(failRollback)throw new Error('falha ao reverter');};
+ const guild={id:'g',roles:{everyone:{id:'everyone'},cache:new Map()},channels:{fetch:async()=>new Map([['text',channel]]),cache:new Map([['text',channel]])}};
+ const data={channelLocks:{}};
+ await assert.rejects(lock(guild,channel,data,'actor'),error=>error.recoveryRequired===true);
+ assert.ok(data.channelLocks.text);
+ failRollback=false;
+ const result=await unlock(guild,channel,data);
+ assert.equal(result.channels,1);
+ assert.equal(data.channelLocks.text,undefined);
+});
+
+test('unlock parcial conserva somente canais que ainda precisam de restauração',async()=>{
+ const first=mockChannel('first'),second=mockChannel('second');
+ let failFirst=true;
+ first.permissionOverwrites.set=async(overwrites)=>{first.calls.push({kind:'set',overwrites});if(failFirst)throw new Error('sem permissão temporária');};
+ second.permissionOverwrites.set=async(overwrites)=>{second.calls.push({kind:'set',overwrites});};
+ const guild={id:'g',roles:{everyone:{id:'everyone'},cache:new Map()},channels:{fetch:async id=>id==='first'?first:second,cache:new Map([['first',first],['second',second]])}};
+ const data={channelLocks:{cat:{channelId:'cat',channels:[
+  {id:'first',overwrites:[{id:'everyone',type:0,allow:'0',deny:'0'}]},
+  {id:'second',overwrites:[{id:'everyone',type:0,allow:'0',deny:'0'}]}
+ ]}}};
+ await assert.rejects(unlock(guild,{id:'cat',type:4},data),/Restauração parcial/);
+ assert.deepEqual(data.channelLocks.cat.channels.map(item=>item.id),['first']);
+ failFirst=false;
+ const result=await unlock(guild,{id:'cat',type:4},data);
+ assert.equal(result.channels,1);
+ assert.equal(data.channelLocks.cat,undefined);
+});
