@@ -29,6 +29,10 @@ test('lock grava permissões anteriores e bloqueia escrita, threads e publicaç�
  assert.equal(everyoneEdit.permissions.SendMessagesInThreads,false);
  assert.equal(everyoneEdit.permissions.CreatePublicThreads,false);
  assert.equal(everyoneEdit.permissions.CreatePrivateThreads,false);
+ assert.equal(everyoneEdit.permissions.AddReactions,false);
+ assert.equal(everyoneEdit.permissions.UseApplicationCommands,false);
+ assert.equal(everyoneEdit.permissions.UseExternalApps,false);
+ assert.equal(everyoneEdit.permissions.SendVoiceMessages,false);
 });
 test('unlock restaura os overwrites salvos e remove o estado do bloqueio',async()=>{
  const channel=mockChannel('text');
