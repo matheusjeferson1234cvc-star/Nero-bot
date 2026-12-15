@@ -748,11 +748,17 @@ async function handleChannelLock(i) {
  if(!permissions?.has(PermissionFlagsBits.ManageChannels)) return fail(i,'Você precisa da permissão Gerenciar Canais para usar este comando.');
  await i.deferReply({flags:eph});
  const data=db(i.guild);
- const result=action==='lock'
-  ? await channelLock.lock(i.guild,target,data,i.user.id)
-  : await channelLock.unlock(i.guild,target,data);
- store.save();
- const verb=action==='lock'?'bloqueado':'desbloqueado';
+ let result;
+ try {
+  result=action==='lock'
+   ? await channelLock.lock(i.guild,target,data,i.user.id)
+   : await channelLock.unlock(i.guild,target,data);
+  store.save();
+ } catch(error) {
+  // Se a reversão do lock não pôde ser concluída, persiste o snapshot para /unlock recuperar.
+  if(error.recoveryRequired) store.save();
+  throw error;
+ }
  const count=result.channels;
  return i.editReply({content:action==='lock'
   ? `🔒 **${target.name}** bloqueado. Continua visível, mas membros sem permissão de equipe não podem enviar mensagens, criar tópicos ou publicar. ${result.category?`Categoria aplicada a ${Math.max(0,count-1)} canal(is) de texto.`:''}`
