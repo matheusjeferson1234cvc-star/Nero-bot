@@ -2,19 +2,50 @@
 const { commands } = require('./commands');
 const {forGuild}=require('./official-status-logic');
 
-// Substitui apenas os slash commands *deste aplicativo* em cada servidor.
-// A operação é repetível: evita comandos velhos e funciona quando o bot entra num novo servidor.
+const CRITICAL_COMMANDS = new Set(['lock', 'unlock']);
+
+// Substitui os slash commands do aplicativo em cada servidor.
+// Se algum comando antigo/inválido impedir a sincronização em lote, registra
+// /lock e /unlock individualmente para que eles não fiquem indisponíveis.
+async function ensureCriticalCommands(guild, definitions, logger = console) {
+  const critical = definitions.filter(command => CRITICAL_COMMANDS.has(command.name));
+  if (!critical.length) return false;
+
+  const existing = await guild.commands.fetch();
+  for (const definition of critical) {
+    const current = existing.find(command => command.name === definition.name && command.type === (definition.type ?? 1));
+    if (current) {
+      await guild.commands.edit(current.id, definition);
+      logger.log(`✅ [${guild.name} / ${guild.id}] /${definition.name} atualizado individualmente.`);
+    } else {
+      await guild.commands.create(definition);
+      logger.log(`✅ [${guild.name} / ${guild.id}] /${definition.name} registrado individualmente.`);
+    }
+  }
+  return true;
+}
+
 async function syncGuildCommands(guild, definitions = commands, logger = console) {
+  definitions=forGuild(guild.id,definitions);
   try {
-    definitions=forGuild(guild.id,definitions);
     const registered = await guild.commands.set(definitions);
     logger.log(`✅ [${guild.name} / ${guild.id}] ${registered.size ?? registered.length ?? definitions.length} comandos sincronizados.`);
     return true;
   } catch (error) {
-    logger.error(`❌ [${guild.name} / ${guild.id}] Não consegui registrar slash commands: ${error.message}`);
+    logger.error(`❌ [${guild.name} / ${guild.id}] Não consegui registrar slash commands em lote: ${error.message}`);
+    try {
+      const recovered = await ensureCriticalCommands(guild, definitions, logger);
+      if (recovered) {
+        logger.warn(`⚠️ [${guild.name} / ${guild.id}] /lock e /unlock foram garantidos apesar da falha na sincronização geral.`);
+        return false;
+      }
+    } catch (fallbackError) {
+      logger.error(`❌ [${guild.name} / ${guild.id}] Também falhou o registro individual de /lock e /unlock: ${fallbackError.message}`);
+    }
     return false;
   }
 }
+
 // Nero registra comandos por servidor; elimina versões globais antigas deste aplicativo.
 async function clearLegacyGlobalCommands(client,logger=console){
   try {
@@ -23,4 +54,4 @@ async function clearLegacyGlobalCommands(client,logger=console){
     return true;
   }catch(error){logger.error('Falha ao limpar comandos globais: '+error.message);return false;}
 }
-module.exports = { syncGuildCommands,clearLegacyGlobalCommands };
+module.exports = { syncGuildCommands,clearLegacyGlobalCommands,ensureCriticalCommands };
