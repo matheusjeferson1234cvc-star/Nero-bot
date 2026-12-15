@@ -60,7 +60,7 @@ test('lock mantém snapshot quando não consegue reverter todas as alterações'
  let edits=0,failRollback=true;
  channel.permissionOverwrites.edit=async(id,permissions)=>{edits++;if(edits===1)throw new Error('falha ao aplicar overwrite');};
  channel.permissionOverwrites.set=async(overwrites)=>{channel.calls.push({kind:'set',overwrites});if(failRollback)throw new Error('falha ao reverter');};
- const guild={id:'g',roles:{everyone:{id:'everyone'},cache:new Map()},channels:{fetch:async()=>new Map([['text',channel]]),cache:new Map([['text',channel]])}};
+ const guild={id:'g',roles:{everyone:{id:'everyone'},cache:new Map()},channels:{fetch:async id=>id==='text'?channel:null,cache:new Map([['text',channel]])}};
  const data={channelLocks:{}};
  await assert.rejects(lock(guild,channel,data,'actor'),error=>error.recoveryRequired===true);
  assert.ok(data.channelLocks.text);
