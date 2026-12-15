@@ -29,6 +29,7 @@ function isPrivilegedOverwrite(guild, overwrite) {
 }
 
 async function affectedChannels(guild, target) {
+  if (target.isThread?.()) throw new Error('Selecione o canal principal da conversa; tópicos são bloqueados junto com ele.');
   if (target.type !== 4) {
     if (!target.isTextBased?.()) throw new Error('Escolha um canal de texto, fórum ou uma categoria.');
     return [target];
