@@ -145,7 +145,9 @@ async function unlock(guild, target, guildData) {
   record.channels = record.channels.filter(item => !completed.has(item.id));
   if (record.channels.length) {
     const details = failures.map(item => item.channelId).join(', ');
-    throw new Error(`Restauração parcial: ${restored.length} canal(is) restaurado(s), mas ainda faltam ${record.channels.length}. Corrija o acesso do bot e execute /unlock novamente. Canais pendentes: ${details || record.channels.map(item => item.id).join(', ')}.`);
+    const error = new Error(`Restauração parcial: ${restored.length} canal(is) restaurado(s), mas ainda faltam ${record.channels.length}. Corrija o acesso do bot e execute /unlock novamente. Canais pendentes: ${details || record.channels.map(item => item.id).join(', ')}.`);
+    error.recoveryRequired = true;
+    throw error;
   }
 
   delete guildData.channelLocks[target.id];
