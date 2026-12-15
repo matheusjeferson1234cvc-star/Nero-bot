@@ -41,7 +41,7 @@ test('unlock restaura os overwrites salvos e remove o estado do bloqueio',async(
  assert.equal(data.channelLocks.text,undefined);
 });
 test('lock em categoria inclui os canais de texto filhos',async()=>{
- const category={id:'cat',name:'Categoria',type:4};
+ const category=mockChannel('cat',4);
  const child=mockChannel('child',0,'cat');
  const guild={id:'g',roles:{everyone:{id:'everyone'},cache:new Map()},channels:{fetch:async()=>new Map([['cat',category],['child',child]]),cache:new Map([['cat',category],['child',child]])}};
  const data={channelLocks:{}};
