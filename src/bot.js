@@ -50,12 +50,24 @@ const sid=i=>`${i.guildId}:${i.user.id}`;
 const setting=guild=>db(guild).settings;
 function sessionFor(i){const s=sessions.get(sid(i));if(!s||Date.now()-s.createdAt>12*60000){sessions.delete(sid(i));return null;}return s;}
 async function defer(i){if(i.isMessageComponent()&&i.message.flags.has(eph))await i.deferUpdate();else await i.deferReply({flags:eph});}
+// Evita duas rotinas responderem à mesma interação em paralelo.
+const respondingInteractions=new WeakSet();
 async function present(i,payload){
  // Um painel V2 não pode virar uma mensagem legacy com content em uma edição.
  if(payload.content&&i.isMessageComponent()&&i.message.flags.has(MessageFlags.IsComponentsV2))payload=ui.v2('ℹ️ AVISO',payload.content);
- if(i.deferred){const {flags,...rest}=payload;return i.editReply({...rest,...(flags&MessageFlags.IsComponentsV2?{flags:MessageFlags.IsComponentsV2}:{})});}
- if(i.isMessageComponent()&&i.message.flags.has(eph)){const {flags,...rest}=payload;return i.update(rest);}
- return i.reply(payload);
+
+ // Se outra rotina já iniciou a resposta, não tente responder novamente.
+ if(respondingInteractions.has(i))return null;
+ respondingInteractions.add(i);
+ try{
+  // Interações já respondidas recebem uma mensagem de acompanhamento.
+  if(i.replied)return i.followUp(payload);
+  if(i.deferred){const {flags,...rest}=payload;return i.editReply({...rest,...(flags&MessageFlags.IsComponentsV2?{flags:MessageFlags.IsComponentsV2}:{})});}
+  if(i.isMessageComponent()&&i.message.flags.has(eph)){const {flags,...rest}=payload;return i.update(rest);}
+  return i.reply(payload);
+ }finally{
+  respondingInteractions.delete(i);
+ }
 }
 const fail=(i,message)=>present(i,ui.msg(`⚠️ ${message}`));
 function modal(id,title,fields){const m=new ModalBuilder().setCustomId(id).setTitle(title);
