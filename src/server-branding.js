@@ -63,9 +63,28 @@ async function syncGuildProfile(client, guild) {
 
   if (!Object.keys(body).length) return { changed: false, reason: 'already-current' };
 
-  await client.rest.patch(Routes.guildMember(guild.id, '@me'), { body });
-  console.log(`[Perfil por servidor] Avatar/nome do Nero sincronizado em ${guild.name || guild.id}.`);
-  return { changed: true, fields: Object.keys(body) };
+  const route = Routes.guildMember(guild.id, '@me');
+  try {
+    await client.rest.patch(route, { body });
+    console.log(`[Perfil por servidor] Avatar/nome do Nero sincronizado em ${guild.name || guild.id}.`);
+    return { changed: true, fields: Object.keys(body) };
+  } catch (error) {
+    const code = Number(error?.code ?? error?.rawError?.code);
+    if (code !== 50013 && code !== 50001) throw error;
+    // Um campo sem permissão não deve impedir a atualização do outro.
+    const changed = [];
+    for (const [field, value] of Object.entries(body)) {
+      try {
+        await client.rest.patch(route, { body: { [field]: value } });
+        changed.push(field);
+      } catch (fieldError) {
+        const fieldCode = Number(fieldError?.code ?? fieldError?.rawError?.code);
+        if (fieldCode !== 50013 && fieldCode !== 50001) throw fieldError;
+        console.warn(`[Perfil por servidor] Sem permissão para atualizar ${field} em ${guild.name || guild.id}. Verifique as permissões/recursos do servidor.`);
+      }
+    }
+    return { changed: changed.length > 0, fields: changed, reason: changed.length ? 'partial-permissions' : 'missing-permissions' };
+  }
 }
 
 // Kept as an alias for existing callers and integrations.

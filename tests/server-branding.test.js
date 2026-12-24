@@ -82,3 +82,15 @@ test('limita o apelido ao máximo de 32 caracteres do Discord', async () => {
   await branding.syncGuildProfile(client, guild);
   assert.equal(calls[0][1].body.nick.length, 32);
 });
+
+test('permissão negada no apelido não impede a atualização independente do avatar', async()=>{
+ const guild=makeGuild();const calls=[];
+ const client={rest:{patch:async(_route,{body})=>{calls.push(body);if(Object.keys(body).length>1||Object.hasOwn(body,'nick')){const error=new Error('Missing Permissions');error.code=50013;throw error;}}}};
+ const originalFetch=global.fetch;
+ global.fetch=async()=>new Response(Buffer.from('imagem-do-servidor'),{status:200,headers:{'content-type':'image/png'}});
+ try{
+  const result=await branding.syncGuildProfile(client,guild);
+  assert.deepEqual(result,{changed:true,fields:['avatar'],reason:'partial-permissions'});
+  assert.equal(calls.length,3);
+ }finally{global.fetch=originalFetch;}
+});

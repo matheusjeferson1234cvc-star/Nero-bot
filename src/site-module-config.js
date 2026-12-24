@@ -61,8 +61,8 @@ function normalize(input={}){
  return out;
 }
 function assertResources(config,roles,channels,guildId){
- const roleSet=new Set(roles.filter(r=>r.id!==guildId&&!r.managed).map(r=>r.id));
- const channelSet=new Map(channels.map(c=>[c.id,c.type]));
+ const roleSet=new Set((roles||[]).filter(r=>r&&r.id!==guildId&&!r.managed).map(r=>r.id));
+ const channelSet=new Map((channels||[]).filter(Boolean).map(c=>[c.id,c.type]));
  const checkRoles=values=>{if(values.some(v=>!roleSet.has(v)))throw Error('Há um cargo inválido, gerenciado ou de outro servidor nos módulos');};
  const checkChannels=values=>{if(values.some(([v,types])=>v&&!types.includes(channelSet.get(v))))throw Error('Há um canal ou categoria inválida em um dos módulos');};
  const text=[0,5],category=[4];

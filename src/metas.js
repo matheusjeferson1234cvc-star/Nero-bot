@@ -7,6 +7,7 @@ const {
 }=require('discord.js');
 const path=require('node:path');
 const ready=require('./ready');
+const memberSnapshot=require('./member-snapshot');
 const sharp=require('sharp');
 const testCommand=new SlashCommandBuilder().setName('testemetas').setDescription('Publicar um exemplo de relatório diário de metas (somente servidor oficial Nero)').setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 const command=new SlashCommandBuilder().setName('painelmetas').setDescription('Publicar o painel diário de metas')
@@ -44,6 +45,24 @@ const panelCache=new Map();
 const settingsDrafts=new Map();
 const settingsSaveQueues=new Map();
 const closing=new Set();
+const channelWarningAt=new Map();
+function warnUnavailableChannel(guildId,field,channelId,error){
+ const key=`${guildId}:${field}:${channelId||'missing'}`,now=Date.now(),last=channelWarningAt.get(key)||0;
+ if(now-last<30*60*1000)return;
+ channelWarningAt.set(key,now);
+ console.warn(`[Metas] Canal de ${field} inválido ou inacessível no servidor ${guildId} (${channelId||'não configurado'}). Corrija a configuração no painel de Metas.`,error?.message||'Canal não encontrado.');
+}
+async function fetchConfiguredChannel(guild,channelId,field){
+ if(!channelId)return null;
+ let channel=null;
+ try{channel=await guild.channels.fetch(channelId).catch(error=>{warnUnavailableChannel(guild.id,field,channelId,error);return null;});}
+ catch(error){warnUnavailableChannel(guild.id,field,channelId,error);return null;}
+ if(!channel?.isTextBased?.()||typeof channel.send!=='function'){
+  warnUnavailableChannel(guild.id,field,channelId);
+  return null;
+ }
+ return channel;
+}
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
 async function panel(config={},guild=null){
@@ -377,7 +396,8 @@ async function closeDaily(client){
    const earliest=addDays(lastDay,-29);
    if(firstDay<earliest)firstDay=earliest;
    if(firstDay>lastDay)continue;
-   const participants=(await guild.members.fetch()).filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
+   const members=await memberSnapshot.fetchMembers(guild);
+   const participants=members.filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
    const allEntries=data.submissions||[];
    for(let day=firstDay;day<=lastDay;day=addDays(day,1)){
     if(cfg.lastClosedDay===day)continue;
@@ -398,8 +418,8 @@ async function closeDaily(client){
      return lines.join('\n');
     };
     if(cfg.autoLogChannelId&&cfg.lastClosedLogDay!==day){
-     const auto=await guild.channels.fetch(cfg.autoLogChannelId);
-     if(!auto?.isTextBased())throw Error('Canal de autolog inválido.');
+     const auto=await fetchConfiguredChannel(guild,cfg.autoLogChannelId,'autolog');
+     if(!auto)break;
      const cards=entries.map(entry=>{
       const member=participants.get(entry.user_id);
       const responsible=String(cfg.responsibleUserId||'');
@@ -422,8 +442,8 @@ async function closeDaily(client){
      Object.assign(cfg,marked.config||{});
     }
     if(cfg.resultChannelId&&cfg.lastClosedReportDay!==day){
-     const channel=await guild.channels.fetch(cfg.resultChannelId);
-     if(!channel?.isTextBased())throw Error('Canal do relatório diário inválido.');
+     const channel=await fetchConfiguredChannel(guild,cfg.resultChannelId,'relatório diário');
+     if(!channel)break;
      const deliveryTypes=[...new Set(entries.map(entry=>String(entry.delivery_type||'Dinheiro sujo')))];
      for(const type of deliveryTypes){
       const typed=entries.filter(entry=>String(entry.delivery_type||'Dinheiro sujo')===type);

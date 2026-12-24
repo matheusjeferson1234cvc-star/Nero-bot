@@ -86,3 +86,8 @@ test('registro mantém TAG, nome e ID sem separador pontuação',()=>{
  assert.equal(cfg.registration.nicknameTag,'BOPE');
  assert.equal(cfg.registration.nicknameTemplate.includes('{id}'),true);
 });
+
+test('ignora entradas nulas nas coleções Discord ao validar recursos',()=>{
+ const cfg=modules.normalize({support:{categoryId:category,logChannelId:channel,roleIds:[role]}});
+ assert.doesNotThrow(()=>modules.assertResources(cfg,[null,{id:role,managed:false}],[null,{id:channel,type:0},{id:category,type:4}], '999999999999999999'));
+});

@@ -146,8 +146,18 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
  }
  let changed=false,moduleChanged=false;
  if(reply.botConfig){
-  const moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
-  if(Object.keys(moduleConfig).length){const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);validateModulePermissions(guild,moduleConfig);validateDisciplineRoles(guild,moduleConfig);}
+  let moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
+  if(Object.keys(moduleConfig).length){
+   try{
+    const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);
+    siteModuleConfig.assertResources(moduleConfig,[...roles.values()],[...channels.values()],guild.id);
+    validateModulePermissions(guild,moduleConfig);
+    validateDisciplineRoles(guild,moduleConfig);
+   }catch(error){
+    console.warn(`[Configuração web] Módulos ignorados em ${guild.id}: ${error.message}. Corrija os cargos/canais no site; a sincronização da Central de Horas continuará.`);
+    moduleConfig={};
+   }
+  }
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
   const moduleResult=siteModuleConfig.apply(g,moduleConfig);
   moduleChanged=moduleResult.changed;
