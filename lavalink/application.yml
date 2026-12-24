@@ -53,6 +53,7 @@ plugins:
   lavasrc:
     providers:
       - "scsearch:%QUERY%"
+      - "bcsearch:%QUERY%"
       - "ytsearch:%QUERY%"
     sources:
       spotify: true
