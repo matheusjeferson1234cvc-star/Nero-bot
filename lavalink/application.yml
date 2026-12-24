@@ -45,16 +45,15 @@ plugins:
   youtube:
     enabled: true
     clients:
-      - TV
-      - TVHTML5EMBEDDED
-      - MUSIC
       - ANDROID_VR
       - WEB
       - WEBEMBEDDED
+      - MUSIC
     oauth:
       enabled: true
-      tv:
+      vr:
         refreshToken: ${YOUTUBE_VR_REFRESH_TOKEN:}
+        skipInitialization: true
   lavasrc:
     providers:
       - "scsearch:%QUERY%"
