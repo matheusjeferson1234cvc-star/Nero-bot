@@ -13,26 +13,28 @@ const commands=[
  new SlashCommandBuilder().setName('volume').setDescription('Ajustar o volume').addIntegerOption(o=>o.setName('valor').setDescription('Volume de 1 a 100').setMinValue(1).setMaxValue(100).setRequired(true)),
  new SlashCommandBuilder().setName('shuffle').setDescription('Embaralhar a fila'),
  new SlashCommandBuilder().setName('loop').setDescription('Alternar repetição').addStringOption(o=>o.setName('modo').setDescription('Modo de repetição').setRequired(true).addChoices({name:'Desativado',value:'off'},{name:'Música atual',value:'track'},{name:'Fila',value:'queue'}))
-].map(x=>x.setDMPermission(false).toJSON());
+].map(x=>x.setDMPermission(false));
 
 const eph=MessageFlags.Ephemeral;
 const configured=()=>Boolean(process.env.LAVALINK_HOST&&process.env.LAVALINK_PASSWORD);
 function install(client){
  if(!configured()){console.warn('[Nero Music] Configure LAVALINK_HOST, LAVALINK_PASSWORD e opcionalmente LAVALINK_PORT.');return;}
+ client.once('ready',()=>{
  const port=Number(process.env.LAVALINK_PORT||2333);
  client.lavalink=new LavalinkManager({
   nodes:[{id:'nero-main',host:process.env.LAVALINK_HOST,port,authorization:process.env.LAVALINK_PASSWORD,secure:String(process.env.LAVALINK_SECURE||'false').toLowerCase()==='true'}],
   sendToShard:(guildId,payload)=>client.guilds.cache.get(guildId)?.shard?.send(payload),
-  client:{id:client.user?.id||process.env.CLIENT_ID,username:client.user?.username||'Nero'},
+  client:{id:client.user.id,username:client.user.username},
   autoSkip:true,playerOptions:{defaultSearchPlatform:'ytsearch',volume:80,clientBasedPositionUpdateInterval:1000}
  });
  client.on('raw',d=>client.lavalink?.sendRawData(d));
- client.once('ready',()=>client.lavalink?.init({id:client.user.id,username:client.user.username}));
+ client.lavalink.init({id:client.user.id,username:client.user.username});
  client.lavalink.on('nodeManagerCreate',()=>{});
  client.lavalink.on('trackError',(player,track,payload)=>console.error('[Nero Music] Erro na faixa:',payload?.exception?.message||payload?.error||'desconhecido'));
  client.lavalink.on('queueEnd',player=>{const ch=client.channels.cache.get(player.textChannelId);ch?.send('🎵 A fila terminou.').catch(()=>{});player.destroy().catch(()=>{});});
  client.lavalink.nodeManager.on('connect',node=>console.log('[Nero Music] Lavalink conectado:',node.id));
  client.lavalink.nodeManager.on('error',(node,error)=>console.error('[Nero Music] Lavalink:',error.message));
+ });
 }
 function controls(){return [new ActionRowBuilder().addComponents(
  new ButtonBuilder().setCustomId('nero_music:pause').setEmoji('⏸️').setStyle(ButtonStyle.Secondary),
