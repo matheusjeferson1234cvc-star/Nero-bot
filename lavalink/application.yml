@@ -54,11 +54,15 @@ plugins:
       enabled: true
       refreshToken: ${YOUTUBE_TV_REFRESH_TOKEN:}
       skipInitialization: true
+    remoteCipher:
+      url: "https://cipher.kikkia.dev/"
+      userAgent: "Nero-Music-Lavalink"
   lavasrc:
     providers:
+      - "ytmsearch:%QUERY%"
+      - "ytsearch:%QUERY%"
       - "scsearch:%QUERY%"
       - "bcsearch:%QUERY%"
-      - "ytsearch:%QUERY%"
     sources:
       spotify: true
       applemusic: false
