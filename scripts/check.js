@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const root=path.resolve(__dirname,'..');
-const files=['index.js','src/bot.js','src/channel-lock.js','src/meeting-v2.js','src/metas.js','src/core.js','src/store.js','src/ui.js','src/server-branding.js','src/recruitment-v2.js','src/registration.js','package.json','discloud.config','assets/central-de-ponto.gif','assets/animados/org-registro.gif'];
+const files=['index.js','src/bot.js','src/music.js','src/channel-lock.js','src/meeting-v2.js','src/metas.js','src/core.js','src/store.js','src/ui.js','src/server-branding.js','src/recruitment-v2.js','src/registration.js','package.json','discloud.config','assets/central-de-ponto.gif','assets/animados/org-registro.gif'];
 for(const name of files){const p=path.join(root,name);if(!fs.existsSync(p))throw Error(`Falta arquivo ${name}`);if(name.endsWith('.js'))cp.execFileSync(process.execPath,['--check',p]);}
 const gif=fs.readFileSync(path.join(root,'assets/central-de-ponto.gif'));if(!['GIF89a','GIF87a'].includes(gif.toString('ascii',0,6)))throw Error('Banner animado inválido.');
 const registrationGif=fs.readFileSync(path.join(root,'assets/animados/org-registro.gif'));if(!['GIF89a','GIF87a'].includes(registrationGif.toString('ascii',0,6)))throw Error('Banner do registro inválido.');
@@ -12,6 +12,10 @@ for(const btn of ['bp:toggle','bp:pause','bp:team','bp:mine','bp:config']){
 }
 if(!code.includes('GatewayIntentBits.GuildMembers'))throw Error('Falta intent para seleção filtrada por cargo.');
 if(!code.includes('handleDM'))throw Error('Convites por DM ausentes.');
+if(!code.includes('music.install(client)')||!code.includes('music.handle(i,client)'))throw Error('Nero Music não foi conectado ao runtime.');
+const music=fs.readFileSync(path.join(root,'src/music.js'),'utf8');
+for(const name of ['play','pause','resume','skip','stop','queue','nowplaying','volume','shuffle','loop'])if(!music.includes("setName('"+name+"')"))throw Error('Comando de música ausente: /'+name);
+if(!music.includes('LAVALINK_HOST')||!music.includes('LAVALINK_PASSWORD'))throw Error('Configuração Lavalink ausente.');
 const cfg=fs.readFileSync(path.join(root,'discloud.config'),'utf8');if(!cfg.includes('MAIN=index.js')||!cfg.includes('VERSION='))throw Error('Discloud config incompleto.');
 const recruitment=fs.readFileSync(path.join(root,'src/recruitment-v2.js'),'utf8');
 if(!recruitment.includes("setName('painelrecrutamento')")||!recruitment.includes('QUESTIONS = [')||!recruitment.includes('async function onMessage'))throw Error('Módulo de recrutamento incompleto.');
