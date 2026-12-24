@@ -16,6 +16,8 @@ if(!code.includes('music.install(client)')||!code.includes('music.handle(i,clien
 const music=fs.readFileSync(path.join(root,'src/music.js'),'utf8');
 for(const name of ['play','pause','resume','skip','stop','queue','nowplaying','volume','shuffle','loop'])if(!music.includes("setName('"+name+"')"))throw Error('Comando de música ausente: /'+name);
 if(!music.includes('LAVALINK_HOST')||!music.includes('LAVALINK_PASSWORD'))throw Error('Configuração Lavalink ausente.');
+if(!music.includes('handleMessage')||!music.includes("/^!play")||!fs.readFileSync(path.join(root,'src/bot.js'),'utf8').includes('music.handleMessage(m,client)'))throw Error('Comando por prefixo !play não foi conectado ao runtime.');
+if(!music.includes("nero_music:queue")||!music.includes('setRepeatMode')||!music.includes('stopPlaying'))throw Error('Controles do painel de música incompletos.');
 const cfg=fs.readFileSync(path.join(root,'discloud.config'),'utf8');if(!cfg.includes('MAIN=index.js')||!cfg.includes('VERSION='))throw Error('Discloud config incompleto.');
 const recruitment=fs.readFileSync(path.join(root,'src/recruitment-v2.js'),'utf8');
 if(!recruitment.includes("setName('painelrecrutamento')")||!recruitment.includes('QUESTIONS = [')||!recruitment.includes('async function onMessage'))throw Error('Módulo de recrutamento incompleto.');
