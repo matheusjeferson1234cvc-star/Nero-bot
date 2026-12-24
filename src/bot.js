@@ -32,6 +32,7 @@ const registration=require('./registration');
 const inbox=require('./invite-inbox');
 const serverBranding=require('./server-branding');
 const channelLock=require('./channel-lock');
+const music=require('./music');
 const token=String(process.env.DISCORD_TOKEN || '').trim();
 if(!token){console.error('❌ Variável DISCORD_TOKEN ausente nas variáveis de ambiente da hospedagem.');process.exit(1);}
 // Para listas de membros realmente filtradas, habilite SERVER MEMBERS INTENT no Developer Portal.
@@ -40,7 +41,7 @@ const {detectMessageContent}=require('./exam-intents');
 const result=await detectMessageContent(token);
 if(result.enabled)console.log('[Provas] Leitura de mensagens autorizada pelo Discord e solicitada no Gateway.');
 else console.warn('[Provas] Leitura de mensagens indisponível: '+result.reason+'. Confira Message Content Intent no Developer Portal e reinicie.');
-const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.GuildVoiceStates,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
@@ -786,6 +787,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return neroModules.handleRating(i);
   if(!i.inGuild())return;
   if(await errorMonitor.handle(i))return;
+  if(await music.handle(i,client))return;
   if(await officialStatus.handle(i))return;
   if(await recruitment.handle(i,client))return;
   if(await metas.handle(i,client))return;
@@ -844,6 +846,7 @@ metas.install(client);
 attendRuntime.install(client);
 presenceReports.install(client);
 setInterval(()=>autoCloseAll().catch(err=>console.error('Ponto automático:',err.message)),15000).unref?.();
+music.install(client);
 await client.login(token);
 }
 boot().catch(e=>{console.error('Falha no login:',e.message);process.exitCode=1;});
