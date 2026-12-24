@@ -76,7 +76,7 @@ async function playRequest({guild,member,channel,user,query,respond}){
  if(player?.voiceChannelId&&player.voiceChannelId!==voice.id)return respond('O Nero já está tocando em outro canal de voz neste servidor.');
  player=player||await guild.client.lavalink.createPlayer({guildId:guild.id,voiceChannelId:voice.id,textChannelId:channel.id,selfDeaf:true});
  await player.connect();
- const spotifyUrl=/open\\.spotify\\.com\\/(track|album|playlist|artist)(?:\\/|$)/i.test(query);
+  const spotifyUrl=/open\.spotify\.com\/(track|album|playlist|artist)(?:\/|$)/i.test(query);
  // Links Spotify são resolvidos pelo LavaSrc; buscas por nome usam spsearch.
  const sources=spotifyUrl?[null]:['spsearch','ytsearch','scsearch','bcsearch'];
  let result=null;
