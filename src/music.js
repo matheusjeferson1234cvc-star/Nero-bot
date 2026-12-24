@@ -76,24 +76,25 @@ async function playRequest({guild,member,channel,user,query,respond}){
  if(player?.voiceChannelId&&player.voiceChannelId!==voice.id)return respond('O Nero já está tocando em outro canal de voz neste servidor.');
  player=player||await guild.client.lavalink.createPlayer({guildId:guild.id,voiceChannelId:voice.id,textChannelId:channel.id,selfDeaf:true});
  await player.connect();
- const spotify=/open\.spotify\.com\/(track|album|playlist)/i.test(query);
- // O YouTube pode bloquear requisições do servidor; tenta fontes alternativas.
- const sources=spotify?['spsearch','scsearch','ytsearch','bcsearch']:['ytsearch','scsearch','bcsearch'];
+ const spotifyUrl=/open\\.spotify\\.com\\/(track|album|playlist|artist)(?:\\/|$)/i.test(query);
+ // Links Spotify são resolvidos pelo LavaSrc; buscas por nome usam spsearch.
+ const sources=spotifyUrl?[null]:['spsearch','ytsearch','scsearch','bcsearch'];
  let result=null;
  let lastSearchError=null;
  for(const source of sources){
   try{
-   const found=await player.search({query,source},user);
-   if(found?.tracks?.length){result=found;console.log('[Nero Music] Faixa encontrada pela fonte:',source);break;}
+   const found=await player.search(source?{query,source}:{query},user);
+   if(found?.tracks?.length){result=found;console.log('[Nero Music] Faixa encontrada pela fonte:',source||'Spotify URL');break;}
   }catch(error){
    lastSearchError=error;
-   console.warn('[Nero Music] Fonte indisponível ('+source+'):',error.message);
+   console.warn('[Nero Music] Fonte indisponível ('+(source||'Spotify URL')+'):',error.message);
   }
  }
  if(!result?.tracks?.length){
-  if(spotify)return respond('Não consegui ler esse link do Spotify. Envie o nome da música ou um link do SoundCloud/Bandcamp.');
   console.warn('[Nero Music] Nenhuma fonte encontrou a faixa.',lastSearchError?.message||'');
-  return respond('Não encontrei essa música no YouTube, SoundCloud ou Bandcamp. Tente outro nome ou envie um link direto.');
+  return respond(spotifyUrl
+   ?'Não consegui ler esse link do Spotify. Confira se o link é público ou tente enviar o nome da música.'
+   :'Não encontrei essa música no Spotify, YouTube, SoundCloud ou Bandcamp. Tente outro nome ou envie um link direto.');
  }
  const tracks=result.loadType==='playlist'?result.tracks:[result.tracks[0]];
  player.queue.add(tracks);
