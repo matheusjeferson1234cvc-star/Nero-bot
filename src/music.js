@@ -117,7 +117,7 @@ async function handle(i,client){
  if(action==='queue'){const text=queueText(player);return button?i.reply({content:text,flags:eph}):reply(text);}
  if(action==='nowplaying'){const track=player.queue.current;if(!track)return reply('Nada está tocando agora.');return i.reply({embeds:[nowPlayingEmbed(track,'')],flags:eph});}
  if(action==='volume'){const value=i.options.getInteger('valor',true);await player.setVolume(value);return reply('🔊 Volume ajustado para '+value+'%.');}
- if(action==='shuffle'){player.queue.shuffle();return button?i.reply({content:'🔀 Fila embaralhada.',flags:eph}):reply('🔀 Fila embaralhada.');}
+ if(action==='shuffle'){await player.queue.shuffle();return button?i.reply({content:'🔀 Fila embaralhada.',flags:eph}):reply('🔀 Fila embaralhada.');}
  if(action==='loop'){const mode=i.options.getString('modo',true);await player.setRepeatMode(mode);return reply('🔁 Repetição: '+mode+'.');}
  return false;
 }
