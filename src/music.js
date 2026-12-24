@@ -60,7 +60,7 @@ async function handle(i,client){
   await i.deferReply();
   let player=playerFor(i,client);
   if(player&&player.voiceChannelId&&player.voiceChannelId!==voice.id)return i.editReply('O Nero já está tocando em outro canal de voz neste servidor.');
-  player=player||client.lavalink.createPlayer({guildId:i.guildId,voiceChannelId:voice.id,textChannelId:i.channelId,selfDeaf:true});
+  player=player||await client.lavalink.createPlayer({guildId:i.guildId,voiceChannelId:voice.id,textChannelId:i.channelId,selfDeaf:true});
   await player.connect();
   const spotify=/open\.spotify\.com\/(track|album|playlist)/i.test(query);
   const result=await player.search({query,source:spotify?'spsearch':'ytsearch'},i.user);
