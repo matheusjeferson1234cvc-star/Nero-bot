@@ -77,8 +77,24 @@ async function playRequest({guild,member,channel,user,query,respond}){
  player=player||await guild.client.lavalink.createPlayer({guildId:guild.id,voiceChannelId:voice.id,textChannelId:channel.id,selfDeaf:true});
  await player.connect();
  const spotify=/open\.spotify\.com\/(track|album|playlist)/i.test(query);
- const result=await player.search({query,source:spotify?'spsearch':'ytsearch'},user);
- if(!result.tracks?.length)return respond('Não encontrei uma faixa reproduzível. Confira as fontes e o plugin Spotify no Lavalink.');
+ // O YouTube pode bloquear requisições do servidor; tenta fontes alternativas.
+ const sources=spotify?['spsearch','scsearch','ytsearch','bcsearch']:['ytsearch','scsearch','bcsearch'];
+ let result=null;
+ let lastSearchError=null;
+ for(const source of sources){
+  try{
+   const found=await player.search({query,source},user);
+   if(found?.tracks?.length){result=found;console.log('[Nero Music] Faixa encontrada pela fonte:',source);break;}
+  }catch(error){
+   lastSearchError=error;
+   console.warn('[Nero Music] Fonte indisponível ('+source+'):',error.message);
+  }
+ }
+ if(!result?.tracks?.length){
+  if(spotify)return respond('Não consegui ler esse link do Spotify. Envie o nome da música ou um link do SoundCloud/Bandcamp.');
+  console.warn('[Nero Music] Nenhuma fonte encontrou a faixa.',lastSearchError?.message||'');
+  return respond('Não encontrei essa música no YouTube, SoundCloud ou Bandcamp. Tente outro nome ou envie um link direto.');
+ }
  const tracks=result.loadType==='playlist'?result.tracks:[result.tracks[0]];
  player.queue.add(tracks);
  if(!player.playing)await player.play();
