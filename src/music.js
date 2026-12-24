@@ -1,6 +1,7 @@
 'use strict';
 const {SlashCommandBuilder,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,MessageFlags}=require('discord.js');
 const {LavalinkManager}=require('lavalink-client');
+const ready=require('./ready');
 
 const commands=[
  new SlashCommandBuilder().setName('play').setDescription('Tocar música ou adicionar à fila').addStringOption(o=>o.setName('musica').setDescription('Nome, link ou URL Spotify').setRequired(true)),
@@ -18,13 +19,13 @@ const eph=MessageFlags.Ephemeral;
 const configured=()=>Boolean(process.env.LAVALINK_HOST&&process.env.LAVALINK_PASSWORD);
 function install(client){
  if(!configured()){console.warn('[Nero Music] Configure LAVALINK_HOST e LAVALINK_PASSWORD para ativar a reprodução.');return;}
- client.once('ready',async()=>{
+ ready.register(client,async()=>{
   const port=Number(process.env.LAVALINK_PORT||2333);
   client.lavalink=new LavalinkManager({
    nodes:[{id:'nero-main',host:process.env.LAVALINK_HOST,port,authorization:process.env.LAVALINK_PASSWORD,secure:String(process.env.LAVALINK_SECURE||'false').toLowerCase()==='true'}],
    sendToShard:(guildId,payload)=>client.guilds.cache.get(guildId)?.shard?.send(payload),
    client:{id:client.user.id,username:client.user.username},
-   autoSkip:true,playerOptions:{defaultSearchPlatform:'ytsearch',volume:80,clientBasedPositionUpdateInterval:1000}
+   autoSkip:true,playerOptions:{defaultSearchPlatform:'scsearch',volume:80,clientBasedPositionUpdateInterval:1000}
   });
   client.on('raw',d=>client.lavalink.sendRawData(d));
   client.lavalink.on('trackError',(player,track,payload)=>console.error('[Nero Music] Erro na faixa:',payload?.exception?.message||payload?.error||'desconhecido'));
@@ -78,7 +79,7 @@ async function playRequest({guild,member,channel,user,query,respond}){
  await player.connect();
   const spotifyUrl=/open\.spotify\.com\/(track|album|playlist|artist)(?:\/|$)/i.test(query);
  // Links Spotify são resolvidos pelo LavaSrc; buscas por nome usam spsearch.
- const sources=spotifyUrl?[null]:['spsearch','ytsearch','scsearch','bcsearch'];
+ const sources=spotifyUrl?[null]:['spsearch','scsearch','ytsearch','bcsearch'];
  let result=null;
  let lastSearchError=null;
  for(const source of sources){
