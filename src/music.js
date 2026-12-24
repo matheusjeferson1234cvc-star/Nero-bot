@@ -79,7 +79,7 @@ async function playRequest({guild,member,channel,user,query,respond}){
  await player.connect();
   const spotifyUrl=/open\.spotify\.com\/(track|album|playlist|artist)(?:\/|$)/i.test(query);
  // Links Spotify são resolvidos pelo LavaSrc; buscas por nome usam spsearch.
- const sources=spotifyUrl?[null]:['spsearch','scsearch','ytsearch','bcsearch'];
+ const sources=spotifyUrl?[null]:['spsearch','scsearch','bcsearch','ytsearch'];
  let result=null;
  let lastSearchError=null;
  for(const source of sources){
