@@ -45,13 +45,15 @@ plugins:
   youtube:
     enabled: true
     clients:
+      - TV
+      - TVHTML5EMBEDDED
       - MUSIC
       - ANDROID_VR
       - WEB
       - WEBEMBEDDED
     oauth:
       enabled: true
-      vr:
+      tv:
         refreshToken: ${YOUTUBE_VR_REFRESH_TOKEN:}
   lavasrc:
     providers:
