@@ -52,8 +52,8 @@ plugins:
       - MUSIC
     oauth:
       enabled: true
-      tv:
-        refreshToken: ${YOUTUBE_TV_REFRESH_TOKEN:}
+      refreshToken: ${YOUTUBE_TV_REFRESH_TOKEN:}
+      skipInitialization: true
   lavasrc:
     providers:
       - "scsearch:%QUERY%"
