@@ -41,7 +41,6 @@ lavalink:
     soundcloudSearchEnabled: true
     gc-warnings: true
 
-
 plugins:
   youtube:
     enabled: true
@@ -50,6 +49,10 @@ plugins:
       - ANDROID_VR
       - WEB
       - WEBEMBEDDED
+    oauth:
+      enabled: true
+      vr:
+        refreshToken: ${YOUTUBE_VR_REFRESH_TOKEN:}
   lavasrc:
     providers:
       - "scsearch:%QUERY%"
@@ -84,3 +87,4 @@ logging:
   level:
     root: INFO
     lavalink: INFO
+    dev.lavalink.youtube.http.YoutubeOauth2Handler: INFO
