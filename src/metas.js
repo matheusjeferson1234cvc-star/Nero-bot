@@ -7,6 +7,7 @@ const {
 }=require('discord.js');
 const path=require('node:path');
 const ready=require('./ready');
+const memberSnapshot=require('./member-snapshot');
 const sharp=require('sharp');
 const testCommand=new SlashCommandBuilder().setName('testemetas').setDescription('Publicar um exemplo de relatório diário de metas (somente servidor oficial Nero)').setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 const command=new SlashCommandBuilder().setName('painelmetas').setDescription('Publicar o painel diário de metas')
@@ -395,7 +396,8 @@ async function closeDaily(client){
    const earliest=addDays(lastDay,-29);
    if(firstDay<earliest)firstDay=earliest;
    if(firstDay>lastDay)continue;
-   const participants=(await guild.members.fetch()).filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
+   const members=await memberSnapshot.fetchMembers(guild);
+   const participants=members.filter(m=>!m.user.bot&&(cfg.participantRoles||[]).some(r=>m.roles.cache.has(r)));
    const allEntries=data.submissions||[];
    for(let day=firstDay;day<=lastDay;day=addDays(day,1)){
     if(cfg.lastClosedDay===day)continue;
