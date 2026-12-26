@@ -41,10 +41,12 @@ function requestUpdate(client,delayMs=7000){
 }
 
 async function post(data){
- const url=centralApiUrl(),secret=process.env.BOT_SYNC_SECRET;
- if(!url||!secret)return;
+ const url=centralApiUrl(),secret=String(process.env.BOT_SYNC_SECRET||'').trim();
+ if(!url||!secret)throw Error('Sincronização indisponível: configure NERO_BOT_API (ou CENTRAL_API_URL) e BOT_SYNC_SECRET no Nero Bot.');
  const res=await fetch(apiBase(url)+'/api/bot-sync',{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
- if(!res.ok)throw Error('HTTP '+res.status+': '+(await res.text()).slice(0,100));
+ const body=await res.text();
+ if(!res.ok)throw Error('API bot-sync HTTP '+res.status+': '+body.slice(0,180));
+ if(body){let result;try{result=JSON.parse(body)}catch{throw Error('API bot-sync retornou uma resposta inválida.')}if(result?.ok===false)throw Error(result.error||'A API recusou a sincronização.');}
 }
 async function pushGuildSettings(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
@@ -286,11 +288,9 @@ function install(client){
  client.on('guildCreate',guild=>{memberSnapshotAt.delete(guild.id);setTimeout(()=>syncAll(client).catch(console.error),2000).unref?.()});
 }
 async function pushRegistrationRecord(guildId,record){
- if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
  await post({type:'registration-records',guildId,records:[record]});return true;
 }
 async function pushJustification(guildId,justification){
- if(!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return false;
  await post({type:'justifications',guildId,justifications:[justification]});
  return true;
 }
