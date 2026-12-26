@@ -161,7 +161,9 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
    }
   }
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
-  const moduleResult=siteModuleConfig.apply(g,moduleConfig);
+  // Os módulos seguem a mesma revisão do bot_config. Não reaplicar snapshot
+  // antigo de módulos depois que o administrador alterou o painel no Discord.
+  const moduleResult=result.applied?siteModuleConfig.apply(g,moduleConfig):{changed:false};
   moduleChanged=moduleResult.changed;
   changed=result.changed||moduleChanged;
   if(result.applied||moduleChanged)store.save();
