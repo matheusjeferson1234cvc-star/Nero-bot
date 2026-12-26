@@ -73,3 +73,19 @@ test('aceita o nome antigo presenceChannelId para o canal de relatórios',()=>{
  assert.equal(result.changed,true);
  assert.equal(g.settings.presenceLogChannelId,'555555555555555555');
 });
+
+test('preserva alterações feitas no Discord enquanto a revisão do site não muda',()=>{
+ const g=core.defaultGuild();
+ const incoming=schema.normalize(g.settings);
+ incoming.shifts.noite.start='19:00';
+ assert.equal(web.apply(g,incoming,7).applied,true);
+ g.settings.shifts.noite.start='22:00'; // edição local feita no painel do Discord
+ const sameRevision=web.apply(g,incoming,7);
+ assert.equal(sameRevision.changed,false);
+ assert.equal(sameRevision.applied,false);
+ assert.equal(g.settings.shifts.noite.start,'22:00');
+ const newer={...incoming,shifts:{...incoming.shifts,noite:{...incoming.shifts.noite,start:'20:00'}}};
+ const newerRevision=web.apply(g,newer,8);
+ assert.equal(newerRevision.applied,true);
+ assert.equal(g.settings.shifts.noite.start,'20:00');
+});
