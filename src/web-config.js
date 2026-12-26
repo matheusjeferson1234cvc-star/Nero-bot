@@ -3,6 +3,10 @@ const core=require('./core');
 const schema=require('./bot-config-schema');
 function apply(g,raw,revision){
  if(!raw)return {changed:false,applied:false};
+ const newRevision=Number.isInteger(revision)&&revision>=0?revision:0;
+ // Não reaplicar um snapshot antigo na mesma revisão: isso desfazia alterações
+ // feitas diretamente nos painéis do Discord antes da próxima sincronização.
+ if(Number.isInteger(g.siteConfigRevision)&&newRevision<=g.siteConfigRevision)return {changed:false,applied:false};
  const current=schema.normalize(g.settings);
  // Uma configuração antiga do site não deve desfazer logs criados no bot
  // até que uma edição mais recente seja feita no site.
@@ -35,7 +39,6 @@ function apply(g,raw,revision){
    justifications:{...prev.justifications,...cfg.justifications},panel:{...prev.panel,...cfg.panel},notifications:{...prev.notifications,...cfg.notifications}};
   if(wasWarning!==cfg.justifications.autoWarnings){const runtime=require('./attendance-runtime');runtime.setupWarning(g,cfg.justifications.autoWarnings);}
  }
- const newRevision=Number.isInteger(revision)&&revision>=0?revision:0;
  const applied=g.siteConfigRevision!==newRevision;
  g.siteConfigRevision=newRevision;
  return {changed,applied};
