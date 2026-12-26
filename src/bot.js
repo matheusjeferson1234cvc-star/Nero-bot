@@ -485,10 +485,10 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(verb==='notify')return present(i,ui.notificationsConfig(s));
   if(verb==='notify-dm'){
    s.notifications.pointDm=!s.notifications.pointDm;
-   s.notifications.receiptImage=false;store.save();return present(i,ui.notificationsConfig(s));
+   s.notifications.receiptImage=false;store.save();siteSync.requestUpdate(client,1200);return present(i,ui.notificationsConfig(s));
   }
   if(verb==='notify-image'){ // Compatibilidade com botões antigos no Discord.
-   s.notifications.receiptImage=false;store.save();return present(i,ui.notificationsConfig(s));
+   s.notifications.receiptImage=false;store.save();siteSync.requestUpdate(client,1200);return present(i,ui.notificationsConfig(s));
   }
   if(['just-review','just-log'].includes(verb))return present(i,ui.v2(
    verb==='just-review'?'📥 CANAL DE ANÁLISE':'🧾 LOG DE APROVAÇÃO E REPROVAÇÃO',
@@ -673,13 +673,13 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
    return present(i,ui.mandatoryConfig(s));
   }
   if(verb==='hours'){core.timeMinute(i.fields.getTextInputValue('start'));core.timeMinute(i.fields.getTextInputValue('end'));
-   s.shifts[arg].start=i.fields.getTextInputValue('start');s.shifts[arg].end=i.fields.getTextInputValue('end');store.save();return present(i,ui.shiftConfig(s,arg));}
+   s.shifts[arg].start=i.fields.getTextInputValue('start');s.shifts[arg].end=i.fields.getTextInputValue('end');store.save();siteSync.requestUpdate(client,1200);return present(i,ui.shiftConfig(s,arg));}
   if(verb==='rules'){
    const min=Number(i.fields.getTextInputValue('min')),max=Number(i.fields.getTextInputValue('max')),minutes=Number(i.fields.getTextInputValue('minutes')),timezone=i.fields.getTextInputValue('timezone').trim();
    if(!Number.isInteger(min)||!Number.isInteger(max)||min<2||max>4||min>max)throw Error('Equipe deve ter entre 2 e 4 pessoas.');
    if(!Number.isInteger(minutes)||minutes<5||minutes>60)throw Error('Convites: 5 a 60 minutos.');
    try{new Intl.DateTimeFormat('pt-BR',{timeZone:timezone}).format(new Date());}catch{throw Error('Fuso inválido. Ex.: America/Sao_Paulo');}
-   Object.assign(s,{minMembers:min,maxMembers:max,inviteMinutes:minutes,timezone});store.save();return present(i,ui.config(s));
+   Object.assign(s,{minMembers:min,maxMembers:max,inviteMinutes:minutes,timezone});store.save();siteSync.requestUpdate(client,1200);return present(i,ui.config(s));
   }
   if(verb==='visual'){
    const title=i.fields.getTextInputValue('title').trim(),description=i.fields.getTextInputValue('description').trim(),reset=i.fields.getTextInputValue('reset').trim().toLowerCase();
@@ -690,7 +690,7 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
     const uploaded=await uploadPanelGif(i,'bate-ponto');
     if(uploaded)s.panel.customGif=uploaded;
     else if(reset==='padrao')s.panel.customGif=null;
-    s.panel.title=title;s.panel.description=description;store.save();await refreshPanel(guild);
+    s.panel.title=title;s.panel.description=description;store.save();siteSync.requestUpdate(client,1200);await refreshPanel(guild);
     return present(i,ui.msg('✅ Visual salvo e painel atualizado.'));
    }catch(error){console.error('[Upload GIF bate-ponto]',error);return fail(i,error.message||'Não foi possível atualizar o banner.');}
   }
