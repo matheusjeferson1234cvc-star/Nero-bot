@@ -4,7 +4,7 @@ const path=require('node:path');
 const store=require('./store');
 const {PermissionFlagsBits:P,ButtonStyle:B,MessageFlags:F}=D;
 const safe=v=>String(v??'').replace(/@/g,'@\u200b').replace(/[<>]/g,'').slice(0,900);
-function approvedRoleIds(settings={}){const current=Array.isArray(settings.approvedRoleIds)?settings.approvedRoleIds:[];const legacy=settings.approvedRoleId?[settings.approvedRoleId]:[];return [...new Set((current.length?current:legacy).filter(id=>typeof id==='string'&&/^\\d{15,25}$/.test(id)))];}
+function approvedRoleIds(settings={}){const current=Array.isArray(settings.approvedRoleIds)?settings.approvedRoleIds:[];const legacy=settings.approvedRoleId?[settings.approvedRoleId]:[];return [...new Set((current.length?current:legacy).filter(id=>typeof id==='string'&&/^\d{15,25}$/.test(id)))];}
 const state=g=>{const root=store.get(g.id);root.registration??={settings:{enabled:true,logChannelId:null,approvedRoleIds:[],approvedRoleId:null,reviewerRoleIds:[],removeRoleIds:[],nicknameTag:'',nicknameTemplate:'『{tag}』 {name} {id}',bannerUrl:null,panelTitle:'Central de Registro',panelDescription:'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.'},records:{},nextId:1,panel:null,history:[]};root.registration.settings??={};root.registration.records??={};root.registration.history??=[];return root.registration;};
 const row=(...c)=>new D.ActionRowBuilder().addComponents(...c);
 const btn=(id,label,style=B.Secondary,emoji)=>{const b=new D.ButtonBuilder().setCustomId(id).setStyle(style);if(label)b.setLabel(label);if(emoji)b.setEmoji(emoji);return b;};
