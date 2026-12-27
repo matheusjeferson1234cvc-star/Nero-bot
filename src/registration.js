@@ -4,6 +4,7 @@ const path=require('node:path');
 const store=require('./store');
 const {PermissionFlagsBits:P,ButtonStyle:B,MessageFlags:F}=D;
 const safe=v=>String(v??'').replace(/@/g,'@\u200b').replace(/[<>]/g,'').slice(0,900);
+function approvedRoleIds(settings={}){const current=Array.isArray(settings.approvedRoleIds)?settings.approvedRoleIds:[];const legacy=settings.approvedRoleId?[settings.approvedRoleId]:[];return [...new Set((current.length?current:legacy).filter(id=>typeof id==='string'&&/^\\d{15,25}$/.test(id)))];}
 const state=g=>{const root=store.get(g.id);root.registration??={settings:{enabled:true,logChannelId:null,approvedRoleIds:[],approvedRoleId:null,reviewerRoleIds:[],removeRoleIds:[],nicknameTag:'',nicknameTemplate:'『{tag}』 {name} {id}',bannerUrl:null,panelTitle:'Central de Registro',panelDescription:'Realize seu registro oficial. Preencha os dados e envie a foto de comprovação.'},records:{},nextId:1,panel:null,history:[]};root.registration.settings??={};root.registration.records??={};root.registration.history??=[];return root.registration;};
 const row=(...c)=>new D.ActionRowBuilder().addComponents(...c);
 const btn=(id,label,style=B.Secondary,emoji)=>{const b=new D.ButtonBuilder().setCustomId(id).setStyle(style);if(label)b.setLabel(label);if(emoji)b.setEmoji(emoji);return b;};
@@ -38,9 +39,9 @@ function settingsPanel(s){
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 📌 Canal de LOG\n'+(s.logChannelId?'<#'+s.logChannelId+'>':'Selecione onde chegam os registros e decisões.')));
  container.addActionRowComponents(row(new ChannelSelectMenuBuilder().setCustomId('nero-reg:config-log').setPlaceholder('Selecionar canal de LOG').setChannelTypes(ChannelType.GuildText).setMinValues(1).setMaxValues(1)));
- const approvedIds=s.approvedRoleIds?.length?s.approvedRoleIds:(s.approvedRoleId?[s.approvedRoleId]:[]);
+ const approvedIds=approvedRoleIds(s);
   container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🏅 Cargos após aprovação\n'+(approvedIds.length?approvedIds.map(id=>'<@&'+id+'>').join(', '):'Selecione até 25 cargos que serão adicionados.')));
- container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-role').setPlaceholder('Selecionar cargos de aprovado (até 25)').setMinValues(0).setMaxValues(25)));
+ container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-role').setPlaceholder('Selecionar cargos de aprovado (até 25)').setMinValues(1).setMaxValues(25)));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 🗑️ Cargos para remover\n'+((s.removeRoleIds||[]).length?s.removeRoleIds.map(id=>'<@&'+id+'>').join(', '):'Opcional: cargos antigos removidos na aprovação.')));
  container.addActionRowComponents(row(new RoleSelectMenuBuilder().setCustomId('nero-reg:config-remove').setPlaceholder('Selecionar cargos para remover').setMinValues(0).setMaxValues(25)));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 📣 Responsáveis pela análise\n'+(s.reviewerRoleIds?.length?s.reviewerRoleIds.map(id=>'<@&'+id+'>').join(', '):'Administradores do servidor')));
@@ -156,20 +157,25 @@ async function handle(i,client,siteSync){
   if(record.status!=='pending')return i.reply({...eph,content:'Este registro já foi analisado.'});
   if(action==='reject'){const reasonField=new D.TextInputBuilder().setCustomId('reason').setStyle(D.TextInputStyle.Paragraph).setMaxLength(500).setRequired(true);return i.showModal(new D.ModalBuilder().setCustomId('nero-reg:reject:'+arg).setTitle('Reprovar registro').addLabelComponents(new D.LabelBuilder().setLabel('Motivo da reprovação').setTextInputComponent(reasonField)));}
   await i.deferReply(eph);
-  const target=await g.members.fetch(record.userId).catch(()=>null);if(!target)throw Error('O membro não está mais no servidor.');
-  const approvedIds=s.settings.approvedRoleIds?.length?s.settings.approvedRoleIds:(s.settings.approvedRoleId?[s.settings.approvedRoleId]:[]);if(!approvedIds.length)throw Error('Configure ao menos um cargo de aprovado no painel de registro.');
-  const approvedRoles=await Promise.all(approvedIds.map(id=>g.roles.fetch(id).catch(()=>null)));if(approvedRoles.some(role=>!role||!role.editable))throw Error('Um dos cargos de aprovado não está acessível ou está acima do cargo do NERO.');
+  const target=await g.members.fetch(record.userId).catch(()=>null);if(!target)return i.editReply({content:'❌ O membro não está mais no servidor. O registro continua pendente.'});
+  const approvedIds=approvedRoleIds(s.settings);
+  if(!approvedIds.length)return i.editReply({content:'⚠️ Não é possível aprovar este registro: nenhum cargo de aprovado está configurado. Abra ⚙️ Configuração de Registro e selecione pelo menos um cargo. O registro continua pendente.'});
+  const approvedRoles=await Promise.all(approvedIds.map(id=>g.roles.fetch(id).catch(()=>null)));
+  if(approvedRoles.some(role=>!role||role.id===g.id||role.managed||!role.editable))return i.editReply({content:'❌ Um dos cargos de aprovado não existe mais ou está acima do cargo do NERO. Ajuste a hierarquia e selecione cargos válidos. O registro continua pendente.'});
   const approvedSet=new Set(approvedIds);
   const botMember=g.members.me||await g.members.fetchMe().catch(()=>null);
-  if(!botMember?.permissions.has(P.ManageNicknames))return i.editReply({content:'❌ Não foi possível alterar o apelido: o NERO precisa da permissão **Gerenciar apelidos** no servidor.'});
-  if(!target.manageable)return i.editReply({content:'❌ Não foi possível alterar o apelido de '+safe(target.user.tag)+'. Coloque o cargo mais alto do NERO acima do cargo mais alto desse membro. O dono do servidor não pode ter o apelido alterado pelo bot.'});
+  if(!botMember?.permissions.has(P.ManageRoles))return i.editReply({content:'❌ O NERO precisa da permissão **Gerenciar cargos** para concluir a aprovação.'});
+  if(!botMember?.permissions.has(P.ManageNicknames))return i.editReply({content:'❌ O NERO precisa da permissão **Gerenciar apelidos** para concluir a aprovação.'});
+  if(!target.manageable)return i.editReply({content:'❌ Não foi possível editar este membro. Coloque o cargo mais alto do NERO acima dos cargos dele. O dono do servidor não pode ser gerenciado pelo bot.'});
   const nick=nicknameFor(s.settings,record);
   if(!nick)return i.editReply({content:'❌ O apelido ficou vazio. Confira o nome informado no registro.'});
   const previousNickname=target.nickname;
+  const rolesToAdd=approvedRoles.filter(role=>!target.roles.cache.has(role.id));
+  try{if(rolesToAdd.length)await target.roles.add(rolesToAdd,'Registro aprovado pelo NERO');}
+  catch(error){console.error('[Registro] Falha ao atribuir cargos:',error.code||error.message);return i.editReply({content:'❌ O Discord recusou a atribuição dos cargos. Confira Gerenciar cargos e a posição dos cargos do NERO. O registro continua pendente.'});}
   try{await target.setNickname(nick,'Registro aprovado pelo NERO');}
-  catch(error){console.error('[Registro] Falha ao alterar apelido:',error.code||error.message);return i.editReply({content:'❌ O Discord recusou a alteração do apelido. Verifique a permissão **Gerenciar apelidos** e se o cargo do NERO está acima dos cargos do membro. Código: '+safe(error.code||'desconhecido')+'.'});}
-  for(const removeId of (s.settings.removeRoleIds||[])){if(!approvedSet.has(removeId)&&target.roles.cache.has(removeId)){const oldRole=await g.roles.fetch(removeId).catch(()=>null);if(oldRole?.editable)await target.roles.remove(oldRole,'Atualização de cargos após registro aprovado pelo NERO');}}
-  await target.roles.add(approvedRoles,'Registro aprovado pelo NERO');
+  catch(error){if(rolesToAdd.length)await target.roles.remove(rolesToAdd,'Reversão de aprovação incompleta pelo NERO').catch(()=>{});console.error('[Registro] Falha ao alterar apelido:',error.code||error.message);return i.editReply({content:'❌ O Discord recusou a alteração do apelido. Confira Gerenciar apelidos e a hierarquia do NERO. Os cargos recém-adicionados foram revertidos quando possível; o registro continua pendente.'});}
+  for(const removeId of (s.settings.removeRoleIds||[])){if(!approvedSet.has(removeId)&&target.roles.cache.has(removeId)){const oldRole=await g.roles.fetch(removeId).catch(()=>null);if(oldRole?.editable)await target.roles.remove(oldRole,'Atualização de cargos após registro aprovado pelo NERO').catch(error=>console.warn('[Registro] Não foi possível remover cargo antigo:',removeId,error.code||error.message));}}
   record.status='approved';record.reviewedBy=i.user.id;record.reviewedAt=Date.now();record.nicknameBefore=previousNickname;record.nicknameAfter=nick;record.appliedTag=s.settings.nicknameTag||'';
   saveHistory(s,record);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
   await i.message.edit({embeds:[reviewEmbed(g,record)],components:[]});
@@ -237,6 +243,7 @@ async function handle(i,client,siteSync){
  if(i.isRoleSelectMenu()&&['config-role','config-remove','config-reviewers'].includes(action)){
   if(!i.memberPermissions?.has(P.ManageGuild))return i.reply({...eph,content:'Somente administradores podem configurar o registro.'});
   if(action==='config-role'){
+   if(!Array.isArray(i.values)||i.values.length<1)return i.reply({...eph,content:'Selecione pelo menos um cargo de aprovado. A configuração anterior foi mantida.'});
    const selectedRoles=await Promise.all(i.values.map(id=>g.roles.fetch(id).catch(()=>null)));
    if(selectedRoles.some(role=>!role||role.managed||!role.editable))return i.reply({...eph,content:'Escolha somente cargos abaixo do NERO na hierarquia e que possam ser atribuídos pelo bot.'});
    s.settings.approvedRoleIds=i.values;
@@ -248,4 +255,4 @@ async function handle(i,client,siteSync){
  }
  return false;
 }
-module.exports={handle,publicPanel};
+module.exports={handle,publicPanel,approvedRoleIds};
