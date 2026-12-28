@@ -94,9 +94,9 @@ const button=(key,label,emoji,style=D.ButtonStyle.Secondary)=>new D.ButtonBuilde
 const text=s=>new D.TextDisplayBuilder().setContent(s);
 function panel(g,kind){
  const cfg=normalizeWelcome(g.settings.welcome),c=new D.ContainerBuilder().setAccentColor(0xdc2626);
- c.addTextDisplayComponents(text('## 👋 NERO | CENTRAL DE BOAS-VINDAS'));
+ c.addTextDisplayComponents(text('## 👋 NERO | BOAS-VINDAS E SAÍDA V2'));
  if(!kind){
-  c.addTextDisplayComponents(text('Configure os recursos deste servidor.\n👋 Entrada: '+(cfg.join.enabled?'Ativa':'Desativada')+'\n🚪 Saída: '+(cfg.leave.enabled?'Ativa':'Desativada')+'\n🔎 Convites: '+(cfg.invites.enabled?'Ativos':'Desativados')+'\n💎 Boost: '+(cfg.boost.enabled?'Ativo':'Desativado')));
+  c.addTextDisplayComponents(text('Escolha o sistema para configurar.\n👋 Entrada: '+(cfg.join.enabled?'Ativa':'Desativada')+'\n🚪 Saída: '+(cfg.leave.enabled?'Ativa':'Desativada')+'\n🔎 Convites: '+(cfg.invites.enabled?'Ativos':'Desativados')+'\n💎 Boost: '+(cfg.boost.enabled?'Ativo':'Desativado')));
   c.addActionRowComponents(row(button('open:join','Boas-vindas','👋'),button('open:leave','Saída','🚪')));
   c.addActionRowComponents(row(button('open:invites','Convites','🔎'),button('open:boost','Boosts','💎')));
  }else if(kind==='invites'||kind==='boost'){
