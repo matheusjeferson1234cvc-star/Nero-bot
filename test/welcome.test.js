@@ -22,3 +22,5 @@ test('cartão usa caminhos vetoriais e gera PNG sem depender de fontes do servid
 });
 
 test('configura rastreamento de convites e agradecimento de boost por servidor',()=>{const cfg=normalizeWelcome({invites:{enabled:true,logChannelId:'123456789012345678'},boost:{enabled:true,channelId:'123456789012345679',logChannelId:'123456789012345680'}});assert.equal(cfg.invites.enabled,true);assert.equal(cfg.boost.enabled,true);assert.equal(cfg.boost.channelId,'123456789012345679');assert.throws(()=>normalizeWelcome({boost:{enabled:true}}));});
+
+test('renderiza variáveis de convite e boost',()=>{const member={id:'123456789012345678',user:{username:'teste'},guild:{name:'Nero',memberCount:10,premiumSubscriptionCount:4}};assert.equal(render('{convidador} {codigo} {usos} {boosts}',member,'join',{convidador:'Matheus',codigo:'abc123',usos:8,boosts:4}),'Matheus abc123 8 4');});
