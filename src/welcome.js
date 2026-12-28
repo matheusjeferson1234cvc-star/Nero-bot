@@ -34,8 +34,11 @@ async function messagePayload(member,kind,cfg,test=false,extra={}){
  }
  if(cfg.gif&&cfg.banner)galleryItems.push(new D.MediaGalleryItemBuilder().setURL(cfg.gif).setDescription('Banner personalizado'));
  if(!galleryItems.length&&cfg.avatar)galleryItems.push(new D.MediaGalleryItemBuilder().setURL(member.user.displayAvatarURL({extension:'png',size:256})).setDescription('Avatar do membro'));
- if(galleryItems.length)components.push(new D.MediaGalleryBuilder().addItems(...galleryItems));
- return {components,files,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:!test?[member.id]:[]}};
+ if(galleryItems.length){
+  c.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+  c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(...galleryItems));
+ }
+ return {components:[c],files,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:!test?[member.id]:[]}};
 }
 async function send(member,kind,test=false,extra={}){
  const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome)[kind];
@@ -70,7 +73,14 @@ async function inviteLog(guild,member,details){
  if(!channel?.isTextBased()||!channel.send)return;
  const body='## 🔎 CONVITE REGISTRADO\n**Membro:** <@'+member.id+'>\n**Convidado por:** '+(details?.inviter?'<@'+details.inviter.id+'>':'Não identificado')+'\n**Código:** '+(details?.code||'desconhecido')+' • **Usos:** '+(details?.uses??'—');
  const box=new D.ContainerBuilder().setAccentColor(0x22c55e).addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
- await channel.send({components:[box],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+ const files=[];
+ try{
+  const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-welcome-banner.svg'));
+  files.push(new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-invite-banner.png'}));
+  box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+  box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-invite-banner.png').setDescription('Banner verde neon • Convite registrado')));
+ }catch(e){console.warn('[Nero banner convite]',e.message);}
+ await channel.send({components:[box],files,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
 }
 async function boostEvent(member,started){
  const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome).boost;
