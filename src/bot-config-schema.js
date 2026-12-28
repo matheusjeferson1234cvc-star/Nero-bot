@@ -12,7 +12,7 @@ function normalizeWelcome(input){
   const item=source[k]??{};
   if(typeof item!=='object'||Array.isArray(item))throw Error('Configuração inválida');
   const enabled=item.enabled??false,channelId=item.channelId||null;
-  const message=item.message??(k==='join'?'Bem-vindo(a), {membro}, ao {servidor}! Somos {total} membros.':'{nome} saiu do {servidor}. Até logo!');
+  const message=item.message??(k==='join'?'Bem-vindo(a), {membro}, ao {servidor}! Somos {total} membros. Convidado por: {convidador}.':'{nome} saiu do {servidor}. Até logo!');
   if(typeof enabled!=='boolean'||(channelId!==null&&!/^\d{15,25}$/.test(channelId))||typeof message!=='string'||!message.trim()||message.length>1000||enabled&&!channelId)throw Error('Configure canal e mensagem válidos para entrada e saída');
   const title=item.title??(k==='join'?'👋 Bem-vindo(a)!':'👋 Até logo!');
   const color=item.color??(k==='join'?'#16a34a':'#dc2626');
