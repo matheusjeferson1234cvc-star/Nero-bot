@@ -23,11 +23,11 @@ function outline(value,y,size,weight,fill,maxWidth=840){
 }
 async function avatar(url,size){try{const response=await fetch(url,{signal:AbortSignal.timeout(3500)});if(!response.ok)return null;const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>2_000_000)return null;return await sharp(bytes).resize(size,size,{fit:'cover'}).ensureAlpha().composite([{input:Buffer.from('<svg width="'+size+'" height="'+size+'"><circle cx="'+size/2+'" cy="'+size/2+'" r="'+size/2+'" fill="white"/></svg>'),blend:'dest-in'}]).png().toBuffer();}catch{return null;}}
 function cardSvg(member,kind,cfg){
- const join=kind==='join',accent=/^#[0-9a-f]{6}$/i.test(cfg.color)?cfg.color:join?'#16a34a':'#dc2626';
+ const join=kind==='join',accent='#dc2626';
  const name=short(member.user.globalName||member.user.username,48),guild=short(member.guild.name,60),count=Number.isSafeInteger(member.guild.memberCount)?member.guild.memberCount:null;
  const title=short(String(cfg.title|| (join?'Bem-vindo(a)!':'Até logo!')).replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').trim()||(join?'Bem-vindo(a)!':'Até logo!'),60).toUpperCase();
  const text=outline(title,258,34,700,accent)+outline(name,313,40,700,'#ffffff')+outline(guild,359,26,400,'#c7cbd1')+outline(count===null?'Total indisponível':'Agora somos '+count+' '+(count===1?'membro':'membros'),425,26,400,'#d1d5db');
- return '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480"><defs><linearGradient id="bar"><stop stop-color="#3549de"/><stop offset="1" stop-color="#8058ff"/></linearGradient><clipPath id="card"><rect width="960" height="480" rx="52"/></clipPath></defs><g clip-path="url(#card)"><rect width="960" height="480" fill="#23272b"/><rect width="960" height="11" fill="url(#bar)"/><circle cx="480" cy="142" r="78" fill="#14171c" stroke="#ffffff" stroke-width="5"/>'+outline(short(member.user.username,1).toUpperCase(),155,40,700,'#aaa')+text+'</g></svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480" viewBox="0 0 960 480"><defs><linearGradient id="bar"><stop stop-color="#b91c1c"/><stop offset="1" stop-color="#ef4444"/></linearGradient><clipPath id="card"><rect width="960" height="480" rx="52"/></clipPath></defs><g clip-path="url(#card)"><rect width="960" height="480" fill="#23272b"/><rect width="960" height="11" fill="url(#bar)"/><circle cx="480" cy="142" r="78" fill="#14171c" stroke="#ffffff" stroke-width="5"/>'+outline(short(member.user.username,1).toUpperCase(),155,40,700,'#aaa')+text+'</g></svg>';
 }
 async function welcomeCard(member,kind,cfg){
  const svg=Buffer.from(cardSvg(member,kind,cfg));
