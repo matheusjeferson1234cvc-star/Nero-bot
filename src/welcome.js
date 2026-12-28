@@ -11,47 +11,29 @@ function render(template,member,kind,extra={}){
 }
 async function messagePayload(member,kind,cfg,test=false,extra={}){
  const mention='<@'+member.id+'>',message=render(cfg.message,member,kind,extra),join=kind==='join';
- if(cfg.banner){
-  const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
-  const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
-  const title=D.escapeMarkdown(String(cfg.title||(join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\u200b'));
-  const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total;
-  const box=new D.ContainerBuilder().setAccentColor(join?0x16a34a:0xdc2626);
-  box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
-  const card=await require('./welcome-card').welcomeCard(member,kind,{...cfg,avatar:true,color:join?'#16a34a':'#dc2626'});
-  const filename=join?'nero-entrada.png':'nero-saida.png';
-  const file=new AttachmentBuilder(card,{name:filename});
-  const gallery=new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+filename).setDescription(join?'Banner antigo de entrada Nero':'Banner antigo de saída Nero'));
-  return {components:[box,gallery],files:[file],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:!test?[member.id]:[]}};
- }
- const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
+ const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\\u200b');
  const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
- const title=D.escapeMarkdown(String(cfg.title|| (join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\u200b'));
- const c=new D.ContainerBuilder().setAccentColor(parseInt(cfg.color.slice(1),16)),files=[],components=[];
- const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total+(join?'\n**🤝 Convidado por:** '+(extra.convidador||'Não identificado')+'\n**🔗 Código do convite:** '+(extra.codigo||'desconhecido'):'');
- c.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
- components.push(c);
- const galleryItems=[];
- if(cfg.banner&&join){
+ const title=D.escapeMarkdown(String(cfg.title||(join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\\u200b'));
+ const body=(test?'**👁️ PRÉVIA • TESTE**\\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\\n'+(message.includes(mention)?message:mention+' • '+message)+'\\n\\n**👤 Membro:** '+name+'\\n**👥 Total de membros:** '+total;
+ const box=new D.ContainerBuilder().setAccentColor(join?0x16a34a:0xdc2626);
+ box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
+ const files=[];
+ if(cfg.banner){
   try{
-   const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-welcome-banner.svg'));
-   files.push(new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-welcome.png'}));
-   galleryItems.push(new D.MediaGalleryItemBuilder().setURL('attachment://nero-welcome.png').setDescription('Banner verde neon de boas-vindas Nero'));
-  }catch(e){console.warn('[Nero banner boas-vindas]',e.message);}
- }else if(cfg.banner){
-  try{
-   const card=await require('./welcome-card').welcomeCard(member,kind,cfg);
-   files.push(new AttachmentBuilder(card,{name:'nero-member.png'}));
-   galleryItems.push(new D.MediaGalleryItemBuilder().setURL('attachment://nero-member.png').setDescription('Cartão de saída'));
-  }catch(e){console.warn('[Nero cartão]',e.message);}
+   const card=await require('./welcome-card').welcomeCard(member,kind,{...cfg,avatar:true,color:join?'#16a34a':'#dc2626'});
+   const filename=join?'nero-entrada.png':'nero-saida.png';
+   files.push(new AttachmentBuilder(card,{name:filename}));
+   box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+   box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+filename).setDescription(join?'Banner clássico de entrada':'Banner clássico de saída')));
+  }catch(e){console.warn('[Nero cartão entrada/saída]',e.message);}
  }
- if(cfg.gif&&cfg.banner)galleryItems.push(new D.MediaGalleryItemBuilder().setURL(cfg.gif).setDescription('Banner personalizado'));
- if(!galleryItems.length&&cfg.avatar)galleryItems.push(new D.MediaGalleryItemBuilder().setURL(member.user.displayAvatarURL({extension:'png',size:256})).setDescription('Avatar do membro'));
- if(galleryItems.length){
-  c.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
-  c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(...galleryItems));
+ if(cfg.gif&&cfg.banner){
+  box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(cfg.gif).setDescription('Banner personalizado')));
  }
- return {components:[c],files,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:!test?[member.id]:[]}};
+ if(!cfg.banner&&cfg.avatar){
+  box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(member.user.displayAvatarURL({extension:'png',size:256})).setDescription('Avatar do membro')));
+ }
+ return {components:[box],files,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:!test?[member.id]:[]}};
 }
 async function send(member,kind,test=false,extra={}){
  const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome)[kind];
