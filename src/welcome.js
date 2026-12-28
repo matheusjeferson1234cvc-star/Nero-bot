@@ -94,20 +94,34 @@ const button=(key,label,emoji,style=D.ButtonStyle.Secondary)=>new D.ButtonBuilde
 const text=s=>new D.TextDisplayBuilder().setContent(s);
 function panel(g,kind){
  const cfg=normalizeWelcome(g.settings.welcome),c=new D.ContainerBuilder().setAccentColor(0xdc2626);
- c.addTextDisplayComponents(text('## 👋 NERO | BOAS-VINDAS E SAÍDA V2'));
- if(!kind){c.addTextDisplayComponents(text('Escolha o sistema para configurar.\n👋 Entrada: '+(cfg.join.enabled?'Ativa':'Desativada')+'\n🚪 Saída: '+(cfg.leave.enabled?'Ativa':'Desativada')));c.addActionRowComponents(row(button('open:join','Boas-vindas','👋'),button('open:leave','Saída','🚪')));}
- else{const v=cfg[kind];c.addTextDisplayComponents(text('### '+(kind==='join'?'👋 Boas-vindas':'🚪 Saída')+'\n**Status:** '+(v.enabled?'Ativo':'Desativado')+'\n**Canal:** '+(v.channelId?'<#'+v.channelId+'>':'Não configurado')+'\n**Variáveis:** {membro}, {nome}, {servidor}, {total}\n**Título:** '+v.title+'\n**Cor:** '+v.color+' • Avatar: '+(v.avatar?'Sim':'Não')+' • Banner: '+(v.banner?'Sim':'Não')));
- c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('wel:channel:'+kind).setPlaceholder('📢 Selecionar canal').addChannelTypes(D.ChannelType.GuildText)));
- if(kind==='join'){c.addTextDisplayComponents(text('**Cargo automático:** '+(v.roleId?'<@&'+v.roleId+'>':'Não configurado')));c.addActionRowComponents(row(new D.RoleSelectMenuBuilder().setCustomId('wel:role:join').setPlaceholder('Selecionar cargo de entrada').setMinValues(0).setMaxValues(1)));}
- c.addActionRowComponents(row(button('toggle:'+kind,v.enabled?'Desativar':'Ativar','🔌'),button('message:'+kind,'Editar mensagem','✏️'),button('visual:'+kind,'Visual e GIF','🎨')));
- c.addActionRowComponents(row(button('avatar:'+kind,'Avatar','👤'),button('banner:'+kind,'Banner','🖼️'),button('preview:'+kind,'Prévia','👁️'),button('test:'+kind,'Enviar teste','📨')));
- c.addActionRowComponents(row(button('back','Voltar','↩️')));}
+ c.addTextDisplayComponents(text('## 👋 NERO | CENTRAL DE BOAS-VINDAS'));
+ if(!kind){
+  c.addTextDisplayComponents(text('Configure os recursos deste servidor.\n👋 Entrada: '+(cfg.join.enabled?'Ativa':'Desativada')+'\n🚪 Saída: '+(cfg.leave.enabled?'Ativa':'Desativada')+'\n🔎 Convites: '+(cfg.invites.enabled?'Ativos':'Desativados')+'\n💎 Boost: '+(cfg.boost.enabled?'Ativo':'Desativado')));
+  c.addActionRowComponents(row(button('open:join','Boas-vindas','👋'),button('open:leave','Saída','🚪')));
+  c.addActionRowComponents(row(button('open:invites','Convites','🔎'),button('open:boost','Boosts','💎')));
+ }else if(kind==='invites'||kind==='boost'){
+  const v=cfg[kind],isBoost=kind==='boost';
+  c.addTextDisplayComponents(text((isBoost?'### 💎 AGRADECIMENTO POR BOOST':'### 🔎 RASTREAMENTO DE CONVITES')+'\n**Status:** '+(v.enabled?'Ativo':'Desativado')+'\n'+(isBoost?'**Canal de agradecimento:** ':'**Canal de registro:** ')+(v.channelId?'<#'+v.channelId+'>':'Não configurado')+'\n**Canal de logs:** '+(v.logChannelId?'<#'+v.logChannelId+'>':'Não configurado')+'\n**Variáveis:** '+(isBoost?'{membro}, {servidor}, {boosts}':'{membro}, {convidador}, {codigo}, {usos}')));
+  if(isBoost)c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('wel:channel:boost').setPlaceholder('Canal de agradecimento').addChannelTypes(D.ChannelType.GuildText)));
+  c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('wel:logchannel:'+kind).setPlaceholder('Canal de logs').addChannelTypes(D.ChannelType.GuildText)));
+  c.addActionRowComponents(row(button('toggle:'+kind,v.enabled?'Desativar':'Ativar','🔌'),button('message:'+kind,'Editar mensagem','✏️')));
+  c.addActionRowComponents(row(button('back','Voltar','↩️')));
+ }else{
+  const v=cfg[kind],join=kind==='join';
+  c.addTextDisplayComponents(text('### '+(join?'👋 Boas-vindas':'🚪 Saída')+'\n**Status:** '+(v.enabled?'Ativo':'Desativado')+'\n**Canal:** '+(v.channelId?'<#'+v.channelId+'>':'Não configurado')+'\n**Variáveis:** {membro}, {nome}, {servidor}, {total}\n**Título:** '+v.title+'\n**Cor:** '+v.color+' • Avatar: '+(v.avatar?'Sim':'Não')+' • Banner: '+(v.banner?'Sim':'Não')));
+  c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('wel:channel:'+kind).setPlaceholder('📢 Selecionar canal').addChannelTypes(D.ChannelType.GuildText)));
+  if(join){c.addTextDisplayComponents(text('**Cargo automático:** '+(v.roleId?'<@&'+v.roleId+'>':'Não configurado')));c.addActionRowComponents(row(new D.RoleSelectMenuBuilder().setCustomId('wel:role:join').setPlaceholder('Selecionar cargo de entrada').setMinValues(0).setMaxValues(1)));}
+  c.addActionRowComponents(row(button('toggle:'+kind,v.enabled?'Desativar':'Ativar','🔌'),button('message:'+kind,'Editar mensagem','✏️'),button('visual:'+kind,'Visual e GIF','🎨')));
+  c.addActionRowComponents(row(button('avatar:'+kind,'Avatar','👤'),button('banner:'+kind,'Banner','🖼️'),button('preview:'+kind,'Prévia','👁️'),button('test:'+kind,'Enviar teste','📨')));
+  c.addActionRowComponents(row(button('back','Voltar','↩️')));
+ }
  return {components:[c],flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral,allowedMentions:{parse:[]}};
 }
 function modal(kind,action,v){
  const m=new D.ModalBuilder().setCustomId('wel:save'+action+':'+kind).setTitle(action==='message'?'Editar mensagem':'Configurar visual');
  const field=(id,label,value,max,required=true,paragraph=false)=>{const t=new D.TextInputBuilder().setCustomId(id).setLabel(label).setStyle(paragraph?D.TextInputStyle.Paragraph:D.TextInputStyle.Short).setMaxLength(max).setRequired(required);if(value)t.setValue(value);return row(t);};
- if(action==='message')m.addComponents(field('title','Título',v.title,100),field('message','Mensagem (variáveis no painel)',v.message,1000,true,true));
+ if(action==='message'&&(kind==='invites'||kind==='boost'))m.addComponents(field('message','Mensagem (variáveis disponíveis)',v.message,1000,true,true));
+ else if(action==='message')m.addComponents(field('title','Título',v.title,100),field('message','Mensagem (variáveis no painel)',v.message,1000,true,true));
  else{m.addComponents(field('color','Cor hexadecimal',v.color,7));m.addLabelComponents(new D.LabelBuilder().setLabel('Anexar banner GIF (opcional)').setDescription('Envie o GIF direto pelo Discord. Máximo 6 MB.').setFileUploadComponent(new D.FileUploadBuilder().setCustomId('gif_file').setMinValues(0).setMaxValues(1).setRequired(false)));}
  return m;
 }
@@ -118,10 +132,11 @@ async function handle(i){
  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator)){await i.reply({content:'Somente administradores.',flags:MessageFlags.Ephemeral});return true;}
  try{const g=store.get(i.guildId);if(slash){await i.reply(panel(g));return true;}
  const [,action,kind]=custom.split(':');if(action==='back'){await i.update({...panel(g),flags:MessageFlags.IsComponentsV2});return true;}
- if(!['join','leave'].includes(kind))throw Error('Sistema inválido.');
+ if(!['join','leave','invites','boost'].includes(kind))throw Error('Sistema inválido.');
  const v=normalizeWelcome(g.settings.welcome)[kind];
  if(action==='open'){await i.update({...panel(g,kind),flags:MessageFlags.IsComponentsV2});return true;}
  if(action==='message'||action==='visual'){await i.showModal(modal(kind,action,v));return true;}
+ if((kind==='invites'||kind==='boost')&&(action==='preview'||action==='test'||action==='visual'||action==='avatar'||action==='banner'||action==='role'))throw Error('Ação não disponível para este recurso.');
  if(action==='preview'){await i.deferReply({flags:MessageFlags.Ephemeral});const m=await i.guild.members.fetch(i.user.id);await i.editReply(await messagePayload(m,kind,v,true));return true;}
  if(action==='test'){await i.deferReply({flags:MessageFlags.Ephemeral});await send(await i.guild.members.fetch(i.user.id),kind,true);await i.editReply('Mensagem de teste enviada ao canal.');return true;}
  let patch;
@@ -129,7 +144,7 @@ async function handle(i){
  else if(action==='role'&&kind==='join'){const id=i.values[0];if(id){const role=await i.guild.roles.fetch(id);if(!role||role.id===i.guildId||role.managed||!role.editable||role.permissions.has(PermissionFlagsBits.Administrator))throw Error('Escolha um cargo atribuível abaixo do Nero e sem permissão de administrador.');}patch={roleId:id||null};}
  else if(action==='toggle')patch={enabled:!v.enabled};
  else if(action==='avatar'||action==='banner')patch={[action]:!v[action]};
- else if(action==='savemessage')patch={title:i.fields.getTextInputValue('title'),message:i.fields.getTextInputValue('message')};
+ else if(action==='savemessage')patch=(kind==='invites'||kind==='boost')?{message:i.fields.getTextInputValue('message')}:{title:i.fields.getTextInputValue('title'),message:i.fields.getTextInputValue('message')};
  else if(action==='savevisual'){const attachment=i.fields.getUploadedFiles('gif_file')?.first();let gif=v.gif||null;if(attachment){await i.deferReply({flags:MessageFlags.Ephemeral});if(attachment.size>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');if(attachment.contentType&&attachment.contentType.toLowerCase()!=='image/gif')throw Error('Anexe um arquivo GIF válido.');const downloaded=await fetch(attachment.url,{signal:AbortSignal.timeout(20000)});if(!downloaded.ok)throw Error('Falha ao baixar GIF do Discord (HTTP '+downloaded.status+').');const bytes=Buffer.from(await downloaded.arrayBuffer());if(!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo não é um GIF válido.');const base=String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');const secret=String(process.env.BOT_SYNC_SECRET||'').trim();if(!base||!secret)throw Error('Integração NERO SITE não configurada na Discloud.');const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose:'boas-vindas-'+kind}),signal:AbortSignal.timeout(35000)});const result=await response.json().catch(()=>({}));if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar GIF (HTTP '+response.status+').');gif=result.url;}patch={color:i.fields.getTextInputValue('color'),gif};}
  else throw Error('Ação inválida.');
  save(g,kind,patch,i.client);
