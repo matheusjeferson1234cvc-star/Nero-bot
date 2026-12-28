@@ -2,14 +2,15 @@
 const {Events,SlashCommandBuilder,PermissionFlagsBits,MessageFlags,EmbedBuilder,AttachmentBuilder}=require('discord.js');
 const store=require('./store'),{normalizeWelcome}=require('./bot-config-schema');
 const D=require('discord.js');
+const fs=require('node:fs/promises'),path=require('node:path'),sharp=require('sharp');
 const command=new SlashCommandBuilder().setName('boasvindas').setDescription('Abrir configuração de entrada e saída V2').setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
-function render(template,member,kind){
+function render(template,member,kind,extra={}){
  const clean=x=>String(x??'').replaceAll('@','@\u200b');
- const values={membro:'<@'+member.id+'>',nome:clean(member.user.username),servidor:clean(member.guild.name),total:String(member.guild.memberCount)};
+ const values={membro:'<@'+member.id+'>',nome:clean(member.user.username),servidor:clean(member.guild.name),total:String(member.guild.memberCount),convidador:extra.convidador||'Não identificado',codigo:extra.codigo||'desconhecido',usos:String(extra.usos??'—'),boosts:String(extra.boosts??member.guild.premiumSubscriptionCount??0)};
  return template.replace(/\{(membro|nome|servidor|total)\}/g,(_,k)=>values[k]);
 }
-async function messagePayload(member,kind,cfg,test=false){
- const mention='<@'+member.id+'>',message=render(cfg.message,member,kind),join=kind==='join';
+async function messagePayload(member,kind,cfg,test=false,extra={}){
+ const mention='<@'+member.id+'>',message=render(cfg.message,member,kind,extra),join=kind==='join';
  const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
  const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
  const title=D.escapeMarkdown(String(cfg.title|| (join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\u200b'));
@@ -17,17 +18,18 @@ async function messagePayload(member,kind,cfg,test=false){
  const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total;
  c.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
  let image;
- if(cfg.banner){try{const card=await require('./welcome-card').welcomeCard(member,kind,cfg);files.push(new AttachmentBuilder(card,{name:'nero-member.png'}));image='attachment://nero-member.png';}catch(e){console.warn('[Nero cartão]',e.message);}}
+ if(cfg.banner&&join){try{const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-welcome-banner.svg'));files.push(new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-welcome.png'}));image='attachment://nero-welcome.png';}catch(e){console.warn('[Nero banner boas-vindas]',e.message);}}
+ else if(cfg.banner){try{const card=await require('./welcome-card').welcomeCard(member,kind,cfg);files.push(new AttachmentBuilder(card,{name:'nero-member.png'}));image='attachment://nero-member.png';}catch(e){console.warn('[Nero cartão]',e.message);}}
  if(!image&&cfg.avatar)image=member.user.displayAvatarURL({extension:'png',size:256});
- if(image||cfg.gif&&cfg.banner){c.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));const items=[];if(image)items.push(new D.MediaGalleryItemBuilder().setURL(image).setDescription(join?'Cartão de boas-vindas':'Cartão de saída'));if(cfg.gif&&cfg.banner)items.push(new D.MediaGalleryItemBuilder().setURL(cfg.gif).setDescription('Banner personalizado'));c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(...items));}
+ if(image||cfg.gif&&cfg.banner){c.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));const items=[];if(image)items.push(new D.MediaGalleryItemBuilder().setURL(image).setDescription(join?'Banner de boas-vindas':'Cartão de saída'));if(cfg.gif&&cfg.banner)items.push(new D.MediaGalleryItemBuilder().setURL(cfg.gif).setDescription('Banner personalizado'));c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(...items));}
  return {components:[c],files,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:!test?[member.id]:[]}};
 }
-async function send(member,kind,test=false){
+async function send(member,kind,test=false,extra={}){
  const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome)[kind];
  if(!cfg.enabled||!cfg.channelId){if(test)throw Error('Ative e configure o canal no Discord.');return;}
  const channel=await member.guild.channels.fetch(cfg.channelId);
  if(!channel?.isTextBased()||channel.guildId!==member.guild.id||!channel.send)throw Error('Canal inválido.');
- await channel.send(await messagePayload(member,kind,cfg,test));
+ await channel.send(await messagePayload(member,kind,cfg,test,extra));
 }
 async function grantJoinRole(member){
  const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome).join;
@@ -36,9 +38,56 @@ async function grantJoinRole(member){
  if(!role||role.id===member.guild.id||role.managed||!role.editable||role.permissions.has(PermissionFlagsBits.Administrator))throw Error('Cargo de entrada indisponível ou não atribuível.');
  await member.roles.add(role,'Nero: cargo automático de entrada');
 }
+const inviteSnapshots=new Map();
+async function refreshInvites(guild){
+ try{const invites=await guild.invites.fetch();inviteSnapshots.set(guild.id,new Map(invites.map(invite=>[invite.code,Number(invite.uses||0)])));return invites;}
+ catch(error){console.warn('[Nero convites]',guild.name+': '+error.message);return null;}
+}
+async function detectInvite(guild){
+ const previous=inviteSnapshots.get(guild.id)||new Map(),invites=await refreshInvites(guild);
+ if(!invites)return null;
+ const used=invites.find(invite=>Number(invite.uses||0)>(previous.get(invite.code)||0));
+ if(!used)return null;
+ return {inviter:used.inviter,code:used.code,uses:Number(used.uses||0)};
+}
+async function inviteLog(guild,member,details){
+ const cfg=normalizeWelcome(store.get(guild.id).settings.welcome).invites;
+ if(!cfg.enabled||!cfg.logChannelId)return;
+ const channel=await guild.channels.fetch(cfg.logChannelId);
+ if(!channel?.isTextBased()||!channel.send)return;
+ const body='## 🔎 CONVITE REGISTRADO\n**Membro:** <@'+member.id+'>\n**Convidado por:** '+(details?.inviter?'<@'+details.inviter.id+'>':'Não identificado')+'\n**Código:** '+(details?.code||'desconhecido')+' • **Usos:** '+(details?.uses??'—');
+ const box=new D.ContainerBuilder().setAccentColor(0x22c55e).addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
+ await channel.send({components:[box],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+}
+async function boostEvent(member,started){
+ const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome).boost;
+ const boosts=Number(member.guild.premiumSubscriptionCount||0);
+ const message=render(cfg.message,member,'boost',{boosts});
+ if(started&&cfg.enabled&&cfg.channelId){
+  const channel=await member.guild.channels.fetch(cfg.channelId);
+  if(channel?.isTextBased()&&channel.send){
+   const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-boost-banner.svg'));
+   const file=new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-boost.png'});
+   const box=new D.ContainerBuilder().setAccentColor(0xc026d3);
+   box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('## 💎 OBRIGADO PELO BOOST!\n<@'+member.id+'>\n'+message+'\n\n**Impulsionamentos do servidor:** '+boosts));
+   box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+   box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-boost.png').setDescription('Obrigado pelo Boost • Nero Bot')));
+   await channel.send({components:[box],files:[file],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:[member.id]}});
+  }
+ }
+ if(cfg.logChannelId){
+  const channel=await member.guild.channels.fetch(cfg.logChannelId);
+  if(channel?.isTextBased()&&channel.send)await channel.send({content:(started?'💎 Boost recebido por ':'↘️ Boost removido por ')+'<@'+member.id+'>. Total atual: '+boosts,allowedMentions:{parse:[]}});
+ }
+}
 function install(client){
- client.on(Events.GuildMemberAdd,async member=>{if(member.user?.bot)return;try{await grantJoinRole(member);}catch(e){console.warn('[Nero cargo de entrada]',e.message);}try{await send(member,'join');}catch(e){console.warn('[Nero entrada]',e.message);}});
+ client.once(Events.ClientReady,async readyClient=>{for(const guild of readyClient.guilds.cache.values())await refreshInvites(guild);});
+ client.on(Events.GuildCreate,guild=>refreshInvites(guild));
+ client.on(Events.InviteCreate,invite=>{const cache=inviteSnapshots.get(invite.guild.id)||new Map();cache.set(invite.code,Number(invite.uses||0));inviteSnapshots.set(invite.guild.id,cache);});
+ client.on(Events.InviteDelete,invite=>{const cache=inviteSnapshots.get(invite.guild.id);if(cache)cache.delete(invite.code);});
+ client.on(Events.GuildMemberAdd,async member=>{if(member.user?.bot)return;let details=null;try{details=await detectInvite(member.guild);}catch(e){console.warn('[Nero rastreamento de convite]',e.message);}try{await grantJoinRole(member);}catch(e){console.warn('[Nero cargo de entrada]',e.message);}try{await send(member,'join',false,{convidador:details?.inviter?'<@'+details.inviter.id+'>':'Não identificado',codigo:details?.code||'desconhecido',usos:details?.uses??'—'});}catch(e){console.warn('[Nero entrada]',e.message);}try{await inviteLog(member.guild,member,details);}catch(e){console.warn('[Nero log de convite]',e.message);}});
  client.on(Events.GuildMemberRemove,member=>{if(member.user?.bot)return;send(member,'leave').catch(e=>console.warn('[Nero saída]',e.message));});
+ client.on(Events.GuildMemberUpdate,async(before,after)=>{const was=!!before.premiumSinceTimestamp,now=!!after.premiumSinceTimestamp;if(was!==now){try{await boostEvent(after,!was&&now);}catch(e){console.warn('[Nero boost]',e.message);}}});
 }
 const row=(...components)=>new D.ActionRowBuilder().addComponents(...components);
 const button=(key,label,emoji,style=D.ButtonStyle.Secondary)=>new D.ButtonBuilder().setCustomId('wel:'+key).setLabel(label).setEmoji(emoji).setStyle(style);
@@ -88,4 +137,4 @@ async function handle(i){
  }catch(e){if(i.deferred)await i.editReply('⚠️ '+e.message);else if(!i.replied)await i.reply({content:'⚠️ '+e.message,flags:MessageFlags.Ephemeral});}
  return true;
 }
-module.exports={command,install,handle,render,messagePayload,grantJoinRole};
+module.exports={command,install,handle,render,messagePayload,grantJoinRole,detectInvite,refreshInvites,boostEvent};
