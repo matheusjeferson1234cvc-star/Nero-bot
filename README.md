@@ -24,6 +24,13 @@ O bot mantém os módulos e operações do Discord. O site administra configura�
 
 **Não confunda os tokens:** o processo do bot usa `DISCORD_TOKEN`; a aplicação do site usa `DISCORD_BOT_TOKEN` para suas chamadas administrativas à API do Discord. Configure o token do mesmo bot nas duas aplicações.
 
+## Boas-vindas, convites e Boost
+
+- A configuração fica centralizada no Nero Site em **Boas-vindas e Boost**, separada por servidor.
+- O bot publica entrada e agradecimento por Boost em Componentes V2, com banners próprios do Nero.
+- O rastreamento de convites compara os usos dos convites do servidor; para identificar o autor, o bot precisa da permissão **Gerenciar Servidor** e do intent de convites habilitado no Gateway.
+- Configure os canais de entrada, logs de convites, agradecimento e logs de Boost no painel do site.
+
 ## Verificação
 
 ```bash
