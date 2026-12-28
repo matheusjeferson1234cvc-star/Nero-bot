@@ -11,10 +11,10 @@ function render(template,member,kind,extra={}){
 }
 async function messagePayload(member,kind,cfg,test=false,extra={}){
  const mention='<@'+member.id+'>',message=render(cfg.message,member,kind,extra),join=kind==='join';
- const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\\u200b');
+ const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
  const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
- const title=D.escapeMarkdown(String(cfg.title||(join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\\u200b'));
- const body=(test?'**👁️ PRÉVIA • TESTE**\\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\\n'+(message.includes(mention)?message:mention+' • '+message)+'\\n\\n**👤 Membro:** '+name+'\\n**👥 Total de membros:** '+total;
+ const title=D.escapeMarkdown(String(cfg.title||(join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\u200b'));
+ const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total;
  const box=new D.ContainerBuilder().setAccentColor(join?0x16a34a:0xdc2626);
  box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
  const files=[];
@@ -68,13 +68,13 @@ async function inviteLog(guild,member,details){
  if(!channel?.isTextBased()||!channel.send)return;
  const inviter=details?.inviter,code=details?.code||'Não identificado';
  const uses=Number.isFinite(Number(details?.uses))?String(details.uses):'—';
- const memberName=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\\u200b');
- const inviterName=inviter?D.escapeMarkdown(String(inviter.globalName||inviter.username||inviter.id)).replaceAll('@','@\\u200b'):'Não identificado';
+ const memberName=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
+ const inviterName=inviter?D.escapeMarkdown(String(inviter.globalName||inviter.username||inviter.id)).replaceAll('@','@\u200b'):'Não identificado';
  const customMessage=render(cfg.message||'{membro} entrou usando o convite de {convidador} ({codigo}).',member,'invites',{convidador:inviter?'<@'+inviter.id+'>':'Não identificado',codigo:code,usos:uses});
  const box=new D.ContainerBuilder().setAccentColor(0x16a34a);
- box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('## 🎟️ NOVO CONVITE REGISTRADO\\n'+customMessage));
+ box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('## 🎟️ NOVO CONVITE REGISTRADO\n'+customMessage));
  box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
- box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('**👤 Membro:** '+memberName+' • <@'+member.id+'>\\n**🤝 Convidador:** '+(inviter?'<@'+inviter.id+'>':'Não identificado')+' ('+inviterName+')\\n**🔑 Código:** '+String.fromCharCode(96)+code+String.fromCharCode(96)+'  •  **Usos:** '+uses+'\\n**🏠 Servidor:** '+D.escapeMarkdown(guild.name)+'  •  **Membros:** '+String(guild.memberCount??'—')));
+ box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('**👤 Membro:** '+memberName+' • <@'+member.id+'>\n**🤝 Convidador:** '+(inviter?'<@'+inviter.id+'>':'Não identificado')+' ('+inviterName+')\n**🔑 Código:** '+String.fromCharCode(96)+code+String.fromCharCode(96)+'  •  **Usos:** '+uses+'\n**🏠 Servidor:** '+D.escapeMarkdown(guild.name)+'  •  **Membros:** '+String(guild.memberCount??'—')));
  try{
   const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-invite-banner.svg'));
   const file=new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-invite-banner.png'});
