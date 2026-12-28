@@ -84,9 +84,9 @@ async function inviteLog(guild,member,details){
  if(!cfg.enabled||!cfg.logChannelId)return;
  const channel=await guild.channels.fetch(cfg.logChannelId);
  if(!channel?.isTextBased()||!channel.send)return;
- const displayName=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\\u200b');
+ const displayName=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
  const inviter=details?.inviter;
- const inviterName=inviter?D.escapeMarkdown(String(inviter.username||inviter.globalName||inviter.id)).replaceAll('@','@\\u200b'):'Não identificado';
+ const inviterName=inviter?D.escapeMarkdown(String(inviter.username||inviter.globalName||inviter.id)).replaceAll('@','@\u200b'):'Não identificado';
  const code=details?.code||'Não identificado';
  const uses=Number.isFinite(Number(details?.uses))?String(details.uses):'Não disponível';
  const customMessage=render(cfg.message||'Bem-vindo(a), {membro}! Você chegou pelo convite de {convidador}.',member,'invites',{convidador:inviter?'<@'+inviter.id+'>':'Não identificado',codigo:code,usos:uses});
