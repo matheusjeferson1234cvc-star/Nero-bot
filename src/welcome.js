@@ -12,10 +12,17 @@ function render(template,member,kind,extra={}){
 async function messagePayload(member,kind,cfg,test=false,extra={}){
  const mention='<@'+member.id+'>',message=render(cfg.message,member,kind,extra),join=kind==='join';
  if(cfg.banner){
-  const card=await require('./welcome-card').welcomeCard(member,kind,{...cfg,color:'#dc2626'});
-  const file=new AttachmentBuilder(card,{name:join?'nero-entrada.png':'nero-saida.png'});
-  const gallery=new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+(join?'nero-entrada.png':'nero-saida.png')).setDescription(join?'Banner antigo de entrada Nero':'Banner antigo de saída Nero'));
-  return {components:[gallery],files:[file],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:!test?[member.id]:[]}};
+  const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\\u200b');
+  const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
+  const title=D.escapeMarkdown(String(cfg.title||(join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\\u200b'));
+  const body=(test?'**👁️ PRÉVIA • TESTE**\\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\\n'+(message.includes(mention)?message:mention+' • '+message)+'\\n\\n**👤 Membro:** '+name+'\\n**👥 Total de membros:** '+total;
+  const box=new D.ContainerBuilder().setAccentColor(0xdc2626);
+  box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
+  const card=await require('./welcome-card').welcomeCard(member,kind,{...cfg,avatar:true,color:'#dc2626'});
+  const filename=join?'nero-entrada.png':'nero-saida.png';
+  const file=new AttachmentBuilder(card,{name:filename});
+  const gallery=new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+filename).setDescription(join?'Banner antigo de entrada Nero':'Banner antigo de saída Nero'));
+  return {components:[box,gallery],files:[file],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:!test?[member.id]:[]}};
  }
  const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
  const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
