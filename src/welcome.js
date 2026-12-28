@@ -84,16 +84,29 @@ async function inviteLog(guild,member,details){
  if(!cfg.enabled||!cfg.logChannelId)return;
  const channel=await guild.channels.fetch(cfg.logChannelId);
  if(!channel?.isTextBased()||!channel.send)return;
- const body='## 🔎 CONVITE REGISTRADO\n**Membro:** <@'+member.id+'>\n**Convidado por:** '+(details?.inviter?'<@'+details.inviter.id+'>':'Não identificado')+'\n**Código:** '+(details?.code||'desconhecido')+' • **Usos:** '+(details?.uses??'—');
- const box=new D.ContainerBuilder().setAccentColor(0x22c55e).addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
- const files=[];
+ const displayName=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\\u200b');
+ const inviter=details?.inviter;
+ const inviterName=inviter?D.escapeMarkdown(String(inviter.username||inviter.globalName||inviter.id)).replaceAll('@','@\\u200b'):'Não identificado';
+ const code=details?.code||'Não identificado';
+ const uses=Number.isFinite(Number(details?.uses))?String(details.uses):'Não disponível';
+ const customMessage=render(cfg.message||'Bem-vindo(a), {membro}! Você chegou pelo convite de {convidador}.',member,'invites',{convidador:inviter?'<@'+inviter.id+'>':'Não identificado',codigo:code,usos:uses});
+ const box=new D.ContainerBuilder().setAccentColor(0x16a34a);
+ box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('## 🔎 REGISTRO DE CONVITE\n**Novo membro identificado no servidor.**'));
+ box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+ box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('### 👤 DADOS DO MEMBRO\n**Nome:** '+displayName+'\n**Menção:** <@'+member.id+'>\n**ID:** '+member.id));
+ box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+ box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('### 🎟️ DADOS DO CONVITE\n**Convidador:** '+(inviter?'<@'+inviter.id+'>':'Não identificado')+'\n**Nome do convidador:** '+inviterName+'\n**Código utilizado:** '+code+'\n**Usos registrados:** '+uses));
+ box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+ box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('### 🏠 SERVIDOR\n**Servidor:** '+D.escapeMarkdown(guild.name)+'\n**Membros atuais:** '+String(guild.memberCount??'Não disponível')+'\n\n**Mensagem:** '+customMessage));
  try{
-  const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-welcome-banner.svg'));
-  files.push(new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-invite-banner.png'}));
-  box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
-  box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-invite-banner.png').setDescription('Banner verde neon • Convite registrado')));
- }catch(e){console.warn('[Nero banner convite]',e.message);}
- await channel.send({components:[box],files,flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+  const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-invite-banner.svg'));
+  const file=new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-invite-banner.png'});
+  const gallery=new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-invite-banner.png').setDescription('Banner exclusivo do sistema de convites Nero'));
+  await channel.send({components:[box,gallery],files:[file],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+ }catch(e){
+  console.warn('[Nero banner convite]',e.message);
+  await channel.send({components:[box],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+ }
 }
 async function boostEvent(member,started){
  const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome).boost;
