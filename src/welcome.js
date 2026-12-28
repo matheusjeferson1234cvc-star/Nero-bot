@@ -75,7 +75,7 @@ async function boostEvent(member,started){
    await channel.send({components:[box],files:[file],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:[member.id]}});
   }
  }
- if(cfg.logChannelId){
+ if(cfg.enabled&&cfg.logChannelId){
   const channel=await member.guild.channels.fetch(cfg.logChannelId);
   if(channel?.isTextBased()&&channel.send)await channel.send({content:(started?'💎 Boost recebido por ':'↘️ Boost removido por ')+'<@'+member.id+'>. Total atual: '+boosts,allowedMentions:{parse:[]}});
  }
