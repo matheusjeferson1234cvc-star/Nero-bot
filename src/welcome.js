@@ -7,7 +7,7 @@ const command=new SlashCommandBuilder().setName('boasvindas').setDescription('Ab
 function render(template,member,kind,extra={}){
  const clean=x=>String(x??'').replaceAll('@','@\u200b');
  const values={membro:'<@'+member.id+'>',nome:clean(member.user.username),servidor:clean(member.guild.name),total:String(member.guild.memberCount),convidador:extra.convidador||'Não identificado',codigo:extra.codigo||'desconhecido',usos:String(extra.usos??'—'),boosts:String(extra.boosts??member.guild.premiumSubscriptionCount??0)};
- return template.replace(/\{(membro|nome|servidor|total)\}/g,(_,k)=>values[k]);
+ return template.replace(/\{(membro|nome|servidor|total|convidador|codigo|usos|boosts)\}/g,(_,k)=>values[k]);
 }
 async function messagePayload(member,kind,cfg,test=false,extra={}){
  const mention='<@'+member.id+'>',message=render(cfg.message,member,kind,extra),join=kind==='join';
