@@ -15,7 +15,7 @@ async function messagePayload(member,kind,cfg,test=false,extra={}){
  const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
  const title=D.escapeMarkdown(String(cfg.title|| (join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\u200b'));
  const c=new D.ContainerBuilder().setAccentColor(parseInt(cfg.color.slice(1),16)),files=[];
- const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total;
+ const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total+(join?'\n**🤝 Convidado por:** '+(extra.convidador||'Não identificado')+'\n**🔗 Código do convite:** '+(extra.codigo||'desconhecido'):'');
  c.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
  let image;
  if(cfg.banner&&join){try{const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-welcome-banner.svg'));files.push(new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-welcome.png'}));image='attachment://nero-welcome.png';}catch(e){console.warn('[Nero banner boas-vindas]',e.message);}}
@@ -85,7 +85,7 @@ function install(client){
  client.on(Events.GuildCreate,guild=>refreshInvites(guild));
  client.on(Events.InviteCreate,invite=>{const cache=inviteSnapshots.get(invite.guild.id)||new Map();cache.set(invite.code,Number(invite.uses||0));inviteSnapshots.set(invite.guild.id,cache);});
  client.on(Events.InviteDelete,invite=>{const cache=inviteSnapshots.get(invite.guild.id);if(cache)cache.delete(invite.code);});
- client.on(Events.GuildMemberAdd,async member=>{if(member.user?.bot)return;let details=null;try{details=await detectInvite(member.guild);}catch(e){console.warn('[Nero rastreamento de convite]',e.message);}try{await grantJoinRole(member);}catch(e){console.warn('[Nero cargo de entrada]',e.message);}try{await send(member,'join',false,{convidador:details?.inviter?'<@'+details.inviter.id+'>':'Não identificado',codigo:details?.code||'desconhecido',usos:details?.uses??'—'});}catch(e){console.warn('[Nero entrada]',e.message);}try{await inviteLog(member.guild,member,details);}catch(e){console.warn('[Nero log de convite]',e.message);}});
+ client.on(Events.GuildMemberAdd,async member=>{if(member.user?.bot)return;let details=null;try{details=await detectInvite(member.guild);}catch(e){console.warn('[Nero rastreamento de convite]',e.message);}try{await grantJoinRole(member);}catch(e){console.warn('[Nero cargo de entrada]',e.message);}try{await send(member,'join',false,{convidador:details?.inviter?.username||'Não identificado',codigo:details?.code||'desconhecido',usos:details?.uses??'—'});}catch(e){console.warn('[Nero entrada]',e.message);}try{await inviteLog(member.guild,member,details);}catch(e){console.warn('[Nero log de convite]',e.message);}});
  client.on(Events.GuildMemberRemove,member=>{if(member.user?.bot)return;send(member,'leave').catch(e=>console.warn('[Nero saída]',e.message));});
  client.on(Events.GuildMemberUpdate,async(before,after)=>{const was=!!before.premiumSinceTimestamp,now=!!after.premiumSinceTimestamp;if(was!==now){try{await boostEvent(after,!was&&now);}catch(e){console.warn('[Nero boost]',e.message);}}});
 }
