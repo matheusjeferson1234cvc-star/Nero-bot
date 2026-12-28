@@ -11,11 +11,11 @@ function render(template,member,kind,extra={}){
 }
 async function messagePayload(member,kind,cfg,test=false,extra={}){
  const mention='<@'+member.id+'>',message=render(cfg.message,member,kind,extra),join=kind==='join';
- const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\\u200b');
+ const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
  const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
- const title=D.escapeMarkdown(String(cfg.title|| (join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\\u200b'));
+ const title=D.escapeMarkdown(String(cfg.title|| (join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\u200b'));
  const c=new D.ContainerBuilder().setAccentColor(parseInt(cfg.color.slice(1),16)),files=[],components=[];
- const body=(test?'**👁️ PRÉVIA • TESTE**\\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\\n'+(message.includes(mention)?message:mention+' • '+message)+'\\n\\n**👤 Membro:** '+name+'\\n**👥 Total de membros:** '+total+(join?'\\n**🤝 Convidado por:** '+(extra.convidador||'Não identificado')+'\\n**🔗 Código do convite:** '+(extra.codigo||'desconhecido'):'');
+ const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total+(join?'\n**🤝 Convidado por:** '+(extra.convidador||'Não identificado')+'\n**🔗 Código do convite:** '+(extra.codigo||'desconhecido'):'');
  c.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
  components.push(c);
  const galleryItems=[];
@@ -114,7 +114,7 @@ function panel(g,kind){
   c.addActionRowComponents(row(button('open:invites','Convites','🔎'),button('open:boost','Boosts','💎')));
  }else if(kind==='invites'||kind==='boost'){
   const v=cfg[kind],isBoost=kind==='boost';
-  c.addTextDisplayComponents(text((isBoost?'### 💎 CENTRAL DE BOOSTS':'### 🔎 CENTRAL DE CONVITES')+'\\n'+(isBoost?'Agradeça automaticamente quem impulsionar o servidor.':'Registre quem convidou cada novo membro e acompanhe o código utilizado.')+'\\n\\n**Status:** '+(v.enabled?'🟢 Ativo':'⚪ Desativado')+(isBoost?'\\n**Canal de agradecimento:** ':'\\n**Canal de registro:** ')+(isBoost?(v.channelId?'<#'+v.channelId+'>':'Não configurado'):(v.logChannelId?'<#'+v.logChannelId+'>':'Não configurado'))+(isBoost?'\\n**Canal de logs:** '+(v.logChannelId?'<#'+v.logChannelId+'>':'Não configurado'):'')+'\\n**Mensagem:** Personalizável\\n**Variáveis:** '+(isBoost?'{membro}, {servidor}, {boosts}':'{membro}, {convidador}, {codigo}, {usos}')));
+  c.addTextDisplayComponents(text((isBoost?'### 💎 CENTRAL DE BOOSTS':'### 🔎 CENTRAL DE CONVITES')+'\n'+(isBoost?'Agradeça automaticamente quem impulsionar o servidor.':'Registre quem convidou cada novo membro e acompanhe o código utilizado.')+'\n\n**Status:** '+(v.enabled?'🟢 Ativo':'⚪ Desativado')+(isBoost?'\n**Canal de agradecimento:** ':'\n**Canal de registro:** ')+(isBoost?(v.channelId?'<#'+v.channelId+'>':'Não configurado'):(v.logChannelId?'<#'+v.logChannelId+'>':'Não configurado'))+(isBoost?'\n**Canal de logs:** '+(v.logChannelId?'<#'+v.logChannelId+'>':'Não configurado'):'')+'\n**Mensagem:** Personalizável\n**Variáveis:** '+(isBoost?'{membro}, {servidor}, {boosts}':'{membro}, {convidador}, {codigo}, {usos}')));
   if(isBoost){
    c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('wel:channel:boost').setPlaceholder('💎 Canal de agradecimento').addChannelTypes(D.ChannelType.GuildText)));
    c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('wel:logchannel:boost').setPlaceholder('📋 Canal de logs do Boost').addChannelTypes(D.ChannelType.GuildText)));
