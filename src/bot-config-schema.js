@@ -31,7 +31,7 @@ function normalizeWelcome(input){
   const item=source[key]??{},base=extras[key];
   if(!item||typeof item!=='object'||Array.isArray(item))throw Error('Configuração de '+key+' inválida');
   const enabled=item.enabled??base.enabled,channelId=item.channelId||null,logChannelId=item.logChannelId||null,message=item.message??base.message;
-  if(typeof enabled!=='boolean'||(channelId!==null&&!snowflake(channelId))||(logChannelId!==null&&!snowflake(logChannelId))||typeof message!=='string'||!message.trim()||message.length>1000||enabled&&key==='boost'&&!channelId)throw Error('Configure canais e mensagem válidos para '+key);
+  if(typeof enabled!=='boolean'||(channelId!==null&&!snowflake(channelId))||(logChannelId!==null&&!snowflake(logChannelId))||typeof message!=='string'||!message.trim()||message.length>1000||enabled&&(key==='boost'?!channelId:!logChannelId))throw Error('Configure os canais e a mensagem antes de ativar '+key);
   out[key]={enabled,channelId,logChannelId,message:message.trim()};
  }
  return out;
