@@ -12,10 +12,10 @@ function render(template,member,kind,extra={}){
 async function messagePayload(member,kind,cfg,test=false,extra={}){
  const mention='<@'+member.id+'>',message=render(cfg.message,member,kind,extra),join=kind==='join';
  if(cfg.banner){
-  const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\\u200b');
+  const name=D.escapeMarkdown(String(member.user.globalName||member.user.username)).replaceAll('@','@\u200b');
   const total=Number.isSafeInteger(member.guild.memberCount)?String(member.guild.memberCount):'Indisponível';
-  const title=D.escapeMarkdown(String(cfg.title||(join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\\u200b'));
-  const body=(test?'**👁️ PRÉVIA • TESTE**\\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\\n'+(message.includes(mention)?message:mention+' • '+message)+'\\n\\n**👤 Membro:** '+name+'\\n**👥 Total de membros:** '+total;
+  const title=D.escapeMarkdown(String(cfg.title||(join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\u200b'));
+  const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total;
   const box=new D.ContainerBuilder().setAccentColor(0xdc2626);
   box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
   const card=await require('./welcome-card').welcomeCard(member,kind,{...cfg,avatar:true,color:'#dc2626'});
