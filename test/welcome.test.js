@@ -20,3 +20,5 @@ test('cartão usa caminhos vetoriais e gera PNG sem depender de fontes do servid
  const svg=cardSvg(m,'leave',cfg);assert.ok(svg.includes('<path '));assert.ok(!svg.includes('<text'));
  const png=await welcomeCard(m,'leave',cfg);assert.equal(png.subarray(1,4).toString(),'PNG');
 });
+
+test('configura rastreamento de convites e agradecimento de boost por servidor',()=>{const cfg=normalizeWelcome({invites:{enabled:true,logChannelId:'123456789012345678'},boost:{enabled:true,channelId:'123456789012345679',logChannelId:'123456789012345680'}});assert.equal(cfg.invites.enabled,true);assert.equal(cfg.boost.enabled,true);assert.equal(cfg.boost.channelId,'123456789012345679');assert.throws(()=>normalizeWelcome({boost:{enabled:true}}));});
