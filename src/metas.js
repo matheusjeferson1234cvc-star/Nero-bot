@@ -32,6 +32,11 @@ async function request(guildId,method='GET',body){
    const r=await fetch(url,{method,headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});
    const data=await r.json().catch(()=>({}));
    if(r.ok)return data;
+   if(r.status===409&&method==='POST'&&body?.action==='decision'&&
+      (['META_SELF','META_APPROVED','META_REJECTED','META_MISSING'].includes(data.code)||
+       (!data.code&&/^(A meta não está pendente ou pertence a você|Meta já analisada ou inexistente)/.test(data.error)))){
+    return {conflict:data.code||'legacy',notice:data.error};
+   }
    const error=Error(data.error||'Falha ao sincronizar Metas (HTTP '+r.status+').');
    if(!canRetry||![502,503,504].includes(r.status)||attempt===2)throw error;
    lastError=error;
@@ -220,6 +225,17 @@ async function publish(i){
   return i.editReply({content:'✅ O painel visual foi publicado no Discord. ⚠️ A sincronização com o site ainda falhou; por isso, as configurações e os registros ainda precisam da conexão com a API. Erro: '+safe(e.message)});
  }
 }
+async function showConflict(i,result){
+ await i.editReply({content:'ℹ️ '+result.notice,allowedMentions:{parse:[]}});
+ const approved=result.conflict==='META_APPROVED';
+ if(!approved&&result.conflict!=='META_REJECTED')return true;
+ const msg=i.message?.fetch?await i.message.fetch(true):i.message;
+ if(msg?.author?.id!==i.client.user.id||!msg?.embeds?.[0]||!msg.components?.length)return true;
+ // Outra pessoa pode ter concluído a avaliação enquanto o formulário estava aberto.
+ const embed=EmbedBuilder.from(msg.embeds[0]).setTitle(approved?'✅ META APROVADA':'❌ META REPROVADA').setColor(approved?0x22c55e:0xef4444);
+ await msg.edit({embeds:[embed],components:[]});
+ return true;
+}
 async function handle(i,client){
  if(!i.inGuild())return false;
  if(i.isChatInputCommand()&&i.commandName==='testemetas'){
@@ -370,24 +386,26 @@ async function handle(i,client){
  }
  if(i.isButton()&&/^metas:(approve|reject):/.test(i.customId)){
   const [,action,submissionId]=i.customId.split(':');
+  if(action==='approve')await i.deferReply({flags:MessageFlags.Ephemeral});
   const cfg=(await request(i.guildId)).config||{};
   const m=await i.guild.members.fetch(i.user.id);
-  if(!m.permissions.has(PermissionFlagsBits.Administrator)&&!(cfg.reviewerRoles||[]).some(r=>m.roles.cache.has(r)))return i.reply({content:'Você não tem permissão para analisar metas.',ephemeral:true});
+  if(!m.permissions.has(PermissionFlagsBits.Administrator)&&!(cfg.reviewerRoles||[]).some(r=>m.roles.cache.has(r)))return action==='approve'?i.editReply('Você não tem permissão para analisar metas.'):i.reply({content:'Você não tem permissão para analisar metas.',flags:MessageFlags.Ephemeral});
   if(action==='reject'){
    const modal=new ModalBuilder().setCustomId('metas:reject:'+submissionId+':'+i.channelId+':'+i.message.id).setTitle('Motivo da reprovação').addComponents(row(new TextInputBuilder().setCustomId('reason').setLabel('Motivo').setStyle(TextInputStyle.Paragraph).setMinLength(3).setMaxLength(500).setRequired(true)));
    await i.showModal(modal);return true;
   }
-  await i.deferReply({ephemeral:true});
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'approved',reviewerId:i.user.id});
+  if(result.conflict)return showConflict(i,result);
     if(i.message.embeds[0])await i.message.edit({embeds:[EmbedBuilder.from(i.message.embeds[0]).setTitle('✅ META APROVADA').setColor(0x22c55e)],components:[]});
   await i.editReply(result.dmSent?'✅ Meta aprovada e membro notificado no privado.':'✅ Meta aprovada. Não foi possível confirmar o envio da mensagem privada.');return true;
  }
  if(i.isModalSubmit()&&i.customId.startsWith('metas:reject:')){
+  await i.deferReply({flags:MessageFlags.Ephemeral});
   const parts=i.customId.split(':'),submissionId=parts[2],reviewChannelId=parts[3],reviewMessageId=parts[4],cfg=(await request(i.guildId)).config||{},m=await i.guild.members.fetch(i.user.id);
-  if(!m.permissions.has(PermissionFlagsBits.Administrator)&&!(cfg.reviewerRoles||[]).some(r=>m.roles.cache.has(r)))return i.reply({content:'Sem permissão.',ephemeral:true});
-  await i.deferReply({ephemeral:true});
+  if(!m.permissions.has(PermissionFlagsBits.Administrator)&&!(cfg.reviewerRoles||[]).some(r=>m.roles.cache.has(r)))return i.editReply('Sem permissão.');
   const reason=i.fields.getTextInputValue('reason').trim();
   const result=await request(i.guildId,'POST',{action:'decision',submissionId,status:'rejected',reviewerId:i.user.id,reason});
+  if(result.conflict)return showConflict(i,result);
     if(reviewChannelId&&reviewMessageId){const ch=await i.guild.channels.fetch(reviewChannelId).catch(()=>null);const msg=await ch?.messages.fetch(reviewMessageId).catch(()=>null);if(msg?.embeds[0])await msg.edit({embeds:[EmbedBuilder.from(msg.embeds[0]).setTitle('❌ META REPROVADA').setColor(0xef4444).setFooter({text:'Motivo: '+safe(reason).slice(0,180)})],components:[]}).catch(()=>{});}
   await i.editReply({content:result.dmSent?'Reprovação registrada e membro notificado no privado.':'Reprovação registrada; não foi possível confirmar o envio da mensagem privada.'});return true;
  }
