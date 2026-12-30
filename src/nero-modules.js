@@ -60,8 +60,9 @@ function settings(raw,tab='main',selected=null){
   c.addActionRowComponents(row(b('editText:support','Título e textos').setEmoji('📝'),b('editImages:support','Imagens e cor').setEmoji('🖼️')));
   c.addActionRowComponents(row(b('editOpening:support','Mensagem inicial').setEmoji('💬')));
  }else if(tab==='channels'){
-  c.addTextDisplayComponents(td('**Atendentes:** '+roles+'\n**Categoria de abertura:** '+(cfg.categoryId?'<#'+cfg.categoryId+'>':'Sem categoria')+'\n**Logs opcionais:** '+(cfg.logChannelId?'<#'+cfg.logChannelId+'>':'Desativados')+'\n-# Logs registram somente ações, não conversas.'));
+  c.addTextDisplayComponents(td('**Atendentes:** '+roles+'\n**Responsáveis:** '+responsibleRoles+'\n**Categoria de abertura:** '+(cfg.categoryId?'<#'+cfg.categoryId+'>':'Sem categoria')+'\n**Logs opcionais:** '+(cfg.logChannelId?'<#'+cfg.logChannelId+'>':'Desativados')+'\n-# Logs registram somente ações, não conversas.'));
   c.addActionRowComponents(row(roleMenu('settingsrole:support','Cargos de atendimento')));
+  c.addActionRowComponents(row(roleMenu('settingsresponsible:support','Cargos responsáveis por todos os tickets')));
   c.addActionRowComponents(row(channelMenu('settingschannel:support','Categoria dos tickets',D.ChannelType.GuildCategory)));
   c.addActionRowComponents(row(channelMenu('settingslog:support','Canal privado de logs',D.ChannelType.GuildText)));
  }else if(tab==='options'){
@@ -151,13 +152,19 @@ function ticketPolicy({userId,guildOwnerId,ticketOwnerId,assigneeId,memberRoleId
   canClose:serviceOwner||assigned||requester
  };
 }
-async function staff(i,t,m){
- if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)return true;
- const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
- return Boolean(member&&ticketPolicy({
-  userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,
-  memberRoleIds:[...member.roles.cache.keys()],ticketRoleIds:[...new Set([...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...(config(m.panels.support).responsibleRoleIds||[])])]
- }).canClaim);
+// A fotografia dos cargos salva no ticket pode conter permissões já revogadas.
+function ticketConfig(raw={},ticket){
+ // Painéis antigos guardavam a equipe apenas no ticket. Uma lista vazia explícita revoga o acesso.
+ if(!ticket.category && !Object.hasOwn(raw,'roleIds') && !Object.hasOwn(raw,'roleId')){
+  return config({...raw,roleIds:ticket.roleIds??[ticket.roleId].filter(Boolean)});
+ }
+ return config(raw);
+}
+function currentTicketRoles(cfg,category,guildId){
+ const option=category?opt(cfg,category):null;
+ // Uma opção removida não transfere seus tickets privados para a equipe geral.
+ const team=category&&!option?[]:option?.roleIds?.length?option.roleIds:cfg.roleIds;
+ return [...new Set([...team,...cfg.responsibleRoleIds])].filter(id=>id&&id!==guildId);
 }
 async function mayClose(i,t,cfg){
  if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,ticketOwnerId:t.owner,assigneeId:t.assignee}).canClose)return true;
@@ -202,7 +209,7 @@ async function ticketLog(guild,cfg,t,event,actor){reportEvent(t,event,actor);sto
 async function refreshTicket(guild,t,cfg){if(!t.messageId)return;try{const ch=await guild.channels.fetch(t.channelId),msg=await ch.messages.fetch(t.messageId);if(msg.author.id===guild.client.user.id)await msg.edit({...ticketPanel(t,cfg),attachments:[]});}catch(e){console.warn('[Atendimento painel]',e.message);}}
 async function ticket(i,m,category){
  await defer(i);const cfg=config(m.panels.support),o=category?opt(cfg,category):null;if(category&&!o)throw Error('Opção removida. Abra novamente o painel.');
- const ids=[...new Set([...(o?.roleIds?.length?o.roleIds:cfg.roleIds),...(cfg.responsibleRoleIds||[])])];if(!ids.length)throw Error('A administração ainda precisa configurar os cargos de atendimento.');
+ const ids=currentTicketRoles(cfg,category,i.guildId);if(!ids.length)throw Error('A administração ainda precisa configurar os cargos de atendimento.');
  const roles=await validateRoles(i,ids);const subject=field(i,'subject');if(!subject)throw Error('Informe um assunto.');
  const key=i.guildId+':open:'+i.user.id;if(locks.has(key))throw Error('Abertura em andamento.');locks.add(key);
  try{if(Object.values(m.tickets).filter(t=>t.owner===i.user.id&&!t.closed).length>=cfg.limit)throw Error('Você atingiu seu limite de tickets.');
@@ -293,23 +300,25 @@ async function handle(i){
  if(action==='close'){if(!await mayClose(i,t,cfg))throw Error('Sem permissão para fechar.');await i.reply({content:'Confirma o encerramento? O canal será apagado'+(cfg.deleteDelay?' após '+cfg.deleteDelay+' segundos':' imediatamente')+'. A conversa não será arquivada pelo Nero.',components:[row(b('confirmClose:'+t.id+':'+i.user.id,'Confirmar',B.Danger),b('cancelClose:'+t.id+':'+i.user.id,'Cancelar'))],flags:E});return true;}
  if(action==='confirmClose'||action==='cancelClose'){if(a!==i.user.id||!await mayClose(i,t,cfg))throw Error('Confirmação inválida.');if(action==='cancelClose'){await i.update({content:'Encerramento cancelado.',components:[]});return true;}
  await i.update({content:'Ticket encerrado. O canal será excluído.',components:[]});if(await beginClose(i.guild,m,t,cfg,i.user.id)&&cfg.deleteDelay===0)await deleteDue(i.guild,m,t,cfg);return true;}
- if(!await staff(i,t,m))throw Error('Somente o dono do servidor, o responsável atual ou atendentes autorizados podem executar esta ação.');
  if(action==='transfer'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');await i.reply({content:'Selecione um atendente.',components:[row(new D.UserSelectMenuBuilder().setCustomId('n41:transferTo:'+t.id).setPlaceholder('Novo responsável').setMinValues(1).setMaxValues(1))],flags:E});return true;}
  await defer(i);if(t.closing||t.closed)throw Error('Ticket encerrado.');
  if(action==='claim'){
-  const claimant=await i.guild.members.fetch(i.user.id);
-  const roleIds=t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean);
+  const claimant=await i.guild.members.fetch({user:i.user.id,force:true});
+  const current=ticketConfig(m.panels.support,t);
   const policy=ticketPolicy({
    userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,
-   memberRoleIds:[...claimant.roles.cache.keys()],ticketRoleIds:[...roleIds,...cfg.responsibleRoleIds]
+   memberRoleIds:[...claimant.roles.cache.keys()],ticketRoleIds:currentTicketRoles(current,t.category,i.guildId)
   });
-  if(t.closed||t.closing||!cfg.allowClaim||!policy.canClaim)throw Error('Atendimento indisponível ou sem permissão para assumir.');
+  if(t.closed||t.closing||!current.allowClaim||t.assignee)throw Error('Atendimento indisponível ou já assumido.');
+  if(!policy.canClaim)throw Error('Somente o dono do servidor ou atendentes autorizados podem assumir este ticket.');
   t.assignee=i.user.id;
  }
  else if(action==='release'){if(!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode liberar este ticket.');t.assignee=null;}
- else if(action==='transferTo'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');const member=await i.guild.members.fetch(i.values[0]);if(t.closing||t.closed)throw Error('Ticket encerrado.');
+ else if(action==='transferTo'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');const member=await i.guild.members.fetch({user:i.values[0],force:true});if(t.closing||t.closed)throw Error('Ticket encerrado.');
   if(!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('O responsável pelo atendimento mudou.');
-  const roles=[...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...cfg.responsibleRoleIds];
+  const current=ticketConfig(m.panels.support,t);
+  if(!current.allowTransfer)throw Error('Transferência desativada.');
+  const roles=currentTicketRoles(current,t.category,i.guildId);
   if(member.user.bot||!(member.id===i.guild.ownerId||roles.some(r=>member.roles.cache.has(r))))throw Error('Escolha o dono do servidor ou um atendente autorizado.');t.assignee=member.id;}
  else throw Error('Ação inválida.');
  t.lastActivityAt=Date.now();reportEvent(t,action,i.user.id,t.lastActivityAt);save(m,action,i.user.id,t.id);await refreshTicket(i.guild,t,cfg);await syncTicketReport(i.guild,cfg,t);await reply(i,'Atendimento atualizado.');return true;
@@ -317,4 +326,4 @@ async function handle(i){
 }
 function dateValue(v){if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(v))throw Error('Use AAAA-MM-DD HH:MM (Brasília).');const t=Date.parse(v.replace(' ','T')+':00-03:00');if(!Number.isFinite(t)||new Date(t-10800000).toISOString().slice(0,16).replace('T',' ')!==v||t<=Date.now())throw Error('Data futura inválida.');return t;}
 function absenceApproved(g,user,when){const day=attendance.localDay(when,g.settings.timezone||'America/Sao_Paulo');return Object.values(g.justifications||{}).some(j=>j.userId===user&&j.status==='approved'&&(j.date===day||j.dates?.includes(day)));}
-module.exports={commands,handle,handleRating,install,dateValue,absenceApproved,config,supportPanel,ticketPanel,reportPanel,reportEvent,elapsed,ticketPolicy};
+module.exports={commands,handle,handleRating,install,dateValue,absenceApproved,config,supportPanel,ticketPanel,reportPanel,reportEvent,elapsed,ticketPolicy,currentTicketRoles};

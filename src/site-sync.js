@@ -50,7 +50,7 @@ async function post(data){
 }
 async function pushGuildSettings(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
- await post({type:'bot-settings',guildId:guild.id,
+ await post({type:'bot-settings',guildId:guild.id,configRevision:g.siteConfigRevision??0,
   shiftRoles:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],v.roleIds])),
   shiftHours:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],[v.start,v.end]])),
   pointMode:g.settings.pointMode,

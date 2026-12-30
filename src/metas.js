@@ -1,4 +1,5 @@
 'use strict';
+const {limit,parseQuantity,formatQuantity,totalQuantity}=require('./meta-quantity');
 const {sendDM}=require('./private-message');
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
@@ -107,14 +108,14 @@ function registerModal(config={}){
  const m=new ModalBuilder().setCustomId('metas:submit').setTitle('Registrar meta diária');
  const name=new TextInputBuilder().setCustomId('name').setPlaceholder('Como seu nome deve aparecer?').setStyle(TextInputStyle.Short).setMaxLength(90).setRequired(true);
  const rpId=new TextInputBuilder().setCustomId('rpId').setPlaceholder('Seu ID no jogo').setStyle(TextInputStyle.Short).setMaxLength(80).setRequired(true);
- const quantity=new TextInputBuilder().setCustomId('quantity').setPlaceholder('Quantidade realizada').setStyle(TextInputStyle.Short).setMaxLength(5).setRequired(true);
+ const quantity=new TextInputBuilder().setCustomId('quantity').setPlaceholder('Ex.: 1000000 ou 1.000.000').setStyle(TextInputStyle.Short).setMaxLength(limit.length).setRequired(true);
  const deliveryTypes=Array.isArray(config.deliveryTypes)?config.deliveryTypes:['Dinheiro sujo','Materiais','Outras entregas'];
  const delivery=new StringSelectMenuBuilder().setCustomId('deliveryType').setPlaceholder('Escolha o tipo de entrega').setMinValues(1).setMaxValues(1).addOptions(deliveryTypes.slice(0,5).map(value=>({label:String(value).slice(0,100),value:String(value)})));
  const evidence=new FileUploadBuilder().setCustomId('evidence').setMinValues(1).setMaxValues(1).setRequired(true);
  return m.addLabelComponents(
   new LabelBuilder().setLabel('Nome do membro').setTextInputComponent(name),
   new LabelBuilder().setLabel('ID RP / personagem').setTextInputComponent(rpId),
-  new LabelBuilder().setLabel('Quantidade').setDescription('Informe a quantidade entregue.').setTextInputComponent(quantity),
+  new LabelBuilder().setLabel('Quantidade').setDescription('De 1 a '+limit+', com ou sem pontos.').setTextInputComponent(quantity),
   new LabelBuilder().setLabel('Tipo de entrega').setStringSelectMenuComponent(delivery),
   new LabelBuilder().setLabel('Imagem do comprovante').setDescription('Anexe uma imagem para comprovar sua meta.').setFileUploadComponent(evidence)
  );
@@ -230,7 +231,7 @@ async function handle(i,client){
   ];
   const embeds=testReports.map(report=>{
    const total=report.items.reduce((sum,item)=>sum+item[2],0);
-   const format=value=>report.money?'R$ '+new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value):new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value)+' unidades';
+   const format=value=>report.money?'R$ '+formatQuantity(value):formatQuantity(value)+' unidades';
    return new EmbedBuilder().setColor(0xe32d4d)
     .setTitle('🧪 TESTE • RELATÓRIO DIÁRIO DE '+report.type.toLocaleUpperCase('pt-BR'))
     .setDescription('**EXEMPLO — NÃO É UMA ENTREGA REAL**\n📅 Data: '+dayAt()+'\n🕒 Período: Dia completo (00:00 às 23:59)')
@@ -332,10 +333,11 @@ async function handle(i,client){
 
  if(i.isModalSubmit()&&i.customId==='metas:submit'){
   await i.deferReply({ephemeral:true});
-  const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim(),quantity=Number(i.fields.getTextInputValue('quantity').trim()),deliveryType=i.fields.getStringSelectValues('deliveryType')?.[0]||'';
+  const name=i.fields.getTextInputValue('name').trim(),rpId=i.fields.getTextInputValue('rpId').trim(),quantity=parseQuantity(i.fields.getTextInputValue('quantity')),deliveryType=i.fields.getStringSelectValues('deliveryType')?.[0]||'';
   const uploaded=i.fields.getUploadedFiles('evidence');
   const attachment=uploaded?.first();
-  if(!name||!rpId||!Number.isInteger(quantity)||quantity<1||quantity>99999||!deliveryType)return i.editReply('Preencha nome, ID RP, quantidade e tipo de entrega.');
+  if(quantity===null)return i.editReply('Informe uma quantidade inteira de 1 a '+limit+', com ou sem pontos.');
+  if(!name||!rpId||!deliveryType)return i.editReply('Preencha nome, ID RP, quantidade e tipo de entrega.');
   if(!attachment)return i.editReply('Anexe uma imagem no campo de comprovante antes de enviar.');
   const isImage=String(attachment.contentType||'').startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(String(attachment.name||''));
   if(!isImage)return i.editReply('O comprovante precisa ser uma imagem PNG, JPG, GIF ou WEBP.');
@@ -350,16 +352,16 @@ async function handle(i,client){
   try{
    const review=await i.guild.channels.fetch(config.reviewChannelId).catch(()=>null);
    if(review?.isTextBased()){
-    const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\n**Nome:** '+safe(name)+'\n**ID RP:** '+safe(rpId)+'\n**Tipo de entrega:** '+safe(deliveryType)+'\n**Quantidade:** '+quantity).setImage(attachment.url).addFields({name:'📅 Data de referência',value:today,inline:true},{name:'🕛 Ciclo',value:'00:00 às 00:00 (Brasília)',inline:true}).setFooter({text:'NERO BOT • Comprovante recebido'});
+    const embed=new EmbedBuilder().setColor(0xf59e0b).setTitle('📥 NOVA META PARA ANÁLISE').setDescription('**Membro:** <@'+i.user.id+'>\n**Nome:** '+safe(name)+'\n**ID RP:** '+safe(rpId)+'\n**Tipo de entrega:** '+safe(deliveryType)+'\n**Quantidade:** '+formatQuantity(quantity)).setImage(attachment.url).addFields({name:'📅 Data de referência',value:today,inline:true},{name:'🕛 Ciclo',value:'00:00 às 00:00 (Brasília)',inline:true}).setFooter({text:'NERO BOT • Comprovante recebido'});
     const reviewPost=await review.send({embeds:[embed],components:[row(btn('metas:approve:'+saved.id,'Aprovar',ButtonStyle.Success,'✅'),btn('metas:reject:'+saved.id,'Reprovar',ButtonStyle.Danger,'❌'))],allowedMentions:{users:[i.user.id]}});
     reviewQueued=true;
     await request(i.guildId,'POST',{action:'review-message',submissionId:saved.id,channelId:review.id,messageId:reviewPost.id});
    }
   }catch(e){console.error('[Metas] Registro salvo, mas não foi possível publicar a análise:',e.message);}
-  const receipt=new EmbedBuilder().setColor(0x22c55e).setTitle('📨 COMPROVANTE DE META RECEBIDO').setDescription('Seu registro foi recebido pelo **Nero Bot** e enviado para análise. Você receberá outra mensagem quando a equipe decidir.').addFields({name:'👤 Membro',value:safe(name),inline:true},{name:'🆔 ID RP',value:safe(rpId),inline:true},{name:'📦 Tipo de entrega',value:safe(deliveryType),inline:true},{name:'🔢 Quantidade',value:String(quantity),inline:true},{name:'📅 Data',value:today,inline:true}).setImage(attachment.url).setFooter({text:'NERO BOT • Metas diárias'});
+  const receipt=new EmbedBuilder().setColor(0x22c55e).setTitle('📨 COMPROVANTE DE META RECEBIDO').setDescription('Seu registro foi recebido pelo **Nero Bot** e enviado para análise. Você receberá outra mensagem quando a equipe decidir.').addFields({name:'👤 Membro',value:safe(name),inline:true},{name:'🆔 ID RP',value:safe(rpId),inline:true},{name:'📦 Tipo de entrega',value:safe(deliveryType),inline:true},{name:'🔢 Quantidade',value:formatQuantity(quantity),inline:true},{name:'📅 Data',value:today,inline:true}).setImage(attachment.url).setFooter({text:'NERO BOT • Metas diárias'});
   let dmSent=false;try{await sendDM(i.user,i.guild,{embeds:[receipt]},{
    title:'Comprovante de meta',status:'Em análise',tone:'amber',
-   fields:[['Membro',name],['ID RP',rpId],['Entrega',deliveryType],['Quantidade',String(quantity)],
+   fields:[['Membro',name],['ID RP',rpId],['Entrega',deliveryType],['Quantidade',formatQuantity(quantity)],
     ['Data',today],['Acompanhamento','Aguarde o resultado da análise no privado.']]
   });dmSent=true;}catch{}
   return i.editReply('✅ Comprovante registrado.'+(reviewQueued?' Foi encaminhado para análise.':' ⚠️ O registro foi salvo, mas não consegui publicar no canal de análise; a equipe pode revisar pelo painel do site.')+(dmSent?' Uma confirmação completa também foi enviada ao seu PV.':' Não consegui enviar a confirmação no PV; confira se suas mensagens privadas estão abertas.'));
@@ -435,7 +437,7 @@ async function closeDaily(client){
         {name:'🆔 ID',value:String(entry.rp_id||'—').slice(0,100),inline:true},
         {name:'💬 Discord',value:'<@'+entry.user_id+'>',inline:true},
         {name:'📦 Tipo de entrega',value:String(entry.delivery_type||'Não categorizada').slice(0,256),inline:true},
-        {name:'🔢 Quantidade',value:String(entry.quantity??'—'),inline:true},
+        {name:'🔢 Quantidade',value:formatQuantity(entry.quantity),inline:true},
         {name:'🛡️ Responsável',value:responsible?'<@'+responsible+'>':'Não configurado',inline:true},
         {name:'📝 Descrição',value:String(entry.description||'—').slice(0,1024),inline:false}
        ).setFooter({text:'NERO BOT • Log de metas • '+day});
@@ -453,10 +455,10 @@ async function closeDaily(client){
      for(const type of deliveryTypes){
       const typed=entries.filter(entry=>String(entry.delivery_type||'Dinheiro sujo')===type);
       if(!typed.length)continue;
-      const total=typed.reduce((sum,entry)=>sum+Number(entry.quantity||0),0);
+      const total=totalQuantity(typed);
       const money=/dinheiro|sujo|pix|reais|valor/i.test(type);
-      const format=value=>money?'R$ '+new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value):new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(value)+' unidades';
-      const lines=typed.map(entry=>'**'+safe(entry.display_name||'Membro')+'** — '+format(Number(entry.quantity||0)));
+      const format=value=>money?'R$ '+formatQuantity(value):formatQuantity(value)+' unidades';
+      const lines=typed.map(entry=>'**'+safe(entry.display_name||'Membro')+'** — '+format(entry.quantity));
       const pages=[];let current=[];
       for(const line of lines){
        const candidate=[...current,line].join('\n');

@@ -67,3 +67,29 @@ test('somente dono do servidor ou responsável atribuído pode liberar e transfe
  assert.equal(policy({...base,userId:'owner'}).canManage,true);
  assert.equal(policy({...base,userId:'assignee'}).canManage,true);
 });
+
+test('cargos atuais respeitam opções privadas, responsáveis e exclusão de @everyone',()=>{
+ const {currentTicketRoles}=require('../src/nero-modules');
+ const cfg=config({roleId:'geral',responsibleRoleIds:['lider','guild'],options:[{value:'privada',roleIds:['restrito']}]});
+ assert.deepEqual(currentTicketRoles(cfg,null,'guild'),['geral','lider']);
+ assert.deepEqual(currentTicketRoles(cfg,'privada','guild'),['restrito','lider']);
+ assert.deepEqual(currentTicketRoles(cfg,'removida','guild'),['lider']);
+});
+
+test('assumir atualiza membro após deferir e ignora cargos revogados do ticket',async t=>{
+ const {handle}=require('../src/nero-modules'),store=require('../src/store');
+ const ticket={id:'ticket',channelId:'canal',roleIds:['antigo'],assignee:null};
+ const root={neroModules:{tickets:{ticket},panels:{support:{roleIds:['atual'],responsibleRoleIds:['lider']}}}};
+ t.mock.method(store,'get',()=>root);
+ t.mock.method(store,'save',()=>{});
+ for(const role of ['antigo','atual','lider']){
+  ticket.assignee=null;
+  const calls=[];
+  const i={client:{user:{id:'bot'}},guildId:'guild',channelId:'canal',customId:'n41:claim:ticket',user:{id:'user'},isChatInputCommand:()=>false,
+   guild:{ownerId:'owner',members:{async fetch(opts){calls.push(opts);return {roles:{cache:new Map([[role,true]])}};}}},
+   async deferReply(){calls.push('defer');this.deferred=true;},async editReply(){},async followUp(){}};
+  assert.equal(await handle(i),true);
+  assert.deepEqual(calls,['defer',{user:'user',force:true}]);
+  assert.equal(ticket.assignee,role==='antigo'?null:'user');
+ }
+});

@@ -91,3 +91,14 @@ test('ignora entradas nulas nas coleções Discord ao validar recursos',()=>{
  const cfg=modules.normalize({support:{categoryId:category,logChannelId:channel,roleIds:[role]}});
  assert.doesNotThrow(()=>modules.assertResources(cfg,[null,{id:role,managed:false}],[null,{id:channel,type:0},{id:category,type:4}], '999999999999999999'));
 });
+
+test('Atendimento sincroniza responsáveis e remoção explícita de cargos por opção',()=>{
+ const g={};
+ const option={value:'ajuda',label:'Ajuda'};
+ modules.apply(g,{support:{options:[{...option,roleIds:[role],categoryId:category}]}});
+ modules.apply(g,{support:{responsibleRoleIds:[role],options:[{...option,roleIds:[],categoryId:null}]}});
+ const {support}=modules.snapshot(g);
+ assert.deepEqual(support.responsibleRoleIds,[role]);
+ assert.deepEqual(support.options[0].roleIds,[]);
+ assert.equal(support.options[0].categoryId,null);
+});
