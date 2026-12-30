@@ -1150,7 +1150,7 @@ async function install(client) {
     if (running) return;
     running = true;
     try {
-      for (const guild of client.guilds.cache.values()) {
+      for (const guild of require('./panel-rollout').orderedGuilds(client)) {
         const s = state(guild.id);
         // Toda inicialização do bot também sincroniza o painel público salvo.
         // Assim, novas versões visuais chegam aos servidores sem novo comando.

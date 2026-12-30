@@ -362,7 +362,7 @@ function install(client){
  client.on(D.Events.GuildMemberAdd,m=>schedule(m.guild));client.on(D.Events.GuildMemberRemove,m=>schedule(m.guild));
  client.on(D.Events.GuildMemberUpdate,(a,b)=>{if(a.roles.cache.size!==b.roles.cache.size||a.roles.cache.some(r=>!b.roles.cache.has(r.id))||a.displayName!==b.displayName)schedule(b.guild);});
  for(const event of [D.Events.GuildRoleUpdate,D.Events.GuildRoleDelete])client.on(event,(a,b)=>schedule((b||a).guild));
- ready.register(client,()=>{for(const g of client.guilds.cache.values())schedule(g);});
+ ready.register(client,()=>{for(const g of require('./panel-rollout').orderedGuilds(client))schedule(g);});
  const timer=setInterval(()=>{for(const g of client.guilds.cache.values())if(state(g).publication)schedule(g);for(const [k,v] of sessions)if(Date.now()-v.time>600000)sessions.delete(k);},300000);timer.unref?.();
 }
-module.exports={commands,handle,refreshAdminPanels,install,refresh};
+module.exports={panel,commands,handle,refreshAdminPanels,install,refresh};

@@ -154,4 +154,4 @@ const [action,k,a]=old?[custom.includes(':new:')?'new':'mine']:custom==='just:op
  else throw Error('Ação desconhecida.');
  }catch(e){console.warn('[Reuniões V2]',e.message);try{await reply(i,'⚠️ '+e.message);}catch{}}return true;
 }
-module.exports={command,presenceCommand,handle,classify,notice,record,publishPanel};
+module.exports={main,command,presenceCommand,handle,classify,notice,record,publishPanel};

@@ -199,7 +199,8 @@ async function refreshPanel(guild,config){
  const channel=await guild.channels.fetch(ref.channelId);
  if(!channel?.isTextBased())throw Error('Canal do painel de Metas inválido.');
  const message=await channel.messages.fetch(ref.messageId);
- await message.edit(await panel(config,guild));
+ if(message.author?.id!==guild.client.user.id||message.webhookId)throw Error('Autor do painel de Metas inválido.');
+ await message.edit({...await panel(config,guild),attachments:[]});
  panelCache.set(guild.id,fingerprint);
 }
 async function publish(i){
@@ -493,11 +494,18 @@ async function syncPanels(client){
  if(panelSyncRunning)return;
  panelSyncRunning=true;
  try{
-  for(const guild of client.guilds.cache.values()){
+  const pending=[];
+  for(const guild of require('./panel-rollout').orderedGuilds(client)){
    try{
     const config=(await request(guild.id)).config||{};
-    await refreshPanel(guild,config);
+    if(config.bannerUrl||config.gifUrl)await refreshPanel(guild,config);
+    else pending.push([guild,config,panelCache.get(guild.id)]);
    }catch(e){console.warn('[Metas] Atualização do painel pendente:',guild.id,e.message);}
+  }
+  for(const [guild,config,previous] of pending){
+   if(panelCache.get(guild.id)!==previous)continue;
+   try{await refreshPanel(guild,config);}
+   catch(e){console.warn('[Metas] Atualização do painel pendente:',guild.id,e.message);}
   }
  }finally{panelSyncRunning=false;}
 }
