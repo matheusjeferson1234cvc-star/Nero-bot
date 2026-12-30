@@ -868,9 +868,6 @@ process.on('unhandledRejection',e=>{console.error('Rejeição inesperada:',e);er
 process.on('uncaughtException',e=>{console.error('Erro crítico:',e);errorMonitor.report(e,{source:'Node.js',event:'uncaughtException'});});
 hierarchy.install(client);
 officialStatus.install(client);
-ready.register(client,()=>require('./server-directory').sendExample(client).catch(err=>{
- console.warn('[NERO] Exemplo privado de servidores não entregue:',err.code||'falha de envio');
-}));
 errorMonitor.install(client);
 welcome.install(client);
 neroModules.install(client);

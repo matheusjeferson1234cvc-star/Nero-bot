@@ -3,7 +3,7 @@ const names=['servidores','painelstatus','manutencao','configurarmonitoramento',
 // Comandos reservados no servidor oficial não são necessariamente comandos deste módulo.
 const handledNames=['painelstatus','manutencao'];
 const commands=[
- {name:'servidores',default_member_permissions:'8',description:'Consultar em privado os servidores do NERO e o uso dos sistemas',options:[{type:3,name:'buscar',description:'Nome ou ID do servidor',max_length:80,required:false}]},
+ {name:'servidores',default_member_permissions:'8',description:'Publicar a lista completa de servidores do NERO neste canal privado'},
  {name:'painelstatus',description:'Publicar ou atualizar o painel oficial de status do Nero',default_member_permissions:'8',options:[{type:7,name:'canal',description:'Canal de texto do painel oficial',required:false,channel_types:[0]}]},
  {name:'manutencao',description:'Alterar o estado de manutenção do Nero',default_member_permissions:'8',options:[{type:3,name:'estado',description:'Ativar ou desativar manutenção',required:true,choices:[{name:'Ativar',value:'on'},{name:'Desativar',value:'off'}]}]},
  {name:'configurarmonitoramento',description:'Definir o canal de alertas automáticos do bot principal',default_member_permissions:'8',options:[{type:7,name:'canal',description:'Canal para receber alertas de erro',required:true,channel_types:[0]}]},
