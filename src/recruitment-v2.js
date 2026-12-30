@@ -402,7 +402,7 @@ function resultModal(action, applicationId) {
 }
 
 function isAdmin(i) {
-  return Boolean(i.memberPermissions?.has(P.Administrator));
+  return Boolean(i.user?.id&&i.guild?.ownerId===i.user.id || i.memberPermissions?.has(P.Administrator));
 }
 function isReviewer(i, s) {
   return isAdmin(i) || Boolean(s.recruiterRoleId && i.member?.roles?.cache?.has(s.recruiterRoleId));
