@@ -28,7 +28,7 @@ function normalize(input={}){
    options:options?options.map((o,i)=>{object(o,'Opção '+(i+1));const label=str(o.label,'',80,'Nome da opção'),value=str(o.value,'',40,'Identificador da opção');if(!label.trim()||!/^[-a-z0-9_]+$/.test(value))throw Error('Nome ou identificador da opção inválido');return {label:label.trim(),value,emoji:str(o.emoji||'','',64,'Emoji'),description:str(o.description||'', '',100,'Descrição da opção'),roleIds:ids(o.roleIds||[],10,'Cargos da opção'),categoryId:id(o.categoryId,'Categoria da opção')}}):undefined,
    limit:x.limit===undefined?1:Number(x.limit),deleteDelay:x.deleteDelay===undefined?5:Number(x.deleteDelay),
    mentionStaff:bool(x.mentionStaff,false,'Menção da equipe'),allowClaim:bool(x.allowClaim,true,'Assumir ticket'),
-   allowOwnerClose:bool(x.allowOwnerClose,false,'Fechamento pelo solicitante'),allowTransfer:bool(x.allowTransfer,true,'Transferência'),
+   allowOwnerClose:bool(x.allowOwnerClose,true,'Fechamento pelo solicitante'),allowTransfer:bool(x.allowTransfer,true,'Transferência'),
    requestRating:bool(x.requestRating,false,'Avaliação'),opening:str(x.opening,'Seu atendimento foi aberto. Aguarde nossa equipe.',1000,'Mensagem inicial'),
    inactivity:x.inactivity===undefined?0:Number(x.inactivity)
   };
