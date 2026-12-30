@@ -18,7 +18,7 @@ test('comando administrativo e painel V2',async()=>{
  const {g,cfg}=fixture();
  assert.equal(ga.command.toJSON().default_member_permissions,'8');
  const panel=ga.panel(g,cfg);
- assert.equal(panel.flags,F.IsComponentsV2);assert.equal(panel.components[0].toJSON().components.length,4);
+ assert.equal(panel.flags,F.IsComponentsV2);assert.match(JSON.stringify(panel.components[0].toJSON()),/ga:preview/);
  let reply;
  await ga.handle({commandName:'logs-gerais',memberPermissions:{has:()=>false},reply:p=>reply=p});
  assert.equal(reply.flags,F.Ephemeral);
@@ -89,4 +89,57 @@ test('Boas-vindas abre Log Geral e volta ao menu sem publicar',async()=>{
  assert(!ui().includes('ga:canal'));
  i.memberPermissions.has=()=>false;i.customId='wel:open:audit';await welcome.handle(i);
  assert.equal(payload.flags,F.Ephemeral);assert.match(payload.content,/administradores/);
+});
+test('cartões V2 usam miniatura local nas nove categorias e data compacta',()=>{
+ for(const kind of ga.keys){
+  const row={kind,tone:'edit',title:'Teste',lines:['Canal'],actor,at:1700000000000};
+  const data=ga.card(row),json=data.components[0].toJSON();
+  assert.equal(json.components[0].accessory.media.url,'attachment://'+data.files[0].name);
+  assert.equal(data.files[0].attachment.readUInt32BE(0),0x89504e47);
+  const plain=ga.card(row,false);
+  assert(!plain.files);
+  assert.match(JSON.stringify(plain.components[0].toJSON()),/<t:1700000000:t>/);
+ }
+});
+test('exclusão sem cache exibe o ID uma vez e não atribui a ação',async()=>{
+ const {client,sent,drain}=fixture();
+ client.emit(E.Raw,{t:'MESSAGE_DELETE',d:{guild_id:guildId,channel_id:actor,id:target}});
+ await drain();
+ const json=JSON.stringify(sent[0].components[0].toJSON());
+ assert.equal(json.split(target).length,2);
+ assert.doesNotMatch(json,/Responsável/);
+});
+test('rejeição do anexo tenta cartão simples, falha ambígua não duplica',async()=>{
+ const {client,g,c,drain}=fixture(),calls=[];
+ c.send=async p=>{calls.push(!!p.files);if(p.files)throw {code:calls.length===1?50013:'ETIMEDOUT'}};
+ for(const id of ['1','2'])client.emit(E.GuildAuditLogEntryCreate,{...entry(A.MemberBanAdd),id},g);
+ await drain();assert.deepEqual(calls,[true,false,true]);
+});
+
+test('menu mostra três grupos, destino atual, avisos e opções com descrição',()=>{
+ const {g,cfg,c}=fixture();
+ const ui=ga.panel(g,cfg).components[0].toJSON();
+ const raw=JSON.stringify(ui);
+ for(const title of ['Membros','Estrutura','Atividade','9 de 9','Ativo'])assert(raw.includes(title));
+ const controls=ui.components.flatMap(v=>v.components||[]);
+ const menu=controls.find(v=>v.custom_id==='ga:eventos');
+ assert.equal(menu.options.length,9);
+ assert(menu.options.every(o=>o.default&&o.emoji.name&&o.description));
+ assert.equal(controls.find(v=>v.custom_id==='ga:canal').default_values[0].id,dest);
+ g.members.me.permissions.has=()=>false;
+ assert.match(JSON.stringify(ga.panel(g,cfg)),/Ver registro de auditoria/);
+ c.permissionsFor=()=>({has:()=>true});
+ assert.match(JSON.stringify(ga.panel(g,cfg)),/Verifique o canal/);
+});
+test('prévia privada com e sem anexo não publica no canal',async()=>{
+ const {g,sent}=fixture();
+ for(const allowed of [true,false]){
+  let preview;
+  await ga.handle({customId:'ga:preview',guild:g,user:{id:actor},memberPermissions:{has:()=>true},
+   appPermissions:{has:()=>allowed},reply:p=>preview=p});
+  assert.equal(preview.flags,F.IsComponentsV2|F.Ephemeral);
+  assert.equal(!!preview.files,allowed);
+  assert.match(JSON.stringify(preview.components[0].toJSON()),/Prévia/);
+ }
+ assert.equal(sent.length,0);
 });
