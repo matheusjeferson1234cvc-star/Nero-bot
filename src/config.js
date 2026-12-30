@@ -3,17 +3,30 @@ const MODULES=Object.freeze({org:{label:'Organização RP',emoji:'👑',color:0x
 const PANELS=Object.freeze({registro:{label:'Registro',emoji:'🪪'},recrutamento:{label:'Recrutamento',emoji:'📋'},gestao:{label:'Gestão',emoji:'👑'},bateponto:{label:'Bate-ponto',emoji:'⏱️'}});
 const TURNS=Object.freeze({manha:'🌅 Manhã',tarde:'🌇 Tarde',noite:'🌙 Noite',madrugada:'🌌 Madrugada'});
 const {defaultRecruitment,ensureRecruitment}=require('./recruitment');
+const RANK_THRESHOLDS=Object.freeze([120,600,1800]);
 function defaultPanel(module,kind){
  const descriptions={registro:'🪪 Cadastre seu personagem fictício e escolha seu turno. Os cargos serão aplicados conforme a configuração.',recrutamento:'📋 Responda às perguntas do processo seletivo. A equipe analisa as respostas em canal privado.',gestao:'👑 Administre patentes, promoções, rebaixamentos e advertências com histórico de movimentações.',bateponto:'⏱️ Crie uma equipe de 2 a 4 pessoas. O cartão começa somente após o aceite de todos.'};
  const config={title:`${PANELS[kind].emoji} ${PANELS[kind].label} • ${MODULES[module].label}`,description:descriptions[kind],bannerUrl:null,channels:{logs:null},roles:{lider:null,acesso:null},published:null};
  if(kind==='recrutamento'){config.channels.analises=null;config.roles.aprovado=null;config.roles.avaliador=null;config.recruitment=defaultRecruitment();}
  if(kind==='registro'){config.roles.turnos={manha:null,tarde:null,noite:null,madrugada:null};config.roles.registrado=null;}
- if(kind==='bateponto'){config.roles.servico=null;config.roles.rank=[null,null,null];config.rankMinutes=[120,600,1800];config.inviteMinutes=15;config.minInvites=2;config.maxInvites=4;}
+ if(kind==='bateponto'){config.roles.servico=null;config.roles.rank=[null,null,null];config.rankMinutes=[...RANK_THRESHOLDS];config.inviteMinutes=15;config.minInvites=2;config.maxInvites=4;}
  if(kind==='gestao'){config.roles.patentes=Array.from({length:20},()=>null);config.roles.advertencias=[null,null,null];config.roles.exonerado=null;config.roles.exonerarExtra=[];config.roles.integrante=null;Object.assign(config.channels,{promocoes:null,rebaixamentos:null,advertencias:null});}
  return config;
 }
-function defaultGuild(){return {modules:Object.fromEntries(Object.keys(MODULES).map(m=>[m,{panels:Object.fromEntries(Object.keys(PANELS).map(p=>[p,defaultPanel(m,p)]))}])),applications:{},registrations:{},teams:{},warnings:{},movements:{},nextSerial:1,schemaVersion:5};}
+function defaultGuild(){return {modules:Object.fromEntries(Object.keys(MODULES).map(m=>[m,{panels:Object.fromEntries(Object.keys(PANELS).map(p=>[p,defaultPanel(m,p)]))}])),dutyCards:{},applications:{},registrations:{},teams:{},warnings:{},movements:{},nextSerial:1,schemaVersion:5};}
 function migrateGuild(g){
+ g.dutyCards??={};
+ // Importar uma vez por cartão, inclusive para servidores já migrados para v5.
+ for(const [key,entry] of Object.entries(g.duties||{})){
+  if(!entry || !Number.isFinite(entry.startedAt))continue;
+  const [module,userId]=key.split(':');
+  const id=entry.id||key;
+  if(id in g.dutyCards)continue;
+  const status=entry.status || (entry.endedAt!=null?'ended':entry.pausedAt!=null?'paused':'active');
+  g.dutyCards[id]={...entry,id,module:entry.module||module,userId:entry.userId||userId,status,
+   activeSince:status==='active'?(entry.activeSince??entry.startedAt):null,
+   workMs:entry.workMs??entry.accumulatedMs??0,pausedMs:entry.pausedMs??0};
+ }
  if(g.schemaVersion===5)return g;
  g.modules??={};
  for(const m of Object.keys(MODULES)){
@@ -32,7 +45,8 @@ function migrateGuild(g){
     n.roles.exonerarExtra=Array.isArray(raw.roles?.exonerarExtra)?raw.roles.exonerarExtra.slice(0,20):[];
    }
    if(p==='bateponto'){
-    n.roles.rank=Array.from({length:3},(_,i)=>raw.roles?.rank?.[i]||null);
+    n.roles.rank=Array.from({length:3},(_,i)=>raw.roles?.rank?.[i] || legacy.ranking?.roles?.['rank'+(i+1)] ||
+      raw.roles?.['rank'+(i+1)] || prev.roles?.['rank'+(i+1)] || null);
     n.rankMinutes=Array.isArray(raw.rankMinutes)&&raw.rankMinutes.length===3?raw.rankMinutes:d.rankMinutes;
    }
    // preserve existing posted panel pointers from the previous project
@@ -49,4 +63,4 @@ function migrateGuild(g){
 function cfg(g,m,p){if(!MODULES[m]||!PANELS[p])throw new Error('Módulo/painel inválido.');return g.modules[m].panels[p];}
 function secureText(s,max=1000){return String(s??'').replace(/@/g,'@\u200b').replace(/`/g,'ˈ').slice(0,max);}
 function validateBannerUrl(s){if(!s||s==='padrao')return null;let u;try{u=new URL(s);}catch{throw new Error('Use um link HTTPS direto para o GIF.');}if(u.protocol!=='https:'||!u.pathname.toLowerCase().endsWith('.gif'))throw new Error('O banner deve ser um link HTTPS direto terminado em .gif.');return s.slice(0,400);}
-module.exports={MODULES,PANELS,TURNS,defaultGuild,migrateGuild,cfg,secureText,validateBannerUrl};
+module.exports={RANK_THRESHOLDS,MODULES,PANELS,TURNS,defaultGuild,migrateGuild,cfg,secureText,validateBannerUrl};

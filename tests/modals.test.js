@@ -1,52 +1,40 @@
 'use strict';
-const {test}=require('node:test');
-const assert=require('node:assert/strict');
-const Module=require('node:module');
-class Builder {
- constructor(){this.components=[];this.options={};}
- setCustomId(v){this.options.id=v;return this;}
- setTitle(v){this.options.title=v;return this;}
- setLabel(v){this.options.label=v;return this;}
- setDescription(v){this.options.desc=v;return this;}
- setTextInputComponent(v){this.components.push(v);return this;}
- setFileUploadComponent(v){this.components.push(v);return this;}
- setStyle(v){this.options.style=v;return this;}
- setRequired(v){this.options.required=v;return this;}
- setMaxLength(v){this.options.max=v;return this;}
- setMinLength(v){this.options.min=v;return this;}
- setMinValues(v){this.options.min=v;return this;}
- setMaxValues(v){this.options.max=v;return this;}
- setPlaceholder(v){this.options.placeholder=v;return this;}
- setValue(v){this.options.value=v;return this;}
- addLabelComponents(...items){this.components.push(...items);return this;}
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {ComponentType, TextInputStyle} = require('discord.js');
+const modals = require('../src/modals');
+
+function fields(modal) {
+  const data = modal.toJSON();
+  assert.ok(data.title.length <= 45);
+  assert.ok(data.components.length > 0 && data.components.length <= 5);
+  return data.components.map(label => label.component);
 }
-const original=Module._load;let modals;
-try{
- Module._load=function(request,parent,...args){
-  if(request==='discord.js')return {ModalBuilder:Builder,LabelBuilder:Builder,TextInputBuilder:Builder,FileUploadBuilder:Builder,TextInputStyle:{Short:1,Paragraph:2}};
-  return original.call(this,request,parent,...args);
- };
- delete require.cache[require.resolve('../src/modals')];modals=require('../src/modals');
-}finally{Module._load=original;}
-test('modais de recrutamento e registro têm upload fictício opcional',()=>{
- for(const kind of ['recrutamento','registro','whitelist','rg']){
-  const modal=modals.makeModal(kind,'org');
-  const uploads=modal.components.filter(label=>label.components[0]?.options.id==='rg_rp');
-  assert.equal(uploads.length,1,kind);
-  assert.equal(uploads[0].components[0].options.required,false);
-  assert.ok(modal.components.length<=5);
- }
+
+test('registro e última página do recrutamento aceitam um único RG fictício opcional', () => {
+  const questions = Array.from({length:5}, (_,i) => ({text:'Pergunta '+i, required:true}));
+  const first = fields(modals.recPage('org',0,questions));
+  assert.ok(first.every(c => c.type === ComponentType.TextInput));
+  for (const modal of [modals.register('org','noite'),modals.recPage('org',1,questions)]) {
+    const uploads = fields(modal).filter(c => c.type === ComponentType.FileUpload);
+    assert.equal(uploads.length,1);
+    assert.equal(uploads[0].required,false);
+    assert.equal(uploads[0].min_values,0);
+    assert.equal(uploads[0].max_values,1);
+  }
 });
-test('modal de ausência e advertência respeitam limite Discord',()=>{
- for(const kind of ['ausencias','punicoes']){
-  const m=modals.makeModal(kind,'policia');
-  assert.ok(m.components.length>=3 && m.components.length<=5);
-  assert.ok(m.options.id.includes(kind));
- }
+
+test('advertência exige motivo dentro dos limites do Discord', () => {
+  const [reason] = fields(modals.mgReason('org','warn','123'));
+  assert.equal(reason.custom_id,'motivo');
+  assert.equal(reason.required,true);
+  assert.equal(reason.max_length,400);
 });
-test('modal de motivo de promoção é privado e obrigatório',()=>{
- const m=modals.careerReasonModal('org','promocao');
- assert.equal(m.options.id,'careerreason:org:promocao');
- assert.equal(m.components.length,1);
- assert.equal(m.components[0].components[0].options.required,true);
+
+test('modal de promoção vincula motivo obrigatório ao integrante e módulo', () => {
+  const modal = modals.mgReason('policia','promocao','123');
+  assert.equal(modal.toJSON().custom_id,'mgReason:policia:promocao:123');
+  const [reason] = fields(modal);
+  assert.equal(reason.style,TextInputStyle.Paragraph);
+  assert.equal(reason.required,true);
 });

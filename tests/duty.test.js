@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');
-const {defaultGuild,migrateGuild,panelSettings,effectiveRole}=require('../src/config');
+const {defaultGuild,migrateGuild,cfg}=require('../src/config');
 const {start,pause,resume,finish,cancel,ongoing,workedMs,ranking,rankTier,formatMs,list,serviceRoleFor}=require('../src/duty');
 const T=1_750_000_000_000;
 function blank(){return defaultGuild();}
@@ -52,14 +52,17 @@ test('migração do v1.1 mantém turno ativo e ficha existente',()=>{
  const g=migrateGuild(previous);assert.equal(ongoing(g,'org','u1').status,'active');
  assert.equal(ongoing(g,'org','u1').workMs,30000);
  assert.equal(g.applications['REG-1'].status,'pendente');
- assert.ok(g.modules.org.panelSettings.ranking);
+ finish(g,'org:u1',T+1000);
+ assert.equal(migrateGuild(g).dutyCards['org:u1'].workMs,31000);
+ assert.equal(ongoing(g,'org','u1'),null);
 });
 test('ranks de equipes são independentes e herdados corretamente',()=>{
- const g=blank();g.modules.org.roles.rank1='T1';
- assert.equal(effectiveRole(g,'org','plantao','rank1'),'T1');
- panelSettings(g,'org','plantao').roles.rank1='ESPECIAL';
- assert.equal(effectiveRole(g,'org','plantao','rank1'),'ESPECIAL');
- assert.equal(effectiveRole(g,'policia','plantao','rank1'),null);
+ const g=migrateGuild({modules:{org:{roles:{rank1:'T1'}}}});
+ const ranks=cfg(g,'org','bateponto').roles.rank;
+ assert.equal(ranks[0],'T1');
+ ranks[0]='ESPECIAL';
+ assert.equal(cfg(g,'org','bateponto').roles.rank[0],'ESPECIAL');
+ assert.equal(cfg(g,'policia','bateponto').roles.rank[0],null);
 });
 
 // Protege cartões antigos quando a configuração do cargo muda enquanto há serviço ativo.

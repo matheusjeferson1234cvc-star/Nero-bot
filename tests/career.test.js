@@ -28,6 +28,6 @@ test('registro de movimentação mantém módulo e histórico separado',()=>{
 test('migração de servidor anterior mantém registros antigos',()=>{
  const g=migrateGuild({modules:{org:{roles:{membro:A},channels:{logs:B}}},schedules:{'ESC-old':{status:'prevista'}}});
  assert.equal(g.modules.org.roles.membro,A);assert.equal(g.modules.org.channels.logs,B);
- assert.deepEqual(g.movements,{});assert.deepEqual(g.modules.org.careerAllowedRoleIds,[]);
+ assert.deepEqual(g.movements,{});assert.equal(g.modules.org.panels.gestao.channels.logs,B);
  assert.ok(g.schedules['ESC-old']); // Não apaga dados antigos da pessoa.
 });

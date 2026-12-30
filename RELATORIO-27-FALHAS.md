@@ -1,5 +1,13 @@
 # Nero Bot — 27 falhas da suíte ampliada
 
+## Correção das 27 falhas
+
+O comando `npm run verify` agora executa os dois diretórios de testes do Bot. Na verificação após a correção, os 326 testes passaram, sem falhas ou testes ignorados.
+
+O modelo de compatibilidade inicializa os cartões de plantão, preserva cartões já importados e recupera os cargos de ranking antigos por nível. Os testes passaram a usar as configurações por painel e a serialização do discord.js para validar os modais e controles disponíveis. Os recursos descontinuados continuam desativados.
+
+## Registro anterior à correção
+
 Na raiz do Bot, após `npm ci`, execute `node --test test/*.test.js tests/*.test.js`. Dos 326 testes, 299 passaram e 27 falharam. O [registro original](Nero-verificacao.md) descreve os fluxos antigos e a comparação histórica.
 
 ## 1. `tests/basic.test.js:6:1`
