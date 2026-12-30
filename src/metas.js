@@ -265,6 +265,15 @@ async function handle(i,client){
   catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
   return i.editReply(settingsPayload(draft));
  }
+ if(i.isUserSelectMenu()&&i.customId==='metas:cfg:responsible'){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  const draft=settingsDrafts.get(draftKey(i))||{};
+  draft.responsibleUserId=i.values[0]||null;settingsDrafts.set(draftKey(i),draft);
+  await i.deferUpdate();
+  try{await saveSettings(i.guildId,{responsibleUserId:draft.responsibleUserId});draft.saveStatus='✅ Responsável salvo automaticamente.';}
+  catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
+  return i.editReply(settingsPayload(draft));
+ }
  if(i.isChannelSelectMenu()&&i.customId.startsWith('metas:cfg:')){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
   const draft=settingsDrafts.get(draftKey(i))||{};
@@ -280,37 +289,38 @@ async function handle(i,client){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as entregas.',flags:MessageFlags.Ephemeral});
   const config=settingsDrafts.get(draftKey(i))||{};
   const m=new ModalBuilder().setCustomId('metas:delivery-types').setTitle('Tipos de entrega');
-  const field=new TextInputBuilder().setCustomId('types').setLabel('Uma opção por linha (1 a 5)').setStyle(TextInputStyle.Paragraph).setMaxLength(220).setRequired(true).setValue((config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join('\n').slice(0,220));
+  const field=new TextInputBuilder().setCustomId('types').setLabel('Uma opção por linha (3 a 5)').setStyle(TextInputStyle.Paragraph).setMaxLength(220).setRequired(true).setValue((config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join('\n').slice(0,220));
   return i.showModal(m.addComponents(row(field)));
  }
  if(i.isModalSubmit()&&i.customId==='metas:delivery-types'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
   const types=i.fields.getTextInputValue('types').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  if(types.length<1||types.length>5||types.some(x=>x.length>40)||new Set(types.map(x=>x.toLocaleLowerCase('pt-BR'))).size!==types.length)return i.reply({content:'Informe de 1 a 5 tipos diferentes, com até 40 caracteres cada, um por linha.',flags:MessageFlags.Ephemeral});
+  if(types.length<3||types.length>5||types.some(x=>x.length>40)||new Set(types.map(x=>x.toLocaleLowerCase('pt-BR'))).size!==types.length)return i.reply({content:'Informe de 1 a 5 tipos diferentes, com até 40 caracteres cada, um por linha.',flags:MessageFlags.Ephemeral});
   const draft=settingsDrafts.get(draftKey(i))||{};draft.deliveryTypes=types;settingsDrafts.set(draftKey(i),draft);
   try{await saveSettings(i.guildId,{deliveryTypes:types});draft.saveStatus='✅ Tipos de entrega salvos automaticamente.';}catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
   return i.reply(settingsPayload(draft));
  }
- if(i.isButton()&&i.customId==='metas:cfg:banner'){
+ if(i.isButton()&&['metas:cfg:banner','metas:cfg:gif'].includes(i.customId)){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
-  return i.showModal(settingsModal(settingsDrafts.get(draftKey(i))||{}));
+  return i.showModal(settingsModal(i.customId.endsWith(':gif')?'gif':'banner'));
  }
- if(i.isModalSubmit()&&i.customId==='metas:banner'){
+ if(i.isModalSubmit()&&i.customId.startsWith('metas:image:')){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  const kind=i.customId.endsWith(':gif')?'gif':'banner',key=kind==='gif'?'gifUrl':'bannerUrl';
   const draft=settingsDrafts.get(draftKey(i))||{};
   const attachment=i.fields.getUploadedFiles('bannerFile')?.first();
   const reset=i.fields.getTextInputValue('reset').trim().toLowerCase()==='padrao';
-  if(!attachment&&!reset)return i.reply({content:'Anexe um GIF ou digite PADRAO para restaurar o banner original.',flags:MessageFlags.Ephemeral});
+  if(!attachment&&!reset)return i.reply({content:'Anexe a imagem ou digite PADRAO para restaurar o padrão.',flags:MessageFlags.Ephemeral});
   await i.deferReply({flags:MessageFlags.Ephemeral});
   try{
-   const value=attachment?await uploadMetasBanner(i,attachment):null;
-   await saveSettings(i.guildId,{bannerUrl:value,gifUrl:null});
-   draft.bannerUrl=value;draft.gifUrl=null;draft.saveStatus=attachment?'✅ GIF enviado e salvo no armazenamento.':'✅ Banner padrão restaurado.';
+   const value=attachment?await uploadMetasImage(i,attachment,kind):null;
+   await saveSettings(i.guildId,{[key]:value});
+   draft[key]=value;draft.saveStatus=attachment?'✅ Imagem enviada e salva no armazenamento.':'✅ Imagem padrão restaurada.';
    settingsDrafts.set(draftKey(i),draft);
    const config=(await request(i.guildId)).config||draft;
    await refreshPanel(i.guild,config).catch(e=>console.warn('[Metas] Falha ao atualizar painel publicado:',e.message));
    return i.editReply(settingsPayload(draft));
-  }catch(e){console.error('[Metas] Falha ao atualizar banner:',e);return i.editReply({content:'❌ '+safe(e.message)});}
+  }catch(e){console.error('[Metas] Falha ao atualizar imagem:',e);return i.editReply({content:'❌ '+safe(e.message)});}
  }
  if(i.isButton()&&i.customId==='metas:cfg:cancel'){
   settingsDrafts.delete(draftKey(i));
