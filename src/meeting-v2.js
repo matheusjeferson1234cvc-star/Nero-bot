@@ -1,4 +1,5 @@
 'use strict';
+const panelGif=require('./panel-gif');
 const {sendDM}=require('./private-message');
 const dmCards=require('./panel-cards');
 const D=require('discord.js'),store=require('./store'),{randomUUID}=require('node:crypto'),path=require('node:path');
@@ -20,7 +21,7 @@ const defer=i=>i.deferReply({flags:E});
 function state(guild){const g=store.get(guild.id);g.meetingsV2??={items:{},logs:{},panel:null};const s=g.meetingsV2;let changed=false;for(const old of Object.values(g.neroModules?.meetings||{})){if(old.closed||s.items[old.id])continue;s.items[old.id]={id:old.id,title:old.title,description:old.description,when:old.when,roleId:null,status:'scheduled',rsvp:{...old.responses},present:{},justifications:{},roster:null,audit:[{action:'migrated_v1',at:Date.now()}],createdBy:old.createdBy,channelId:old.channelId,messageId:old.messageId};changed=true;}if(changed)store.save();return s;}
 function card(title,body,rows=[],banner=false,bannerUrl=null){
  const c=new D.ContainerBuilder().setAccentColor(0xdc2626),files=[];
- if(banner&&bannerUrl)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(bannerUrl).setDescription('Nero Bot • Central de Reuniões')));else if(banner){const name='nero-meeting.gif';c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+name)));files.push(new D.AttachmentBuilder(path.join(__dirname,'..','assets',name),{name}));}
+ if(banner&&bannerUrl)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(bannerUrl).setDescription('Nero Bot • Central de Reuniões')));else if(banner){const name='nero-meeting.gif';c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+name)));files.push(panelGif('reunioes',name));}
  c.addTextDisplayComponents(text('## NERO | '+title)).addTextDisplayComponents(text(body));for(const r of rows)c.addActionRowComponents(r);
  return {components:[c],files,flags:D.MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}};
 }

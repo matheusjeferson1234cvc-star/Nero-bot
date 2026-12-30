@@ -1,4 +1,5 @@
 'use strict';
+const panelGif=require('./panel-gif');
 const {sendDM}=require('./private-message');
 const dmCards=require('./panel-cards');
 const ready=require('./ready');
@@ -116,7 +117,7 @@ async function panel(g,s){
  const c=box(),files=[],a=current(s);
  if(s.settings.bannerUrl)media(c,s.settings.bannerUrl);
  else if(s.settings.banner)eventMedia(c,s.settings.banner,files);
- else try{const data=await banner(g);files.push(new D.AttachmentBuilder(data,{name:'nero-competicoes.png'}));media(c,'attachment://nero-competicoes.png');}catch(e){console.warn('[Nero banner]',e.message);}
+ else {files.push(panelGif('competicoes'));media(c,'attachment://nero-competicoes.gif');}
  intro(c,g,'🏆 CENTRAL DE COMPETIÇÕES',a&&a.status==='active'?'**Competição:** '+safe(a.name)+'\n**Encerramento:** '+time(a.endAt)+'\n**Participantes:** '+sorted(a).length+' • **Pontuados:** '+sorted(a).filter(x=>x.points>0).length:'Nenhuma competição em andamento.');
  c.addSeparatorComponents(sep()).addActionRowComponents(row(b('create','Criar competição','🏆',B.Success).setDisabled(Boolean(a&&['active','draft'].includes(a.status))),b('points','Adicionar pontos','🎯',B.Primary).setDisabled(!(a&&a.status==='active'))));
  c.addSeparatorComponents(sep()).addActionRowComponents(row(b('cancel:'+(a?.id||'none'),'Cancelar competição','✖️',B.Danger).setDisabled(!(a&&a.status==='active')),b('settings','Configurações','⚙️')));

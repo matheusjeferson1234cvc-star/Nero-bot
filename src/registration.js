@@ -1,4 +1,5 @@
 'use strict';
+const panelGif=require('./panel-gif');
 const {sendDM}=require('./private-message');
 const dmCards=require('./panel-cards');
 const D=require('discord.js');
@@ -31,7 +32,7 @@ function publicPanel(g,s,client){
  container.addActionRowComponents(row(btn('nero-reg:apply','Registre-se',B.Success,'📝'),btn('nero-reg:settings','',B.Secondary,'⚙️')));
  container.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  container.addTextDisplayComponents(new TextDisplayBuilder().setContent('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
- const files=s.bannerUrl?[]:[new D.AttachmentBuilder(path.join(__dirname,'..','assets','animados','org-registro.gif'),{name:'nero-registro.gif'})];
+ const files=s.bannerUrl?[]:[panelGif('registro')];
  return {components:[container],flags:F.IsComponentsV2,files,allowedMentions:{parse:[]}};
 }
 function settingsPanel(s){

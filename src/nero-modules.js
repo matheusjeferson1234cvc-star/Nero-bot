@@ -1,4 +1,5 @@
 'use strict';
+const panelGif=require('./panel-gif');
 const ready=require('./ready');
 const {sendDM,editDM}=require('./private-message');
 const D=require('discord.js'),{randomUUID}=require('node:crypto'),store=require('./store'),attendance=require('./attendance');
@@ -29,7 +30,7 @@ function config(raw={}){
 const opt=(c,key)=>c.options.find(o=>o.value===key);
 function save(m,event,actor,ref){m.audit.push({kind:'support',event,actor,ref,at:Date.now()});store.save();}
 function color(c){return Number.parseInt(c.color.slice(1),16);}
-function addBanner(c,files,cfg){const name='nero-support.gif';let url=cfg.bannerUrl;if(!url){url='attachment://'+name;files.push(new D.AttachmentBuilder(require('node:path').join(__dirname,'..','assets',name),{name}));}c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(url).setDescription('Central de Atendimento')));}
+function addBanner(c,files,cfg){const name='nero-support.gif';let url=cfg.bannerUrl;if(!url){url='attachment://'+name;files.push(panelGif('atendimento',name));}c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(url).setDescription('Central de Atendimento')));}
 function payload(c,files=[],privatePanel=false){return {components:[c],files,flags:V|(privatePanel?E:0),allowedMentions:mentions};}
 function supportPanel(guild,raw={}){
  const cfg=config(raw),c=new D.ContainerBuilder().setAccentColor(color(cfg)),files=[];

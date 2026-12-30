@@ -1,4 +1,5 @@
 'use strict';
+const panelGif=require('./panel-gif');
 const {limit,parseQuantity,formatQuantity,totalQuantity}=require('./meta-quantity');
 const {sendDM}=require('./private-message');
 const {
@@ -72,10 +73,10 @@ async function panel(config={},guild=null){
  const files=[];
  // O banner padrão é um GIF animado real; não converter SVG para PNG.
  const customMedia=String(config.gifUrl||config.bannerUrl||'').trim();
- const mediaPath=path.join(__dirname,'..','assets','animados','org-ranking.gif');
+
  const mediaName='nero-metas.gif';
  const mediaUrl=customMedia||'attachment://'+mediaName;
- if(!customMedia)files.push(new AttachmentBuilder(mediaPath,{name:mediaName}));
+ if(!customMedia)files.push(panelGif('metas',mediaName));
  container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
   new MediaGalleryItemBuilder().setURL(mediaUrl).setDescription('Nero Bot • Registro de Metas')
  ));
@@ -160,7 +161,7 @@ function settingsPayload(config){
   '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
   '**📦 Tipos de entrega:** '+(config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join(' • ')+'\n' +
   '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')+'\n' +
-  '**🎞️ GIF do painel:** '+(config.gifUrl?'Personalizado':'Não configurado')+'\n' +
+  '**🎞️ GIF do painel:** '+((config.gifUrl||config.bannerUrl)?'Personalizado':'Padrão do Nero')+'\n' +
   '**💾 Salvamento:** '+(config.saveStatus||'As alterações serão salvas automaticamente.')
  ));
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 1. Cargos'));

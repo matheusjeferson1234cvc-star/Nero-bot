@@ -1,4 +1,5 @@
 'use strict';
+const panelGif=require('./panel-gif');
 const ready=require('./ready');
 const D=require('discord.js'),store=require('./store'),{buildRoster,pages,directionAllowed,v2Pages}=require('./hierarchy-logic');
 const discipline=require('./hierarchy-warnings');
@@ -81,14 +82,16 @@ function hierarchyBannerSvg(spec){
 }
 const bannerCache=new Map();
 async function banner(kind='hierarchy'){
- const spec=kind==='promote'?{name:'nero-promocao.png',line1:'MOVIMENTAÇÃO',line2:'PROMOÇÃO',sub:'Reconhecimento e evolução na organização',dark:'#133c2b',light:'#64dfab',bright:'#c3f8db'}:kind==='demote'?{name:'nero-rebaixamento.png',line1:'MOVIMENTAÇÃO',line2:'REBAIXAMENTO',sub:'Registro de alteração hierárquica',dark:'#481c29',light:'#f07684',bright:'#ffd1d5'}:kind==='roster'?{name:'nero-efetivo.png',line1:'ESTRUTURA',line2:'EFETIVO GERAL',sub:'Relação de integrantes por cargo',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'}:{name:'nero-hierarquia.png',line1:'CENTRAL DE',line2:'HIERARQUIA',sub:'Gestão de cargos e integrantes',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'};
+ if(kind==='hierarchy')return panelGif('hierarquia');
+ if(kind==='roster')return panelGif('efetivo');
+ const spec=kind==='promote'?{name:'nero-promocao.png',line1:'MOVIMENTAÇÃO',line2:'PROMOÇÃO',sub:'Reconhecimento e evolução na organização',dark:'#133c2b',light:'#64dfab',bright:'#c3f8db'}:kind==='demote'?{name:'nero-rebaixamento.png',line1:'MOVIMENTAÇÃO',line2:'REBAIXAMENTO',sub:'Registro de alteração hierárquica',dark:'#481c29',light:'#f07684',bright:'#ffd1d5'}:kind==='roster'?{name:'nero-efetivo.gif',line1:'ESTRUTURA',line2:'EFETIVO GERAL',sub:'Relação de integrantes por cargo',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'}:{name:'nero-hierarquia.gif',line1:'CENTRAL DE',line2:'HIERARQUIA',sub:'Gestão de cargos e integrantes',dark:'#35205e',light:'#a66cf6',bright:'#e6c9ff'};
  if(!bannerCache.has(kind)){
  const svg=hierarchyBannerSvg(spec);
  bannerCache.set(kind,await require('sharp')(Buffer.from(svg)).png().toBuffer());
  }
  return new D.AttachmentBuilder(bannerCache.get(kind),{name:spec.name});
 }
-function gallery(c,name='nero-hierarquia.png',description='Central de Hierarquia Nero'){return c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+name).setDescription(description)));}
+function gallery(c,name='nero-hierarquia.gif',description='Central de Hierarquia Nero'){return c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+name).setDescription(description)));}
 async function panel(s){
  const c=new D.ContainerBuilder().setAccentColor(0x8954DC);if(s.bannerUrl)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(s.bannerUrl).setDescription('Nero Bot • Central de Hierarquia')));else gallery(c);
  c.addTextDisplayComponents(text('## 🏅 Central de Hierarquia\nGerencie as movimentações e consulte o efetivo da organização.')).addSeparatorComponents(sep());
@@ -139,7 +142,7 @@ const running=new Map(),timers=new Map();
 async function roster(g,s){const members=await memberSnapshot.fetchMembers(g);return buildRoster(rankIds(g,s),g.roles.cache,members,s.showEmpty);}
 function rosterContainer(s,sections,total,index,pageCount,withBanner=false,updatedAt=null){
  const c=new D.ContainerBuilder().setAccentColor(0x8954DC);
- if(withBanner){if(s.bannerUrl)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(s.bannerUrl).setDescription('Estrutura hierárquica — Efetivo Geral')));else gallery(c,'nero-efetivo.png','Estrutura hierárquica — Efetivo Geral');}
+ if(withBanner){if(s.bannerUrl)c.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(s.bannerUrl).setDescription('Estrutura hierárquica — Efetivo Geral')));else gallery(c,'nero-efetivo.gif','Estrutura hierárquica — Efetivo Geral');}
  const title=s.titleStyle==='normal'?'Estrutura hierárquica':'ESTRUTURA HIERÁRQUICA';
  c.addTextDisplayComponents(text('## 🏅 '+title+'\n👥 **Efetivo geral: '+total+' '+(total===1?'membro':'membros')+'**'));
  for(const block of sections)c.addSeparatorComponents(sep()).addTextDisplayComponents(text(block));
@@ -156,7 +159,7 @@ async function refresh(g,force=false,newChannel=null){
  const s=state(g),old=s.publication;if(!old&&!newChannel)return;
  const ch=newChannel||await g.channels.fetch(old.channelId).catch(error=>{if(error?.code===10003)throw Error('O canal salvo para o Efetivo foi excluído ou não está acessível. Reconfigure o canal em /painelhierarquia.');throw error;});ensure(ch?.send,'Canal do efetivo inacessível.');
  const data=await roster(g,s),parts=v2Pages(data,s),updatedAt=Date.now();
- const hash=JSON.stringify(['roster-v2.3',data.total,parts,s.titleStyle,s.banner,s.bannerUrl||null]);
+ const hash=JSON.stringify(['roster-v2.4',data.total,parts,s.titleStyle,s.banner,s.bannerUrl||null]);
  if(!force&&old?.hash===hash)return;
  const same=old?.channelId===ch.id&&old.model==='v2'&&old.banner===s.banner&&old.bannerUrl===(s.bannerUrl||null);
  const ids=[];
@@ -166,15 +169,15 @@ async function refresh(g,force=false,newChannel=null){
   if(msg){
    const edit={...p};delete edit.flags;
    if(n===0&&s.banner){
-    const hasBanner=msg.attachments?.some(a=>a.name==='nero-efetivo.png');
-    if(old.layout==='roster-v2.2'&&hasBanner)delete edit.files;
+    const hasBanner=msg.attachments?.some(a=>a.name==='nero-efetivo.gif');
+    if(old.layout==='roster-v2.4'&&hasBanner)delete edit.files;
     else edit.attachments=[];
    }else{delete edit.files;}
    await msg.edit(edit);
   }else msg=await ch.send(p);
   ids.push(msg.id);
  }
- s.publication={channelId:ch.id,ids,model:'v2',banner:s.banner,bannerUrl:s.bannerUrl||null,hash,layout:'roster-v2.3'};store.save();
+ s.publication={channelId:ch.id,ids,model:'v2',banner:s.banner,bannerUrl:s.bannerUrl||null,hash,layout:'roster-v2.4'};store.save();
  if(old){const oldCh=old.channelId===ch.id?ch:await g.channels.fetch(old.channelId).catch(()=>null);
  for(const id of old.ids.filter(id=>!ids.includes(id)))if(oldCh)await oldCh.messages.delete(id).catch(()=>{});}
  })();

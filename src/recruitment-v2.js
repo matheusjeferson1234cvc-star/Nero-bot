@@ -1,4 +1,5 @@
 'use strict';
+const panelGif=require('./panel-gif');
 const {sendDM}=require('./private-message');
 const dmCards=require('./panel-cards');
 const ready=require('./ready');
@@ -120,7 +121,7 @@ function updateView(i, payload) {
 
 function publicPanel(s, guild) {
   const c = new D.ContainerBuilder().setAccentColor(0xc83b46);
-  const bannerPath = path.join(__dirname, '..', 'assets', 'banners', 'org-recrutamento.gif');
+
   const bannerItem = new D.MediaGalleryItemBuilder().setDescription('Banner RECRUTAMENTO');
   if (s.bannerUrl) bannerItem.setURL(s.bannerUrl);
   else bannerItem.setURL('attachment://org-recrutamento-banner.gif');
@@ -142,7 +143,7 @@ function publicPanel(s, guild) {
   c.addSeparatorComponents(separator());
   c.addTextDisplayComponents(text('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
   const payload = { components: [c], flags: V2, allowedMentions: { parse: [] } };
-  if (!s.bannerUrl) payload.files = [new D.AttachmentBuilder(bannerPath, { name: 'org-recrutamento-banner.gif' })];
+  if (!s.bannerUrl) payload.files = [panelGif('recrutamento','org-recrutamento-banner.gif')];
   return payload;
 }
 

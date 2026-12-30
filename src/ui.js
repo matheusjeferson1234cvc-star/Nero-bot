@@ -1,4 +1,5 @@
 'use strict';
+const panelGif=require('./panel-gif');
 const logSetup = require('./log-setup');
 
 const path = require('node:path');
@@ -100,7 +101,7 @@ function panel(p, mode = 'team') {
     components: [container], flags: MessageFlags.IsComponentsV2,
     allowedMentions: mentions,
     ...(p.customGif ? {} : {
-      files: [new AttachmentBuilder(path.join(__dirname, '..', 'assets', asset), {name: asset})]
+      files: [panelGif('ponto',asset)]
     })
   };
 }
@@ -362,7 +363,7 @@ function justificationPanel(ephemeral=false,visual=null){
  c.addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small));
  c.addTextDisplayComponents(text('-# 🤖 Organizações • Roleplay | Desenvolvido por Cetus'));
  return {components:[c],flags:MessageFlags.IsComponentsV2|(ephemeral?MessageFlags.Ephemeral:0),allowedMentions:mentions,
-  ...(gif?{}:{files:[new AttachmentBuilder(path.join(__dirname,'..','assets',banner),{name:banner})]})};
+  ...(gif?{}:{files:[panelGif('justificativas',banner)]})};
 }
 function justificationConfig(s,notice=''){const j=s.justifications;
  const published=j.panel?.channelId?'<#'+j.panel.channelId+'>':'Ainda não publicado';
