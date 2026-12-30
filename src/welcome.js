@@ -41,6 +41,7 @@ async function send(member,kind,test=false,extra={}){
  const channel=await member.guild.channels.fetch(cfg.channelId);
  if(!channel?.isTextBased()||channel.guildId!==member.guild.id||!channel.send)throw Error('Canal inválido.');
  await channel.send(await messagePayload(member,kind,cfg,test,extra));
+ if(!test&&kind==='join')require('./server-directory').count(member.guild.id,'Boas-vindas');
 }
 async function grantJoinRole(member){
  const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome).join;
@@ -135,6 +136,9 @@ function panel(g,kind){
    c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('wel:logchannel:boost').setPlaceholder('📋 Canal de logs do Boost').addChannelTypes(D.ChannelType.GuildText)));
   }else{
    c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('wel:logchannel:invites').setPlaceholder('🔎 Canal onde os convites serão registrados').addChannelTypes(D.ChannelType.GuildText)));
+   c.addTextDisplayComponents(text('### Acesso do suporte NERO\n'+(g.supportEntryChannel?'Canal autorizado · <#'+g.supportEntryChannel+'>':g.neroSupportInvite?'Convite cadastrado':'Desativado')+'\nEscolher um canal autoriza o proprietário do NERO a receber convites de um uso, válidos por uma hora.'));
+   c.addActionRowComponents(row(new D.ChannelSelectMenuBuilder().setCustomId('neroentry:enable').setPlaceholder('Autorizar canal de entrada do suporte').addChannelTypes(D.ChannelType.GuildText)));
+   c.addActionRowComponents(row(new D.ButtonBuilder().setCustomId('neroentry:disable').setLabel('Desativar acesso de suporte').setStyle(D.ButtonStyle.Secondary)));
   }
   c.addActionRowComponents(row(button('toggle:'+kind,v.enabled?'Desativar sistema':'Ativar sistema','🔌',v.enabled?D.ButtonStyle.Danger:D.ButtonStyle.Success),button('message:'+kind,'Personalizar mensagem','✏️')));
   c.addActionRowComponents(row(button('back','Voltar ao painel','↩️')));

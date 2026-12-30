@@ -3,6 +3,7 @@ const {official}=require('./official-status-logic');
 const store=require('./store');
 const panels=new Map();
 const hour=3600000;
+const periodHours=30*24;
 const publishing=new Set();
 const text=content=>({type:10,content});
 const ephemeral=64, v2=32768;
@@ -18,7 +19,7 @@ function count(id,name,now=Date.now()){
  try{
   const stats=store.get(id).directoryUsage??={};
   const key=Math.floor(now/hour);
-  for(const h in stats)if(+h<=key-168)delete stats[h];
+  for(const h in stats)if(+h<=key-periodHours)delete stats[h];
   const bucket=stats[key]??={};
   bucket[name]=(bucket[name]||0)+1;
   store.save();
@@ -32,10 +33,10 @@ function summarize(g,d,now){
   let n=0;
   for(const r of Object.values(records||{})){
    const t=Number(r?.[field]);
-   if(t>=(key-167)*hour && t<=now)n++;
+   if(t>=now-periodHours*hour && t<=now)n++;
   }
   for(const [h,b] of Object.entries(d.directoryUsage||{})){
-   if(+h>key-168 && +h<=key)n+=Number(b?.[name])||0;
+   if(+h>key-periodHours && +h<=key)n+=Number(b?.[name])||0;
   }
   if(channel && !g.channels.cache.has(channel))missing.push(name);
   if(channel && !enabled)closed.push(name);
@@ -49,16 +50,17 @@ function summarize(g,d,now){
  add('Ponto',s.panel?.published?.channelId,d.cards,'startedAt');
  add('Justificativas',s.justifications?.panel?.channelId,d.justifications,'at');
  add('Música');
+ add('Boas-vindas',s.welcome?.join?.enabled?s.welcome.join.channelId:null);
  const active=rows.filter(r=>r.n).sort((a,b)=>b.n-a.n);
  const idle=rows.filter(r=>!r.n&&!closed.includes(r.name)&&!missing.includes(r.name));
  const total=active.reduce((sum,r)=>sum+r.n,0);
  const lines=active.length?[
-  '### '+total.toLocaleString('pt-BR')+' usos nos últimos 7 dias',
-  '🏆 Mais usado · '+active[0].name+' **'+active[0].n.toLocaleString('pt-BR')+'**',
-  ...active.slice(1).map(r=>'• '+r.name+' **'+r.n.toLocaleString('pt-BR')+'**')
- ]:['Sem atividade registrada nos últimos 7 dias'];
- if(idle.length)lines.push('Sem uso registrado · '+idle.map(r=>r.name).join(', '));
- if(closed.length)lines.push('Fechado · '+closed.join(', '));
+  '### '+total.toLocaleString('pt-BR')+(total===1?' uso':' usos')+' nos últimos 30 dias',
+  '🏆 **'+active[0].name+'** · '+active[0].n.toLocaleString('pt-BR')+' · '+Math.round(100*active[0].n/total)+'% do total',
+  ...active.slice(1).map(r=>'• '+r.name+'  **'+r.n.toLocaleString('pt-BR')+'**')
+ ]:['Sem atividade registrada nos últimos 30 dias'];
+ if(idle.length)lines.push('-# Sem uso · '+idle.map(r=>r.name).join(', '));
+ if(closed.length)lines.push('-# Fechado · '+closed.join(', '));
  if(missing.length)lines.push('⚠ Canal não localizado · '+missing.join(', '));
  return {lines,warning:missing.length>0};
 }
@@ -169,19 +171,13 @@ async function configureInvite(i){
   return true;
  }
  await i.deferReply({flags:ephemeral});
- const mode=i.options.getSubcommand();
- const remove=mode==='remover';
- const auto=mode==='automatico';
- const ch=auto?i.options.getChannel('canal',true):null;
- if(auto&&(ch?.guildId!==i.guildId||ch.type!==0||!ch.permissionsFor(i.guild.members.me)?.has([1024n,1n]))){
-  await i.editReply('Escolha um canal de texto deste servidor em que o NERO possa ver o canal e criar convites.');
-  return true;
- }
- let url=null;
- if(!remove&&!auto){
-  try{url=await verify(i.guild,i.options.getString('link',true));}catch{}
-  if(!url){
-   await i.editReply('Não consegui validar o convite. Use um link ativo de discord.gg ou discord.com/invite deste servidor.');
+ const mode=i.customId;
+ const auto=mode==='neroentry:enable';
+ let ch;
+ if(auto){
+  ch=await i.guild.channels.fetch(i.values[0],{force:true}).catch(()=>null);
+  if(ch?.guildId!==i.guildId||ch.type!==0||!ch.permissionsFor(i.guild.members.me)?.has([1024n,1n])){
+   await i.editReply('Escolha um canal de texto em que o NERO possa ver o canal e criar convites.');
    return true;
   }
  }
@@ -191,7 +187,7 @@ async function configureInvite(i){
  delete data.supportEntryChannel;
  delete data.supportEntryLink;
  if(auto)data.supportEntryChannel=ch.id;
- else if(!remove)data.neroSupportInvite=url;
+
  try{store.save();}
  catch{
   Object.assign(data,old);
@@ -203,8 +199,8 @@ async function configureInvite(i){
   try{await i.guild.invites.delete(old.supportEntryLink.url.split('/').pop(),'Configuração de suporte alterada');}
   catch{note=' Verifique no Discord se o convite anterior precisa ser revogado.';}
  }
- const confirmation=auto?'Convites automáticos autorizados no canal selecionado para o proprietário do NERO. Cada convite vale por uma hora e um uso. Use /convite-suporte remover para desligar.':
-  remove?'Cadastro e automação removidos. Convites públicos continuam disponíveis. Revogue no Discord qualquer link manual compartilhado.':'Convite cadastrado para o proprietário do NERO.';
+ const confirmation=auto?'Canal autorizado para o suporte do NERO. Cada convite vale por uma hora e um uso.':
+  'Acesso de suporte desativado. Convites públicos continuam disponíveis. Revogue no Discord qualquer link manual compartilhado.';
  await i.editReply(confirmation+note);
  return true;
 }
@@ -232,9 +228,9 @@ function render(guilds,links,now=Date.now()){
  const batches=[];
  for(let start=0;start<guilds.length;start+=4){
   const group=guilds.slice(start,start+4);
-  const title=start?'### NERO • Continuação':'## NERO • '+guilds.length+' servidores';
+  const title=start?'### NERO • Servidores':'## NERO • '+guilds.length+' servidores';
   batches.push({flags:v2,allowedMentions:{parse:[]},components:[
-   text(title+'\n-# '+(start+1)+'–'+(start+group.length)+' de '+guilds.length+'  •  Uso registrado nos últimos 7 dias  •  <t:'+Math.floor(now/1000)+':R>'),
+   text(title+'\n-# '+(start+1)+'–'+(start+group.length)+' de '+guilds.length+'  •  Atualizado <t:'+Math.floor(now/1000)+':R>'),
    ...group.map(g=>card(g,now,links.get(g.id)))
   ]});
  }
@@ -315,7 +311,7 @@ async function publish(i,owner){
 }
 
 async function handle(i){
- if(i.isChatInputCommand()&&i.commandName==='convite-suporte')return configureInvite(i);
+ if((i.customId==='neroentry:enable'&&i.isChannelSelectMenu())||(i.customId==='neroentry:disable'&&i.isButton()))return configureInvite(i);
  const retry=i.isButton()&&/^nerolink:(\d{1,20})$/.exec(i.customId);
  const slash=i.isChatInputCommand()&&i.commandName==='servidores';
  const legacy=i.isButton()&&i.customId.startsWith('nerolist:');
@@ -331,7 +327,7 @@ async function handle(i){
  if(retry){
   const target=i.client.guilds.cache.get(retry[1]);
   const result=await access(target);
-  await i.editReply(result.url?'[Entrar no servidor]('+result.url+')':result.reason+'. Um administrador desse servidor pode usar **/convite-suporte automatico** para autorizar o canal de entrada.');
+  await i.editReply(result.url?'[Entrar no servidor]('+result.url+')':result.reason+'. Um administrador desse servidor pode usar **/boasvindas → Convites** para autorizar o canal de entrada.');
   return true;
  }
  if(publishing.has(i.guildId)){await i.editReply('A lista já está sendo atualizada.');return true;}

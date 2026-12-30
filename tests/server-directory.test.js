@@ -12,12 +12,12 @@ const dir=require('../src/server-directory'),store=require('../src/store');
 const guild={id,name:'Nero',available:true,channels:{cache:new Map([['ok',{}]])}};
 test('contagens agregadas e canais ausentes, sem dados pessoais',()=>{
  const now=Date.now();
- dir.count(id,'Música',now-169*3600000);dir.count(id,'Metas',now);
- const d={...store.peek(id),registration:{panel:{channelId:'ok'},settings:{enabled:false},records:[{submittedAt:now,whatsapp:'privado'}]},cards:[{startedAt:now-9*86400000}],recruitmentV2:{panel:{channelId:'missing'}}};
+ dir.count(id,'Música',now-721*3600000);dir.count(id,'Metas',now);
+ const d={...store.peek(id),registration:{panel:{channelId:'ok'},settings:{enabled:false},records:[{submittedAt:now,whatsapp:'privado'}]},cards:[{startedAt:now-31*86400000}],recruitmentV2:{panel:{channelId:'missing'}}};
  const s=dir.summarize(guild,d,now);
  assert.equal(s.warning,true);
  const line=s.lines.join(' ');
- assert.match(line,/Metas \*\*1/);assert.match(line,/Fechado · Registro/);assert.doesNotMatch(line,/privado|Música|Ponto/);
+ assert.ok(line.includes("**Metas** · 1"));assert.match(line,/Fechado · Registro/);assert.doesNotMatch(line,/privado|Música|Ponto/);
 });
 let nextChannel=0;
 function setup(){
@@ -129,24 +129,6 @@ test('rejeita convites pausados, gastos, vencidos ou de outro servidor',async()=
  g.features=['INVITES_DISABLED'];
  assert.equal(await dir.publicLink(g),null);
 });
-test('cadastro de suporte restrito ao administrador local, com validação e remoção',async()=>{
- const {i}=setup();
- const g=i.guild={...guild,client:{fetchInvite:async()=>({guild})}};
- i.commandName='convite-suporte';
- i.options={getSubcommand:()=> 'cadastrar',getString:()=> 'discord.gg/autorizado?ref=teste'};
- await dir.handle(i);
- assert.equal(await dir.publicLink(g),null);
- i.memberPermissions=new Set([8n]);
- i.options.getString=()=> 'https://discord.gg.exemplo.com/teste';
- await dir.handle(i);
- assert.equal(await dir.publicLink(g),null);
- i.options.getString=()=> 'discord.gg/autorizado?ref=teste';
- await dir.handle(i);
- assert.equal(await dir.publicLink(g),'https://discord.gg/autorizado');
- i.options.getSubcommand=()=> 'remover';
- await dir.handle(i);
- assert.equal(await dir.publicLink(g),null);
-});
 test('botão verifica o link atual em privado somente para o proprietário',async()=>{
  const {i}=setup();
  i.isChatInputCommand=()=>false;i.isButton=()=>true;i.customId='nerolink:17';
@@ -170,8 +152,8 @@ test('automação local exige autorização, reutiliza, renova e revoga convites
  const g=i.guild={...guild,members:{me:{}},channels:{fetch:async()=>ch},
   invites:{delete:async()=>{deleted++}},
   client:{fetchInvite:async()=>{if(used)throw Object.assign(Error(),{code:10006});return {guild:{id}};}}};
- i.commandName='convite-suporte';
- i.options={getSubcommand:()=> 'automatico',getChannel:()=>ch};
+ i.isChatInputCommand=()=>false;i.isChannelSelectMenu=()=>true;
+ i.customId='neroentry:enable';i.values=[ch.id];
  await dir.handle(i);
  assert.equal(await dir.publicLink(g),null);
  i.memberPermissions=new Set([8n]);
@@ -185,9 +167,21 @@ test('automação local exige autorização, reutiliza, renova e revoga convites
  assert.equal(await dir.publicLink(g),null);
  g.features=[];
  assert.equal(await dir.publicLink(g),'https://discord.gg/suporte2');
- i.options.getSubcommand=()=> 'remover';
+ i.customId='neroentry:disable';i.isButton=()=>true;
  await dir.handle(i);
  assert.equal(deleted,1);
  assert.equal(await dir.publicLink(g),null);
  assert.equal(sent,2);
+});
+test('30 dias de registros e 720 horas de contagens, sem a antiga janela semanal',()=>{
+ const now=Date.now(),day=86400000;
+ const key='333333333333333333';
+ dir.count(key,'Música',now-31*day);
+ dir.count(key,'Música',now-29*day);
+ dir.count(key,'Boas-vindas',now);
+ const d={...store.peek(key),cards:[{startedAt:now-30*day},{startedAt:now-30*day-1},{startedAt:now-10*day}]};
+ const lines=dir.summarize(guild,d,now).lines.join(' ');
+ assert.match(lines,/4 usos nos últimos 30 dias/);
+ assert.ok(lines.includes('**Ponto** · 2 · 50%'));
+ assert.equal(Object.keys(d.directoryUsage).length,2);
 });
