@@ -48,7 +48,7 @@ test('bloqueia outro servidor, outro usuário, canal público e cargo adicional'
 test('lista integral V2 de 27 servidores, sem paginação nem duplicação',async()=>{
  const {i,messages,cache}=setup();
  await dir.handle(i);
- assert.equal(messages.size,6);
+ assert.equal(messages.size,7);
  const count=c=>1+(c.components||[]).reduce((n,x)=>n+count(x),0)+(c.accessory?1:0);
  const links=[];
  for(const b of messages.values()){
@@ -60,7 +60,7 @@ test('lista integral V2 de 27 servidores, sem paginação nem duplicação',asyn
  assert.ok(links.includes('https://discord.gg/link26'));
  cache.get('0').name='Novo nome';
  await dir.handle(i);
- assert.equal(messages.size,6);
+ assert.equal(messages.size,7);
  assert.match(JSON.stringify([...messages.values()]),/Novo nome/);
 });
 test('convite público do widget e ausência de convite',async()=>{
@@ -90,7 +90,7 @@ test('aceita cargo privado, exceção individual e administrador, ignorando cana
  i.guild.channels.fetch=async()=>fresh;
  i.channel={type:0,guildId:id};
  await dir.handle(i);
- assert.equal(messages.size,6);
+ assert.equal(messages.size,7);
 });
 test('identifica acesso efetivo extra sem publicar',async()=>{
  const {i,messages}=withRoles();
@@ -106,7 +106,7 @@ test('completa o cache de membros antes de autorizar',async()=>{
  guild.members.cache.delete('outro');
  i.guild.members={fetch:async()=>guild.members.cache.set('outro',member)};
  await dir.handle(i);
- assert.equal(messages.size,6);
+ assert.equal(messages.size,7);
 });
 test('revalida acesso se a permissão mudar durante a consulta',async()=>{
  const {i,messages}=withRoles();
@@ -156,4 +156,38 @@ test('botão verifica o link atual em privado somente para o proprietário',asyn
  i.user.id=owner;
  await dir.handle(i);
  assert.match(i.response,/discord.gg\/link17/);
+});
+test('automação local exige autorização, reutiliza, renova e revoga convites de suporte',async()=>{
+ const {i}=setup();
+ let sent=0,deleted=0,used=false;
+ const ch={id:'entrada',guildId:id,type:0,permissionsFor:()=>({has:()=>true}),async createInvite(opts){
+  assert.equal(opts.maxAge,3600);
+  assert.equal(opts.maxUses,1);
+  assert.equal(opts.unique,true);
+  used=false;
+  return {channelId:this.id,guild:{id},url:'https://discord.gg/suporte'+(++sent)};
+ }};
+ const g=i.guild={...guild,members:{me:{}},channels:{fetch:async()=>ch},
+  invites:{delete:async()=>{deleted++}},
+  client:{fetchInvite:async()=>{if(used)throw Object.assign(Error(),{code:10006});return {guild:{id}};}}};
+ i.commandName='convite-suporte';
+ i.options={getSubcommand:()=> 'automatico',getChannel:()=>ch};
+ await dir.handle(i);
+ assert.equal(await dir.publicLink(g),null);
+ i.memberPermissions=new Set([8n]);
+ await dir.handle(i);
+ assert.equal(sent,0);
+ const pair=await Promise.all([dir.publicLink(g),dir.publicLink(g)]);
+ assert.equal(pair[0],pair[1]);
+ assert.equal(await dir.publicLink(g),'https://discord.gg/suporte1');
+ used=true;
+ g.features=['INVITES_DISABLED'];
+ assert.equal(await dir.publicLink(g),null);
+ g.features=[];
+ assert.equal(await dir.publicLink(g),'https://discord.gg/suporte2');
+ i.options.getSubcommand=()=> 'remover';
+ await dir.handle(i);
+ assert.equal(deleted,1);
+ assert.equal(await dir.publicLink(g),null);
+ assert.equal(sent,2);
 });

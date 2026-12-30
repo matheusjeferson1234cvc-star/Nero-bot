@@ -53,12 +53,9 @@ function summarize(g,d,now){
  const idle=rows.filter(r=>!r.n&&!closed.includes(r.name)&&!missing.includes(r.name));
  const total=active.reduce((sum,r)=>sum+r.n,0);
  const lines=active.length?[
-  '**'+total.toLocaleString('pt-BR')+' usos em 7 dias**',
-  'Mais usado · '+active[0].name+' **'+active[0].n+'**',
-  ...active.slice(1).map(r=>r.name+' **'+r.n+'**').reduce((a,v,k)=>{
-   if(k%3===0)a.push(v);else a[a.length-1]+=' · '+v;
-   return a;
-  },[])
+  '### '+total.toLocaleString('pt-BR')+' usos nos últimos 7 dias',
+  '🏆 Mais usado · '+active[0].name+' **'+active[0].n.toLocaleString('pt-BR')+'**',
+  ...active.slice(1).map(r=>'• '+r.name+' **'+r.n.toLocaleString('pt-BR')+'**')
  ]:['Sem atividade registrada nos últimos 7 dias'];
  if(idle.length)lines.push('Sem uso registrado · '+idle.map(r=>r.name).join(', '));
  if(closed.length)lines.push('Fechado · '+closed.join(', '));
@@ -96,6 +93,44 @@ async function verify(g,url){
  if(info.maxUses>0&&info.uses>=info.maxUses)return null;
  return normalized;
 }
+const pendingInvites=new Map();
+async function automatic(g,channelId){
+ if(pendingInvites.has(g.id))return pendingInvites.get(g.id);
+ const task=(async()=>{
+  const data=store.peek(g.id);
+  const authorized=()=>data?.supportEntryChannel===channelId&&!paused(g);
+  const old=data.supportEntryLink;
+  if(old?.channelId===channelId&&old.until>Date.now()+30000){
+   try{
+    const url=await verify(g,old.url);
+    if(authorized()&&url)return {url,until:old.until};
+   }catch(e){
+    if(e.code!==10006)return {reason:'Falha ao conferir o convite de suporte'};
+   }
+  }
+  const ch=await g.channels.fetch(channelId,{force:true});
+  if(ch?.guildId!==g.id||ch.type!==0)return {reason:'Canal de suporte indisponível'};
+  if(!ch.permissionsFor(g.members.me)?.has([1024n,1n]))return {reason:'NERO sem permissão para criar convite'};
+  if(!authorized())return {reason:'Autorização alterada'};
+  const issued=await ch.createInvite({maxUses:1,maxAge:3600,unique:true,reason:'Suporte do NERO autorizado pela administração local'});
+  const url=normalize(issued.url);
+  if(!authorized()||!url||issued.guild?.id!==g.id||issued.channelId!==channelId){
+   await issued.delete().catch(()=>{});
+   return {reason:'Convite de suporte indisponível'};
+  }
+  const until=issued.expiresTimestamp||Date.now()+3600000;
+  data.supportEntryLink={channelId,url,until};
+  try{store.save();}catch{
+   delete data.supportEntryLink;
+   await issued.delete().catch(()=>{});
+   return {reason:'Não foi possível salvar o convite'};
+  }
+  return {url,until};
+ })().catch(()=>({reason:'Não foi possível criar o convite de suporte'}));
+ pendingInvites.set(g.id,task);
+ try{return await task;}finally{pendingInvites.delete(g.id);}
+}
+
 async function access(g){
  if(!g?.available)return {reason:'Servidor indisponível'};
  if(paused(g))return {reason:'Convites pausados pelo servidor'};
@@ -122,6 +157,8 @@ async function access(g){
    if(url)return {url};
   }catch(e){if(e.code!==50004&&e.status!==403)failed=true;}
  }
+ const channelId=store.peek(g.id)?.supportEntryChannel;
+ if(channelId)return automatic(g,channelId);
  return {reason:failed?'Não foi possível validar o convite':invalid?'Convite expirado ou inválido':'Sem convite público ou de suporte'};
 }
 async function publicLink(g){return (await access(g)).url||null;}
@@ -132,9 +169,16 @@ async function configureInvite(i){
   return true;
  }
  await i.deferReply({flags:ephemeral});
- const remove=i.options.getSubcommand()==='remover';
+ const mode=i.options.getSubcommand();
+ const remove=mode==='remover';
+ const auto=mode==='automatico';
+ const ch=auto?i.options.getChannel('canal',true):null;
+ if(auto&&(ch?.guildId!==i.guildId||ch.type!==0||!ch.permissionsFor(i.guild.members.me)?.has([1024n,1n]))){
+  await i.editReply('Escolha um canal de texto deste servidor em que o NERO possa ver o canal e criar convites.');
+  return true;
+ }
  let url=null;
- if(!remove){
+ if(!remove&&!auto){
   try{url=await verify(i.guild,i.options.getString('link',true));}catch{}
   if(!url){
    await i.editReply('Não consegui validar o convite. Use um link ativo de discord.gg ou discord.com/invite deste servidor.');
@@ -142,40 +186,52 @@ async function configureInvite(i){
   }
  }
  const data=store.get(i.guildId);
- const old=data.neroSupportInvite;
- if(remove)delete data.neroSupportInvite;
- else data.neroSupportInvite=url;
+ const old={neroSupportInvite:data.neroSupportInvite,supportEntryChannel:data.supportEntryChannel,supportEntryLink:data.supportEntryLink};
+ delete data.neroSupportInvite;
+ delete data.supportEntryChannel;
+ delete data.supportEntryLink;
+ if(auto)data.supportEntryChannel=ch.id;
+ else if(!remove)data.neroSupportInvite=url;
  try{store.save();}
  catch{
-  data.neroSupportInvite=old;
+  Object.assign(data,old);
   await i.editReply('Não consegui salvar a alteração. Tente novamente.');
   return true;
  }
- await i.editReply(remove?'Cadastro removido. Para invalidar cópias já compartilhadas, revogue o convite no Discord. Convites públicos continuam disponíveis.':'Convite autorizado para o proprietário do NERO. Ele poderá usá-lo na próxima consulta.');
+ let note='';
+ if(old.supportEntryLink?.until>Date.now()){
+  try{await i.guild.invites.delete(old.supportEntryLink.url.split('/').pop(),'Configuração de suporte alterada');}
+  catch{note=' Verifique no Discord se o convite anterior precisa ser revogado.';}
+ }
+ const confirmation=auto?'Convites automáticos autorizados no canal selecionado para o proprietário do NERO. Cada convite vale por uma hora e um uso. Use /convite-suporte remover para desligar.':
+  remove?'Cadastro e automação removidos. Convites públicos continuam disponíveis. Revogue no Discord qualquer link manual compartilhado.':'Convite cadastrado para o proprietário do NERO.';
+ await i.editReply(confirmation+note);
  return true;
 }
 
 function card(g,now,entry){
  const name=(g.name||'').replace(/[\x00-\x1f@<>*_~`|[\]\\#]/g,' ').trim()||g.id;
- const title='### '+name+'\n'+(g.memberCount?.toLocaleString('pt-BR')??'—')+' membros  •  '+(g.available?'Conectado':'Indisponível')+'\n-# ID '+g.id;
- const {lines,warning}=g.available?summarize(g,store.peek(g.id)||{},now):{lines:[],warning:true};
+ const joined=g.joinedTimestamp?'  •  NERO desde <t:'+Math.floor(g.joinedTimestamp/1000)+':d>':'';
+ const title='## '+name+'\n'+(g.memberCount?.toLocaleString('pt-BR')??'—')+' membros'+joined+'\n-# ID '+g.id;
+ const {lines,warning}=g.available?summarize(g,store.peek(g.id)||{},now):{lines:['Servidor indisponível'],warning:true};
  const header=text(title);
  const icon=g.iconURL?.({size:128});
  const url=entry?.url;
- const status=url?'Convite verificado · '+url:(entry?.reason||'Sem convite disponível');
- const action=url?{type:2,style:5,label:'Entrar no servidor',url}:
-  {type:2,style:2,label:'Verificar convite',custom_id:'nerolink:'+g.id};
- return {type:17,accent_color:warning?0xf39c42:url?0x29bc91:0x838bf5,components:[
+ const status=entry?.until?'🔗 **Convite de suporte** · 1 uso · expira <t:'+Math.floor(entry.until/1000)+':R>':url?'🔗 **Convite verificado**':'🔒 '+(entry?.reason||'Sem convite disponível');
+ const actions=[{type:2,style:2,label:url?'Revalidar convite':'Verificar convite',custom_id:'nerolink:'+g.id}];
+ if(url)actions.unshift({type:2,style:5,label:'Entrar no servidor',url});
+ return {type:17,accent_color:warning?0xf39c42:url?0x26c99a:0x8089ad,components:[
   icon?{type:9,components:[header],accessory:{type:11,media:{url:icon}}}:header,
-  text([...lines,'-# '+status].join('\n')),
-  {type:1,components:[action]}
+  {type:14,divider:true,spacing:1},
+  text(lines.join('\n')+'\n\n'+status+(url?'\n'+url:'')),
+  {type:1,components:actions}
  ]};
 }
 
 function render(guilds,links,now=Date.now()){
  const batches=[];
- for(let start=0;start<guilds.length;start+=5){
-  const group=guilds.slice(start,start+5);
+ for(let start=0;start<guilds.length;start+=4){
+  const group=guilds.slice(start,start+4);
   const title=start?'### NERO • Continuação':'## NERO • '+guilds.length+' servidores';
   batches.push({flags:v2,allowedMentions:{parse:[]},components:[
    text(title+'\n-# '+(start+1)+'–'+(start+group.length)+' de '+guilds.length+'  •  Uso registrado nos últimos 7 dias  •  <t:'+Math.floor(now/1000)+':R>'),
@@ -255,7 +311,7 @@ async function publish(i,owner){
   store.save();
  }
  const count=[...links.values()].filter(entry=>entry.url).length;
- return 'Lista publicada • '+guilds.length+' servidores • '+count+' convites verificados. [Abrir lista](https://discord.com/channels/'+i.guildId+'/'+ch.id+'/'+ids[0]+')';
+ return 'Lista publicada • '+guilds.length+' servidores • '+count+' convites disponíveis. [Abrir lista](https://discord.com/channels/'+i.guildId+'/'+ch.id+'/'+ids[0]+')';
 }
 
 async function handle(i){
@@ -275,7 +331,7 @@ async function handle(i){
  if(retry){
   const target=i.client.guilds.cache.get(retry[1]);
   const result=await access(target);
-  await i.editReply(result.url?'[Entrar no servidor]('+result.url+')':result.reason+'. Um administrador desse servidor pode usar **/convite-suporte cadastrar** para autorizar um link.');
+  await i.editReply(result.url?'[Entrar no servidor]('+result.url+')':result.reason+'. Um administrador desse servidor pode usar **/convite-suporte automatico** para autorizar o canal de entrada.');
   return true;
  }
  if(publishing.has(i.guildId)){await i.editReply('A lista já está sendo atualizada.');return true;}
