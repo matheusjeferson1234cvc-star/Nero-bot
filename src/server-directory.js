@@ -51,10 +51,18 @@ function summarize(g,d,now){
  add('Música');
  const active=rows.filter(r=>r.n).sort((a,b)=>b.n-a.n);
  const idle=rows.filter(r=>!r.n&&!closed.includes(r.name)&&!missing.includes(r.name));
- const lines=[active.length?active.map(r=>r.name+' **'+r.n+'**').join(' · '):'Sem uso registrado'];
+ const total=active.reduce((sum,r)=>sum+r.n,0);
+ const lines=active.length?[
+  '**'+total.toLocaleString('pt-BR')+' usos em 7 dias**',
+  'Mais usado · '+active[0].name+' **'+active[0].n+'**',
+  ...active.slice(1).map(r=>r.name+' **'+r.n+'**').reduce((a,v,k)=>{
+   if(k%3===0)a.push(v);else a[a.length-1]+=' · '+v;
+   return a;
+  },[])
+ ]:['Sem atividade registrada nos últimos 7 dias'];
  if(idle.length)lines.push('Sem uso registrado · '+idle.map(r=>r.name).join(', '));
  if(closed.length)lines.push('Fechado · '+closed.join(', '));
- if(missing.length)lines.push('⚠ Canal ausente no cache · '+missing.join(', '));
+ if(missing.length)lines.push('⚠ Canal não localizado · '+missing.join(', '));
  return {lines,warning:missing.length>0};
 }
 
@@ -72,29 +80,95 @@ async function ownerId(app){
  return /^\d{17,20}$/.test(id||'')?id:null;
 }
 
-async function publicLink(g){
- const direct=invite(g);
- if(direct)return direct;
- if(!g.available||!g.fetchWidget)return null;
- try{
-  const url=(await g.fetchWidget()).instantInvite;
-  if(/^https:\/\/(discord\.gg\/|discord\.com\/invite\/)[\w-]+$/.test(url))return url;
- }catch{/* Widget público desligado ou indisponível. */}
- return null;
+function normalize(value){
+ const m=String(value||'').trim().match(/^(?:https:\/\/)?(?:www\.)?(?:discord\.gg\/|discord\.com\/invite\/)([\w-]{1,100})\/?(?:[?#].*)?$/i);
+ return m?'https://discord.gg/'+m[1]:null;
+}
+function paused(g){
+ return g.features?.includes('INVITES_DISABLED')||new Date(g.incidentsData?.invitesDisabledUntil).getTime()>Date.now();
+}
+async function verify(g,url){
+ const normalized=normalize(url);
+ if(!normalized)return null;
+ const info=await g.client.fetchInvite(normalized);
+ if(info.guild?.id!==g.id||info.scheduledEventId||info.targetType)return null;
+ if(info.expiresTimestamp!=null&&info.expiresTimestamp<=Date.now())return null;
+ if(info.maxUses>0&&info.uses>=info.maxUses)return null;
+ return normalized;
+}
+async function access(g){
+ if(!g?.available)return {reason:'Servidor indisponível'};
+ if(paused(g))return {reason:'Convites pausados pelo servidor'};
+ let failed=false,invalid=false;
+ const seen=new Set();
+ async function tryLink(raw){
+  const url=normalize(raw);
+  if(!url||seen.has(url))return null;
+  seen.add(url);
+  try{
+   const verified=await verify(g,url);
+   if(verified)return verified;
+   invalid=true;
+  }catch(e){if(e.code===10006)invalid=true;else failed=true;}
+  return null;
+ }
+ for(const raw of [invite(g),store.peek(g.id)?.neroSupportInvite]){
+  const url=await tryLink(raw);
+  if(url)return {url};
+ }
+ if(g.fetchWidget){
+  try{
+   const url=await tryLink((await g.fetchWidget()).instantInvite);
+   if(url)return {url};
+  }catch(e){if(e.code!==50004&&e.status!==403)failed=true;}
+ }
+ return {reason:failed?'Não foi possível validar o convite':invalid?'Convite expirado ou inválido':'Sem convite público ou de suporte'};
+}
+async function publicLink(g){return (await access(g)).url||null;}
+
+async function configureInvite(i){
+ if(!i.guild||!i.memberPermissions?.has(admin)){
+  await i.reply(privateReply('Somente administradores deste servidor podem cadastrar convites.'));
+  return true;
+ }
+ await i.deferReply({flags:ephemeral});
+ const remove=i.options.getSubcommand()==='remover';
+ let url=null;
+ if(!remove){
+  try{url=await verify(i.guild,i.options.getString('link',true));}catch{}
+  if(!url){
+   await i.editReply('Não consegui validar o convite. Use um link ativo de discord.gg ou discord.com/invite deste servidor.');
+   return true;
+  }
+ }
+ const data=store.get(i.guildId);
+ const old=data.neroSupportInvite;
+ if(remove)delete data.neroSupportInvite;
+ else data.neroSupportInvite=url;
+ try{store.save();}
+ catch{
+  data.neroSupportInvite=old;
+  await i.editReply('Não consegui salvar a alteração. Tente novamente.');
+  return true;
+ }
+ await i.editReply(remove?'Cadastro removido. Para invalidar cópias já compartilhadas, revogue o convite no Discord. Convites públicos continuam disponíveis.':'Convite autorizado para o proprietário do NERO. Ele poderá usá-lo na próxima consulta.');
+ return true;
 }
 
-function card(g,now,url){
+function card(g,now,entry){
  const name=(g.name||'').replace(/[\x00-\x1f@<>*_~`|[\]\\#]/g,' ').trim()||g.id;
- const title='### '+name+'\n-# '+(g.memberCount??'—')+' membros  •  '+g.id;
- const {lines,warning}=g.available?summarize(g,store.peek(g.id)||{},now):{lines:['Servidor indisponível'],warning:true};
+ const title='### '+name+'\n'+(g.memberCount?.toLocaleString('pt-BR')??'—')+' membros  •  '+(g.available?'Conectado':'Indisponível')+'\n-# ID '+g.id;
+ const {lines,warning}=g.available?summarize(g,store.peek(g.id)||{},now):{lines:[],warning:true};
  const header=text(title);
  const icon=g.iconURL?.({size:128});
- const target=url||'https://discord.com/channels/'+g.id;
- const status=url?'[Convite direto]('+url+')':'-# Sem convite público • Acesso para membros';
- return {type:17,accent_color:warning?0xe5ab40:0x5965ed,components:[
+ const url=entry?.url;
+ const status=url?'Convite verificado · '+url:(entry?.reason||'Sem convite disponível');
+ const action=url?{type:2,style:5,label:'Entrar no servidor',url}:
+  {type:2,style:2,label:'Verificar convite',custom_id:'nerolink:'+g.id};
+ return {type:17,accent_color:warning?0xf39c42:url?0x29bc91:0x838bf5,components:[
   icon?{type:9,components:[header],accessory:{type:11,media:{url:icon}}}:header,
-  text(lines.join('\n')+'\n'+status),
-  {type:1,components:[{type:2,style:5,label:url?'Entrar no servidor':'Abrir servidor',url:target}]}
+  text([...lines,'-# '+status].join('\n')),
+  {type:1,components:[action]}
  ]};
 }
 
@@ -154,7 +228,7 @@ async function publish(i,owner){
  if(!guilds.length)return 'Nenhum servidor disponível.';
  const links=new Map();
  for(let k=0;k<guilds.length;k+=4){
-  await Promise.all(guilds.slice(k,k+4).map(async g=>links.set(g.id,await publicLink(g))));
+  await Promise.all(guilds.slice(k,k+4).map(async g=>links.set(g.id,await access(g))));
  }
  const batches=render(guilds,links);
  ch=await fresh();
@@ -180,14 +254,16 @@ async function publish(i,owner){
   ids.pop();
   store.save();
  }
- const count=[...links.values()].filter(Boolean).length;
- return 'Lista publicada • '+guilds.length+' servidores • '+count+' convites públicos. [Abrir lista](https://discord.com/channels/'+i.guildId+'/'+ch.id+'/'+ids[0]+')';
+ const count=[...links.values()].filter(entry=>entry.url).length;
+ return 'Lista publicada • '+guilds.length+' servidores • '+count+' convites verificados. [Abrir lista](https://discord.com/channels/'+i.guildId+'/'+ch.id+'/'+ids[0]+')';
 }
 
 async function handle(i){
+ if(i.isChatInputCommand()&&i.commandName==='convite-suporte')return configureInvite(i);
+ const retry=i.isButton()&&/^nerolink:(\d{1,20})$/.exec(i.customId);
  const slash=i.isChatInputCommand()&&i.commandName==='servidores';
  const legacy=i.isButton()&&i.customId.startsWith('nerolist:');
- if(!slash&&!legacy)return false;
+ if(!slash&&!legacy&&!retry)return false;
  const deny=async content=>{await i.reply(privateReply(content));return true;};
  if(!official(i.guildId))return deny('Disponível apenas no servidor oficial.');
  if(legacy)return deny('Use /servidores para publicar a lista atualizada.');
@@ -195,6 +271,12 @@ async function handle(i){
  const owner=await ownerId(i.client.application);
  if(!owner||i.user.id!==owner){
   await i.editReply('Consulta exclusiva do proprietário do NERO.');return true;
+ }
+ if(retry){
+  const target=i.client.guilds.cache.get(retry[1]);
+  const result=await access(target);
+  await i.editReply(result.url?'[Entrar no servidor]('+result.url+')':result.reason+'. Um administrador desse servidor pode usar **/convite-suporte cadastrar** para autorizar um link.');
+  return true;
  }
  if(publishing.has(i.guildId)){await i.editReply('A lista já está sendo atualizada.');return true;}
  publishing.add(i.guildId);

@@ -26,7 +26,7 @@ function setup(){
  const channel={guild:{roles:{everyone:{}},members:{cache:new Map()}},permissionsFor:()=>new Set([1024n]),id:'channel'+(++nextChannel),guildId:id,type:0,permissionOverwrites:{cache:rules},
   async send(body){const key='msg'+messages.size;messages.set(key,body);return {id:key}},
   messages:{async edit(key,body){assert.ok(messages.has(key));messages.set(key,body)}}};
- const cache=new Map(Array.from({length:27},(_,k)=>[String(k),{...guild,id:String(k),name:'Servidor '+k,iconURL:()=> 'https://cdn.discordapp.com/icon.png',vanityURLCode:'link'+k}]));
+ const cache=new Map(Array.from({length:27},(_,k)=>[String(k),{...guild,id:String(k),name:'Servidor '+k,iconURL:()=> 'https://cdn.discordapp.com/icon.png',vanityURLCode:'link'+k,client:{fetchInvite:async()=>({guild:{id:String(k)}})}}]));
  const i={channel,channelId:channel.id,guildId:id,guild:{channels:{fetch:async()=>channel}},user:{id:owner},
   client:{user:{id:'bot'},application:{owner:{id:owner}},guilds:{cache}},
   isChatInputCommand:()=>true,commandName:'servidores',isButton:()=>false,
@@ -63,13 +63,14 @@ test('lista integral V2 de 27 servidores, sem paginação nem duplicação',asyn
  assert.equal(messages.size,6);
  assert.match(JSON.stringify([...messages.values()]),/Novo nome/);
 });
-test('convite público do widget e fallback de membro',async()=>{
- const g={...guild,fetchWidget:async()=>({instantInvite:'https://discord.gg/Nero'})};
+test('convite público do widget e ausência de convite',async()=>{
+ const g={...guild,client:{fetchInvite:async()=>({guild:{id}})},fetchWidget:async()=>({instantInvite:'https://discord.gg/Nero'})};
  assert.equal(await dir.publicLink(g),'https://discord.gg/Nero');
  g.fetchWidget=async()=>{throw Error('indisponível')};
  assert.equal(await dir.publicLink(g),null);
  const b=dir.render([g],new Map())[0];
- assert.equal(b.components[1].components.at(-1).components[0].url,'https://discord.com/channels/'+id);
+ assert.equal(b.components[1].components.at(-1).components[0].custom_id,'nerolink:'+id);
+ assert.ok(!JSON.stringify(b).includes('discord.com/channels/'));
 });
 function withRoles(){
  const ctx=setup();
@@ -117,4 +118,42 @@ test('revalida acesso se a permissão mudar durante a consulta',async()=>{
  await dir.handle(i);
  assert.equal(messages.size,0);
  assert.match(i.response.content,/outro/);
+});
+test('rejeita convites pausados, gastos, vencidos ou de outro servidor',async()=>{
+ const g={...guild,vanityURLCode:'teste',client:{}};
+ for(const info of [{guild:{id:owner}},{guild,expiresTimestamp:1},{guild,maxUses:1,uses:1}]){
+  g.client.fetchInvite=async()=>info;
+  assert.equal(await dir.publicLink(g),null);
+ }
+ g.client.fetchInvite=async()=>({guild});
+ g.features=['INVITES_DISABLED'];
+ assert.equal(await dir.publicLink(g),null);
+});
+test('cadastro de suporte restrito ao administrador local, com validação e remoção',async()=>{
+ const {i}=setup();
+ const g=i.guild={...guild,client:{fetchInvite:async()=>({guild})}};
+ i.commandName='convite-suporte';
+ i.options={getSubcommand:()=> 'cadastrar',getString:()=> 'discord.gg/autorizado?ref=teste'};
+ await dir.handle(i);
+ assert.equal(await dir.publicLink(g),null);
+ i.memberPermissions=new Set([8n]);
+ i.options.getString=()=> 'https://discord.gg.exemplo.com/teste';
+ await dir.handle(i);
+ assert.equal(await dir.publicLink(g),null);
+ i.options.getString=()=> 'discord.gg/autorizado?ref=teste';
+ await dir.handle(i);
+ assert.equal(await dir.publicLink(g),'https://discord.gg/autorizado');
+ i.options.getSubcommand=()=> 'remover';
+ await dir.handle(i);
+ assert.equal(await dir.publicLink(g),null);
+});
+test('botão verifica o link atual em privado somente para o proprietário',async()=>{
+ const {i}=setup();
+ i.isChatInputCommand=()=>false;i.isButton=()=>true;i.customId='nerolink:17';
+ i.user.id=id;
+ await dir.handle(i);
+ assert.doesNotMatch(JSON.stringify(i.response),/discord.gg/);
+ i.user.id=owner;
+ await dir.handle(i);
+ assert.match(i.response,/discord.gg\/link17/);
 });
