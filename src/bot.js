@@ -356,7 +356,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(verb==='mine')return showMine(i);
   if(verb==='justify')return present(i,ui.justificationPanel(true,s.justifications.panelVisual));
   if(verb==='ranking')return present(i,ui.v2('🏆 RANKING POR HORAS',core.ranking(g).slice(0,15).map((r,n)=>`${n+1}. <@${r.userId}> — ${core.format(r.total)} de serviço`).join('\n')||'Ainda não há horas.'));
-  if(verb==='monitor')return showMonitor(i);
+  if(verb==='monitor')return await showMonitor(i);
   if(verb==='config')return await isAdmin(i)?present(i,ui.config(s)):fail(i,'Somente administradores com Gerenciar Servidor podem configurar.');
  }
  if(prefix==='act'){
@@ -811,18 +811,18 @@ client.on(Events.InteractionCreate,async i=>{
    if(i.commandName==='paineljustificativas'){
     if(s.justifications.panel?.channelId===ch.id){
      const ok=await refreshJustificationPanel(i.guild);
-     return i.editReply(ok?'Painel de justificativas existente sincronizado.':'Não foi possível acessar o canal configurado; confira as permissões do bot.');
+     return await i.editReply(ok?'Painel de justificativas existente sincronizado.':'Não foi possível acessar o canal configurado; confira as permissões do bot.');
     }
     const posted=await ch.send(ui.justificationPanel(false,s.justifications.panelVisual));s.justifications.panel={channelId:ch.id,messageId:posted.id};store.save();
-    return i.editReply({content:`Painel de justificativas publicado em <#${ch.id}>. Ele será atualizado automaticamente nas próximas versões.`,allowedMentions:ui.mentions});
+    return await i.editReply({content:`Painel de justificativas publicado em <#${ch.id}>. Ele será atualizado automaticamente nas próximas versões.`,allowedMentions:ui.mentions});
    }
    if(s.panel.published?.channelId===ch.id){
     const ok=await refreshPanel(i.guild);
-    return i.editReply(ok?'Painel de bate-ponto existente sincronizado.':'Não foi possível acessar o painel salvo; confira as permissões do bot.');
+    return await i.editReply(ok?'Painel de bate-ponto existente sincronizado.':'Não foi possível acessar o painel salvo; confira as permissões do bot.');
    }
    const posted=await ch.send(ui.panel(s.panel,s.pointMode));
    s.panel.published={channelId:ch.id,messageId:posted.id};store.save();
-   return i.editReply({content:`✅ Painel publicado em <#${ch.id}>. Atualizações futuras serão aplicadas automaticamente.`,allowedMentions:ui.mentions});
+   return await i.editReply({content:`✅ Painel publicado em <#${ch.id}>. Atualizações futuras serão aplicadas automaticamente.`,allowedMentions:ui.mentions});
   }
   if(i.isButton())return await onButton(i);
   if(i.isAnySelectMenu())return await onSelect(i);
