@@ -524,6 +524,7 @@ async function applyConfiguredRoles(guild, s, app) {
     const role = guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null);
     if (!role) { failures.push('Cargo ' + roleId + ': não encontrado.'); return; }
     if (role.id === guild.id || role.managed) { failures.push('Cargo ' + safe(role.name) + ': @everyone ou cargo gerenciado não pode ser alterado pelo bot.'); return; }
+    if (operation === 'add' && role.permissions?.has(P.Administrator)) { failures.push('Cargo ' + safe(role.name) + ': cargos com permissão Administrador não podem ser atribuídos automaticamente pelo recrutamento.'); return; }
     if (role.position >= highest) { failures.push('Cargo ' + safe(role.name) + ': está acima ou no mesmo nível do cargo mais alto do Nero. Mova o cargo do Nero para cima.'); return; }
     const hasRole = member.roles.cache.has(roleId);
     if (operation === 'remove') {
