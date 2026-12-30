@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: '22'
       - name: Instalar dependencias
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Verificar código do Nero
         run: |
           npm run check
@@ -52,7 +52,7 @@ jobs:
           npm test
       - name: Montar ZIP da Discloud
         run: |
-          zip -q -r Nero-Discloud-v4.5.5.zip index.js discloud.config package.json src assets NERO-V41-MODULOS.md
+          zip -q -r Nero-Discloud-v4.5.5.zip index.js discloud.config package.json package-lock.json src assets NERO-V41-MODULOS.md
           unzip -l Nero-Discloud-v4.5.5.zip | sed -n '1,25p'
       - name: Publicar pacote
         uses: actions/upload-artifact@v4

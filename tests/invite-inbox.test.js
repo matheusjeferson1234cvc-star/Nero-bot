@@ -44,7 +44,7 @@ test('painel expõe Meus convites e botão processa resposta também no servidor
  const ui=fs.readFileSync(path.join(__dirname,'../src/ui.js'),'utf8');
  assert.match(ui,/bp:invites/);
  assert.match(source,/if\(verb==='invites'\)return showInvites\(i\)/);
- assert.match(source,/if\(i\.isButton\(\)\&\&\/\^\(dm\|dj\):\/\.test\(i\.customId\)\)return handleDM\(i\)/);
+ assert.match(source,/if\(i\.isButton\(\)\&\&\/\^\(dm\|dj\):\/\.test\(i\.customId\)\)return await handleDM\(i\)/);
  assert.match(source,/if\(i\.inGuild\(\)\)/);
  assert.doesNotMatch(source,/Convite não enviado.*Peça para habilitar mensagens privadas/);
 });

@@ -387,7 +387,7 @@ function notificationsConfig(s){const n=s.notifications;
  return v2('NOTIFICAÇÕES · MENSAGENS PRIVADAS',
  `**Comprovante por mensagem:** ${n.pointDm?'Ativado':'Desligado'}\n\n`+
  'Ao encerrar o ponto, cada integrante recebe um comprovante organizado com equipe, turno, início, fim, horas válidas e pausas, além de um botão para abrir o site.\n'+
- '-# Não são enviadas imagens PNG ou arquivos. Se o membro bloquear mensagens privadas, o cartão será encerrado normalmente e o bot registrará o aviso nos logs.',
+ '-# Se a imagem não puder ser gerada, o comprovante será enviado em texto. Se o membro bloquear mensagens privadas, o cartão será encerrado normalmente e o bot registrará o aviso nos logs.',
  [row(button('cfg:notify-dm',n.pointDm?'Desativar mensagens no PV':'Ativar mensagens no PV',ButtonStyle.Secondary,'✉️')),
   row(button('bp:config','Voltar',ButtonStyle.Secondary,'↩️'))],true,'purple')}
 function justificationPeriod(j){

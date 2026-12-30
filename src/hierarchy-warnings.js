@@ -1,4 +1,6 @@
 'use strict';
+const {sendDM}=require('./private-message');
+const dmCards=require('./panel-cards');
 // Advertências disciplinares independentes do sistema de faltas.
 const D=require('discord.js'),store=require('./store'),L=require('./hierarchy-warnings-logic');
 const P=D.PermissionFlagsBits,F=D.MessageFlags,B=D.ButtonStyle;
@@ -101,7 +103,12 @@ function warningCard(c,{privateMessage=false,guild=null,avatar=null}={}){
  return {components:[message],flags:F.IsComponentsV2,allowedMentions:mentions};
 }
 async function sendSummary(t,c,options){
- await t.send(warningCard(c,options));
+ const payload=warningCard(c,options);
+ if(options.privateMessage){
+  const style=warningStyles[c.type]||warningStyles.verbal;
+  return sendDM(t,options.guild,payload,dmCards.disciplinary(options.guild,c,style.title));
+ }
+ await t.send(payload);
 }
 async function publicationChannel(g,id){
  const ch=await g.channels.fetch(id,{force:true});

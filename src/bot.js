@@ -12,6 +12,9 @@ const ui=require('./ui');
 const siteSync=require('./site-sync');
 const attend=require('./attendance');
 const {parseDateBR,formatDateBR}=require('./date-br');
+const {checkServiceRole}=require('./service-role');
+const {sendDM,editDM}=require('./private-message');
+const {inviteModel,outcomeModel,justificationModel}=require('./point-dms');
 const {sendReceiptDM}=require('./receipt-dm');
 const attendRuntime=require('./attendance-runtime');
 const presenceReports=require('./presence-reports');
@@ -119,6 +122,7 @@ function rolesOf(m){return [...m.roles.cache.keys()];}
 async function fetchText(guild,id,label){if(!id)throw Error(`Configure o canal ${label}.`);
  const c=await guild.channels.fetch(id);if(!c?.isTextBased()||!c.send)throw Error(`Canal ${label} inacessível.`);return c;}
 async function changeRole(guild,card,userIds,apply){const roleId=card.serviceRoleId;if(!roleId)return;
+ if(apply)await checkServiceRole(guild,roleId);
  const altered=[];try{
   for(const id of [...new Set(userIds)]){
    const m=await member(guild,id);const had=m.roles.cache.has(roleId);
@@ -137,11 +141,7 @@ async function sendClosedReceipts(guild,c){
    const guildMember=await guild.members.fetch(m.userId).catch(()=>null);
    const user=guildMember?.user||await client.users.fetch(m.userId);
    const result=await sendReceiptDM({
-    user,card:c,member:m,timezone:settings.timezone,notifications:settings.notifications,
-    displayName:guildMember?.displayName||user.globalName||user.username||'Membro',
-    username:user.username,
-    avatarUrls:[guildMember?.displayAvatarURL({extension:'png',size:256,forceStatic:true}),
-     user.displayAvatarURL({extension:'png',size:256,forceStatic:true}),user.defaultAvatarURL].filter(Boolean),
+    guild,user,card:c,member:m,timezone:settings.timezone,notifications:settings.notifications,
     logger:console
    });
    if(result.mode==='dm-blocked')console.warn('[Comprovante] PV indisponível para',m.userId);
@@ -154,8 +154,8 @@ async function autoCloseAll(){
  if(runningAutoClose)return;runningAutoClose=true;
  try{
   for(const guild of client.guilds.cache.values())for(const c of core.list(db(guild))){
-   if(!core.autoCloseDue(c)||locks.has(c.id))continue;
-   locks.add(c.id);
+   if(!core.autoCloseDue(c)||locks.has(c))continue;
+   locks.add(c);
    try{
     const now=Date.now();
     if(!core.autoCloseDue(c,now))continue;
@@ -169,7 +169,7 @@ async function autoCloseAll(){
     await sendClosedReceipts(guild,c);
     console.log('[Ponto automático]',guild.id,c.id,'meta',c.requiredMinutes,'minutos');
    }catch(err){console.error('Falha ao finalizar ponto automático:',c.id,err.message)}
-   finally{locks.delete(c.id);}
+   finally{locks.delete(c);}
   }
  }finally{runningAutoClose=false;}
 }
@@ -361,8 +361,10 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
  }
  if(prefix==='act'){
   const c=g.cards[arg];if(!c||c.leaderId!==i.user.id)return fail(i,'Somente o líder pode realizar esta ação.');
-  if(locks.has(c.id))return fail(i,'Este ponto está sendo atualizado.');await defer(i);locks.add(c.id);
+  if(locks.has(c))return fail(i,'Este ponto está sendo atualizado.');
+  locks.add(c);
   try{
+   await defer(i);
    if(verb==='abort'){if(c.status!=='pending')throw Error('Convite já foi encerrado.');c.status='declined';c.history.push({event:'leader_cancel_pending',at:Date.now(),actor:i.user.id});}
    else if(verb==='pause'){if(c.status!=='active')throw Error('Ponto não está ativo.');await changeRole(guild,c,activeMembers(c),false);core.pause(c,i.user.id);}
    else if(verb==='resume'){if(c.status!=='paused')throw Error('Ponto não está pausado.');await changeRole(guild,c,activeMembers(c),true);core.resume(c,i.user.id);}
@@ -371,7 +373,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
    store.save();siteSync.requestUpdate(client);await refreshCard(guild,c);await audit(guild,{type:{abort:'Cancelamento de convite',pause:'Pausa',resume:'Retorno',end:'Encerramento'}[verb],cardId:c.id,shift:c.shift,actorId:i.user.id,at:Date.now()});
    if(verb==='end')await sendClosedReceipts(guild,c);
    return present(i,ui.v2('✅ OPERAÇÃO CONCLUÍDA',ui.cardText(c)));
-  }finally{locks.delete(c.id);}
+  }finally{locks.delete(c);}
  }
  if(prefix==='team'){
   if(s.pointMode!=='team')return fail(i,'O modo Equipe não está habilitado.');
@@ -409,7 +411,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   j.status=verb==='approve'?'approved':'rejected';j.reviewerId=i.user.id;j.decidedAt=Date.now();store.save();
   let dmSent=false,reviewUpdated=false,logSent=false;
   const dest=await client.users.fetch(j.userId).catch(()=>null);
-  if(dest){try{await dest.send(ui.justificationDM(j,guild.name));dmSent=true;}catch(err){console.warn('Não foi possível entregar o resultado no PV:',err.message);}}
+  if(dest){try{await sendDM(dest,guild,ui.justificationDM(j,guild.name),justificationModel(j,guild,s.timezone));dmSent=true;}catch(err){console.warn('Não foi possível entregar o resultado no PV:',err.message);}}
   if(i.message){try{await i.message.edit(ui.justificationDecisionLog(j));reviewUpdated=true;}catch(err){console.warn('Não foi possível atualizar a justificativa:',err.message);}}
   const logId=s.justifications.logChannelId||s.justifications.reviewChannelId;
   if(logId&&(logId!==i.channelId||!reviewUpdated))try{const logCh=await fetchText(guild,logId,'de justificativas');await logCh.send(ui.justificationDecisionLog(j));logSent=true;}
@@ -435,7 +437,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   await defer(i);const c=core.createCard(g,{shift:session.shift,name:session.draft.name,leaderId:i.user.id,invitees:session.selected});
   try{
    const log=await fetchText(guild,c.logChannelId,'de logs do turno');const card=await log.send(ui.logCard(c));c.logMessageId=card.id;store.save();
-   const failed=[];for(const id of session.selected){try{const user=await client.users.fetch(id);await user.send(ui.inviteDM(c,guild.id,id,'initial'));}catch{failed.push(id);}}
+   const failed=[];for(const id of session.selected){try{const user=await client.users.fetch(id);await sendDM(user,guild,ui.inviteDM(c,guild.id,id,'initial'),inviteModel(c,guild));}catch{failed.push(id);}}
    if(failed.length){c.history.push({event:'dm_unavailable',at:Date.now(),failed});store.save();}
    sessions.delete(sid(i));
    return present(i,ui.msg(`📨 Cartão ${c.id} criado. Os integrantes podem aceitar pelo botão **Meus convites** no painel do servidor.${failed.length?`\n⚠️ PV indisponível para ${failed.map(id=>`<@${id}>`).join(', ')}; o convite continua válido no servidor.`:''} A contagem começa quando todos aceitarem.`));
@@ -450,8 +452,8 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(verb==='logs-create'){
    const key='setup-logs:'+guild.id;
    if(locks.has(key))return fail(i,'A criação de logs já está em andamento.');
-   locks.add(key);await defer(i);
-   try{
+   locks.add(key);
+   try{await defer(i);
     const result=await logSetup.createLogs(guild,s);
     g.logsProvisionedRevision=Number.isInteger(g.siteConfigRevision)?g.siteConfigRevision:0;
     store.save();siteSync.requestUpdate(client);
@@ -501,14 +503,14 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(!c||!ses||ses.nonce!==i.customId.split(':')[3]||Date.now()-ses.createdAt>10*60000)return fail(i,'Confirmação vencida. Abra o cartão e tente novamente.');
   if(!(await isSupervisor(i,guild,c.shift)))return fail(i,'Sem permissão neste turno.');
   if(!s.auditChannelId)return fail(i,'Canal de auditoria não configurado.');
-  if(locks.has(c.id))return fail(i,'Cartão sendo atualizado.');
-  await defer(i);locks.add(c.id);
-  try{const affected=core.cancelHours(c,ses.users,{actor:i.user.id,reason:ses.reason});store.save();siteSync.requestUpdate(client);
+  if(locks.has(c))return fail(i,'Cartão sendo atualizado.');
+  locks.add(c);
+  try{await defer(i);const affected=core.cancelHours(c,ses.users,{actor:i.user.id,reason:ses.reason});store.save();siteSync.requestUpdate(client);
    await changeRole(guild,c,affected.map(x=>x.userId),false).catch(e=>console.error('Falha ao remover cargo:',e.message));
    const published=await audit(guild,{type:'Cancelamento de horas',cardId:c.id,shift:c.shift,actorId:i.user.id,reason:ses.reason,affected,at:Date.now()});
    await refreshCard(guild,c);cancellations.delete(key);
    return present(i,ui.msg(`✅ Canceladas as horas de ${affected.length} integrante(s). Motivo: ${ui.safe(ses.reason)}. ${published?'Auditoria publicada.':'Auditoria salva, mas não publicada no canal.'}`));
-  }finally{locks.delete(c.id);}
+  }finally{locks.delete(c);}
  }
  return fail(i,'Botão desconhecido.');
 }
@@ -534,7 +536,7 @@ async function onSelect(i){const [prefix,verb,arg]=i.customId.split(':');const g
   await defer(i);const classified=core.allowedFor(s.shifts,c.shift,rolesOf(m),ses.type);
   core.inviteJoin(g,c,userId,i.user.id,classified);store.save();
   let dmSent=true;
-  try{await m.user.send(ui.inviteDM(c,guild.id,userId,'join',classified));}
+  try{await sendDM(m.user,guild,ui.inviteDM(c,guild.id,userId,'join',classified),inviteModel(c,guild,true));}
   catch(e){dmSent=false;console.warn('[Convite] PV indisponível para',userId,e.message);}
   sessions.delete(sid(i));return present(i,ui.msg(`📨 Convite criado para <@${userId}> (integrante do turno). O integrante aceita no botão **Meus convites** do painel do servidor.${dmSent?' O PV também foi enviado.':' ⚠️ PV bloqueado: o convite pelo servidor continua disponível.'} As horas só começam após o aceite, sem afetar os colegas.`));
  }
@@ -560,7 +562,11 @@ async function onSelect(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(verb==='roles'){if(val.includes(guild.roles.everyone.id))return fail(i,'@everyone não pode ser usado como cargo de turno.');s.shifts[arg].roleIds=val;}
   else if(verb==='super')s.shifts[arg].supervisorRoles=val;
   else if(verb==='log')s.shifts[arg].logChannelId=val[0]||null;
-  else if(verb==='service')s.serviceRoleId=val[0]||null;
+  else if(verb==='service'){
+   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return fail(i,'Somente administradores podem configurar o cargo de serviço.');
+   if(val[0])await checkServiceRole(guild,val[0]);
+   s.serviceRoleId=val[0]||null;
+  }
   else if(verb==='audit')s.auditChannelId=val[0]||null;
    else if(verb==='presence'){s.presenceLogChannelId=val[0]||null;g.attendance.presenceReportStartedAt=Date.now();}
   else if(verb==='just-review'){
@@ -606,7 +612,8 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
    const dates=attend.requestedDates(day,count,null,null);
    if(dates.at(-1)>attend.plusDays(today,120))return fail(i,'O período solicitado é muito longo.');
   if(Object.values(g.justifications).some(j=>j.userId===i.user.id&&j.status!=='rejected'&&dates.some(d=>j.date===d||j.dates?.includes(d))))return fail(i,'Já existe justificativa pendente ou aprovada em alguma data solicitada.');
-  const id=`JST-${String(g.nextJustification).padStart(6,'0')}`;
+  const id=`JST-${String(g.nextJustification++).padStart(6,'0')}`;
+  store.save();
   const j={id,userId:i.user.id,date:dates[0],startDate:day,days:count,dates,shift,reason,status:'pending',at:Date.now(),reviewerId:null,decidedAt:null};
   let channel;
   try{
@@ -620,13 +627,13 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
     :'Não foi possível publicar no canal de análise. Confira se o canal selecionado ainda existe e se o Nero tem acesso.';
    return fail(i,detail+' Suas configurações foram preservadas; nenhum pedido foi registrado.');
   }
-  g.nextJustification++;g.justifications[id]=j;
+  g.justifications[id]=j;
   try{store.save();}catch(err){
    console.error('[Justificativas] Falha ao salvar solicitação:',err);
    try{await channel.send({content:'⚠️ O pedido foi publicado, mas houve falha ao salvar no banco local. Avise a administração.'});}catch{}
    return fail(i,'O pedido foi enviado ao canal, mas não foi possível gravá-lo no banco do bot. A administração precisa verificar o armazenamento.');
   }
-  const delivered=await i.user.send(ui.justificationDM(j,guild.name)).then(()=>true).catch(()=>false);
+  const delivered=await sendDM(i.user,guild,ui.justificationDM(j,guild.name),justificationModel(j,guild,s.timezone)).then(()=>true).catch(()=>false);
   return present(i,ui.msg('✅ Justificativa '+id+' enviada. '+(delivered?'Confira o comprovante no PV.':'Não foi possível enviar o comprovante no PV.')+' Aguarde a avaliação.'));
  }
  if(prefix==='start'){
@@ -709,22 +716,28 @@ async function handleDM(i){
     [ui.row(ui.button('bp:invites','Ver outros convites',ButtonStyle.Secondary,'📨'))]);
    return i.editReply({components:payload.components,allowedMentions:ui.mentions});
   }
-  return i.editReply({content:'',embeds:[ui.dmOutcome(content)],components:[],allowedMentions:ui.mentions});
+  return editDM(i,guild,{content:'',embeds:[ui.dmOutcome(content)],components:[],attachments:[],allowedMentions:ui.mentions},outcomeModel(cardId,content));
  };
- const guild=client.guilds.cache.get(guildId)||await client.guilds.fetch(guildId);
+ const guild=client.guilds.cache.get(guildId)||await client.guilds.fetch(guildId).catch(()=>null);
  if(!guild)return respond('Servidor indisponível.');
  const g=db(guild),c=g.cards[cardId];if(!c)return respond('Cartão não encontrado.');
  const target=await member(guild,i.user.id).catch(()=>null);
  if(!target)return respond('Você não faz mais parte do servidor.');
- if(locks.has(c.id))return respond('Outro integrante está confirmando. Tente novamente.');
- locks.add(c.id);
+ if(locks.has(c))return i.followUp({content:'Outro integrante está confirmando. Tente novamente.',...(i.inGuild()?{flags:eph}:{})});
+ locks.add(c);
  try{
   if(type==='dm'){
    const invited=c.members.some(m=>m.userId===i.user.id&&m.userId!==c.leaderId);
    if(!invited)return respond('Este convite não é para você.');
+   if(c.status!=='pending'||Date.now()>c.expiresAt)return respond('Convite expirado ou indisponível.');
+   if(c.members.some(m=>m.userId===i.user.id&&m.accepted))return respond('Você já aceitou o convite.');
    if(action==='yes'&&!core.allowedFor(g.settings.shifts,c.shift,rolesOf(target),'normal'))return respond('Você não possui mais o cargo do turno.');
-   const all=core.respondInvite(c,i.user.id,action==='yes');store.save();
-   if(!all){await refreshCard(guild,c);return respond(action==='yes'?'✅ Aceito. Aguardando os demais integrantes.':'❌ Você recusou o convite.');}
+   const last=action==='yes'&&c.members.every(m=>m.userId===i.user.id||m.accepted);
+   if(!last){
+    core.respondInvite(c,i.user.id,action==='yes');store.save();
+    await refreshCard(guild,c);
+    return respond(action==='yes'?'✅ Aceito. Aguardando os demais integrantes.':'❌ Você recusou o convite.');
+   }
    if(!core.onShift(g.settings.shifts[c.shift],Date.now(),g.settings.timezone)){
     c.status='expired';c.history.push({event:'shift_closed',at:Date.now()});store.save();await refreshCard(guild,c);
     return respond('⌛ O horário do turno acabou antes de todos aceitarem.');
@@ -735,12 +748,23 @@ async function handleDM(i){
      return respond('⚠️ Um dos integrantes não tem mais o cargo obrigatório. Convite cancelado.');
     }
    }
+   // Uma falha no Discord não pode deixar todos confirmados sem iniciar o ponto.
+   const acceptedAt=Date.now();
+   if(acceptedAt>c.expiresAt)return respond('Convite expirado ou indisponível.');
    await changeRole(guild,c,activeMembers(c),true);
-   core.launch(c);store.save();siteSync.requestUpdate(client);await refreshCard(guild,c);
+   try{
+    core.respondInvite(c,i.user.id,true,acceptedAt);
+    core.launch(c);
+   }catch(err){
+    await changeRole(guild,c,activeMembers(c),false);
+    throw err;
+   }
+   store.save();siteSync.requestUpdate(client);await refreshCard(guild,c);
    await audit(guild,{type:'Entrada da equipe',cardId:c.id,shift:c.shift,actorId:i.user.id,at:Date.now()});
    return respond(`✅ Equipe **${ui.safe(c.name)}** iniciou o serviço!`);
   }
   const inv=c.joinInvites?.[i.user.id];if(!inv||inv.type!=='normal')return respond('Convite indisponível. Somente integrantes do turno podem entrar.');
+  if(c.status!=='active'||Date.now()>inv.expiresAt)return respond('Convite expirado ou indisponível.');
   if(action==='yes'){
    const classified=core.allowedFor(g.settings.shifts,c.shift,rolesOf(target),inv.type);
    if(!classified||classified.originShift!==inv.originShift)return respond('Seu cargo do turno mudou. Solicite novo convite.');
@@ -751,21 +775,23 @@ async function handleDM(i){
   store.save();siteSync.requestUpdate(client);await refreshCard(guild,c);
   await audit(guild,{type:action==='yes'?'Membro aceitou':'Convite recusado',cardId:c.id,shift:c.shift,actorId:i.user.id,at:Date.now()});
   return respond(action==='yes'?`✅ Você entrou na equipe ${ui.safe(c.name)} como integrante do turno. Contagem iniciada agora.`:'❌ Convite recusado.');
- }finally{locks.delete(c.id);}
+ }finally{locks.delete(c);}
 }
 async function handleChannelLock(i) {
  const action=i.commandName;
  const target=i.options.getChannel('canal')||i.channel;
- if(!target) return fail(i,'Não consegui identificar o canal.');
- const permissions=i.memberPermissions;
- if(!permissions?.has(PermissionFlagsBits.ManageChannels)) return fail(i,'Você precisa da permissão Gerenciar Canais para usar este comando.');
+ if(!target)return fail(i,"Canal não encontrado.");
+ const checkAccess=channel=>{
+  if(!channel.permissionsFor(i.user.id)?.has(PermissionFlagsBits.ManageChannels))throw Error('Você precisa de Gerenciar Canais no canal alvo e nos canais afetados.');
+ };
+ try{checkAccess(target);}catch(error){return fail(i,error.message);}
  await i.deferReply({flags:eph});
  const data=db(i.guild);
  let result;
  try {
   result=action==='lock'
-   ? await channelLock.lock(i.guild,target,data,i.user.id)
-   : await channelLock.unlock(i.guild,target,data);
+   ? await channelLock.lock(i.guild,target,data,i.user.id,checkAccess)
+   : await channelLock.unlock(i.guild,target,data,checkAccess);
   store.save();
  } catch(error) {
   // Se a reversão do lock não pôde ser concluída, persiste o snapshot para /unlock recuperar.
@@ -783,8 +809,8 @@ client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(
 client.on(Events.GuildUpdate,async(_oldGuild,guild)=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));});
 client.on(Events.InteractionCreate,async i=>{
  try{
-  if(i.isButton()&&/^(dm|dj):/.test(i.customId))return handleDM(i);
-  if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return neroModules.handleRating(i);
+  if(i.isButton()&&/^(dm|dj):/.test(i.customId))return await handleDM(i);
+  if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return await neroModules.handleRating(i);
   if(!i.inGuild())return;
   if(await errorMonitor.handle(i))return;
   if(await music.handle(i,client))return;
@@ -793,8 +819,8 @@ client.on(Events.InteractionCreate,async i=>{
   if(await metas.handle(i,client))return;
   if(await competitions.handle(i))return;
   if(await exams.handle(i))return;
-  if(i.isChatInputCommand()&&['lock','unlock'].includes(i.commandName))return handleChannelLock(i);
-  if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
+  if(i.isChatInputCommand()&&['lock','unlock'].includes(i.commandName))return await handleChannelLock(i);
+  if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return await i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
   if(await registration.handle(i,client,siteSync))return;
   if(await boletins.handle(i))return;
   if(await hierarchy.handle(i))return;
@@ -802,31 +828,31 @@ client.on(Events.InteractionCreate,async i=>{
   if(await meetingV2.handle(i))return;
   if(await neroModules.handle(i))return;
   if(i.isChatInputCommand()){
-   if(i.commandName==='fiscalizarponto')return showMonitor(i);
+   if(i.commandName==='fiscalizarponto')return await showMonitor(i);
    if(!['painelbateponto','paineljustificativas'].includes(i.commandName))return;
-   if(!(await isAdmin(i)))return fail(i,'Somente administradores podem publicar o painel.');
+   if(!(await isAdmin(i)))return await fail(i,'Somente administradores podem publicar o painel.');
    await i.deferReply({flags:eph});const ch=i.options.getChannel('canal')||i.channel;
    if(!ch?.send)throw Error('Canal inválido.');
    const s=setting(i.guild);
    if(i.commandName==='paineljustificativas'){
     if(s.justifications.panel?.channelId===ch.id){
      const ok=await refreshJustificationPanel(i.guild);
-     return i.editReply(ok?'Painel de justificativas existente sincronizado.':'Não foi possível acessar o canal configurado; confira as permissões do bot.');
+     return await i.editReply(ok?'Painel de justificativas existente sincronizado.':'Não foi possível acessar o canal configurado; confira as permissões do bot.');
     }
     const posted=await ch.send(ui.justificationPanel(false,s.justifications.panelVisual));s.justifications.panel={channelId:ch.id,messageId:posted.id};store.save();
-    return i.editReply({content:`Painel de justificativas publicado em <#${ch.id}>. Ele será atualizado automaticamente nas próximas versões.`,allowedMentions:ui.mentions});
+    return await i.editReply({content:`Painel de justificativas publicado em <#${ch.id}>. Ele será atualizado automaticamente nas próximas versões.`,allowedMentions:ui.mentions});
    }
    if(s.panel.published?.channelId===ch.id){
     const ok=await refreshPanel(i.guild);
-    return i.editReply(ok?'Painel de bate-ponto existente sincronizado.':'Não foi possível acessar o painel salvo; confira as permissões do bot.');
+    return await i.editReply(ok?'Painel de bate-ponto existente sincronizado.':'Não foi possível acessar o painel salvo; confira as permissões do bot.');
    }
    const posted=await ch.send(ui.panel(s.panel,s.pointMode));
    s.panel.published={channelId:ch.id,messageId:posted.id};store.save();
-   return i.editReply({content:`✅ Painel publicado em <#${ch.id}>. Atualizações futuras serão aplicadas automaticamente.`,allowedMentions:ui.mentions});
+   return await i.editReply({content:`✅ Painel publicado em <#${ch.id}>. Atualizações futuras serão aplicadas automaticamente.`,allowedMentions:ui.mentions});
   }
-  if(i.isButton())return onButton(i);
-  if(i.isAnySelectMenu())return onSelect(i);
-  if(i.isModalSubmit())return onModal(i);
+  if(i.isButton())return await onButton(i);
+  if(i.isAnySelectMenu())return await onSelect(i);
+  if(i.isModalSubmit())return await onModal(i);
  }catch(e){console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',event:i.commandName||i.customId||'interaction'});try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
 });
 client.on(Events.MessageCreate,m=>{music.handleMessage(m,client).catch(e=>console.error('[Nero Music] Erro ao processar !play:',e));recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e));});

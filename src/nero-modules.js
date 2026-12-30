@@ -1,5 +1,6 @@
 'use strict';
 const ready=require('./ready');
+const {sendDM,editDM}=require('./private-message');
 const D=require('discord.js'),{randomUUID}=require('node:crypto'),store=require('./store'),attendance=require('./attendance');
 const P=D.PermissionFlagsBits,B=D.ButtonStyle,E=D.MessageFlags.Ephemeral,V=D.MessageFlags.IsComponentsV2;
 const commands=[new D.SlashCommandBuilder().setName('painelatendimento').setDescription('Publicar a Central de Atendimento').setDefaultMemberPermissions(P.Administrator)];
@@ -150,7 +151,7 @@ function ticketPolicy({userId,guildOwnerId,ticketOwnerId,assigneeId,memberRoleId
   canClose:serviceOwner||assigned||requester
  };
 }
-async function staff(i,t){
+async function staff(i,t,m){
  if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)return true;
  const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
  return Boolean(member&&ticketPolicy({
@@ -240,14 +241,34 @@ async function cleanup(guild){
 }
 
 async function sendRating(guild,t){
- try{const user=await guild.client.users.fetch(t.owner);await user.send({content:'Como foi seu atendimento no servidor '+safe(guild.name)+'? Avalie de 1 a 5. Não inclua dados pessoais.',components:[row(...[1,2,3,4,5].map(n=>new D.ButtonBuilder().setCustomId('nrate:'+guild.id+':'+t.id+':'+n).setLabel(String(n)).setStyle(B.Secondary)))],allowedMentions:mentions});}catch(e){console.warn('[Atendimento avaliação]',e.message);}
+ try{
+  const user=await guild.client.users.fetch(t.owner);
+  const prompt='Avalie de 1 a 5. Não inclua dados pessoais.';
+  const buttons=[1,2,3,4,5].map(n=>new D.ButtonBuilder().setCustomId('nrate:'+guild.id+':'+t.id+':'+n).setLabel(String(n)).setStyle(B.Secondary));
+  const payload={content:'Como foi seu atendimento no servidor '+safe(guild.name)+'? '+prompt,components:[row(...buttons)],allowedMentions:mentions};
+  await sendDM(user,guild,payload,{
+   title:'Avalie o atendimento',status:'Encerrado',tone:'blue',
+   fields:[['Ticket','#'+t.id.slice(0,8)],['Categoria',t.categoryLabel||'Geral'],['Como foi o atendimento?',prompt]]
+  });
+ }catch(e){console.warn('[Atendimento avaliação]',e.message);}
 }
 async function handleRating(i){
- const [,guildId,ticketId,value]=i.customId.split(':');const guild=i.client.guilds.cache.get(guildId);const rating=Number(value);
- if(!guild||!Number.isInteger(rating)||rating<1||rating>5){await i.reply({content:'Avaliação indisponível.'});return;}
+ const [,guildId,ticketId,value]=i.customId.split(':');
+ const guild=i.client.guilds.cache.get(guildId);
+ if(i.inGuild()||!guild||!/^[1-5]$/.test(value))return i.reply({content:'Avaliação indisponível.'});
+ await i.deferUpdate();
  const m=state(store.get(guildId)),t=m.tickets[ticketId];
- if(!t?.closed||t.owner!==i.user.id||t.rating){await i.reply({content:'Avaliação indisponível ou já registrada.'});return;}
- t.rating=rating;save(m,'rated',i.user.id,t.id);await i.update({content:'Obrigado pela avaliação: '+rating+'/5.',components:[]});await ticketLog(guild,config(m.panels.support),t,'avaliado ('+rating+'/5)',i.user.id);
+ if(!t?.closed||t.owner!==i.user.id||t.rating){
+  return i.followUp({content:'Avaliação indisponível ou já registrada.',allowedMentions:mentions});
+ }
+ const rating=Number(value);
+ t.rating=rating;
+ save(m,'rated',i.user.id,t.id);
+ await ticketLog(guild,config(m.panels.support),t,'avaliado ('+rating+'/5)',i.user.id);
+ return editDM(i,guild,{content:'Obrigado pela avaliação: '+rating+'/5.',components:[],attachments:[],allowedMentions:mentions},{
+  title:'Obrigado pela avaliação',status:'Nota registrada',tone:'green',
+  fields:[['Ticket','#'+t.id.slice(0,8)],['Sua nota',rating+' de 5']]
+ });
 }
 
 function install(client){
@@ -272,12 +293,24 @@ async function handle(i){
  if(action==='close'){if(!await mayClose(i,t,cfg))throw Error('Sem permissão para fechar.');await i.reply({content:'Confirma o encerramento? O canal será apagado'+(cfg.deleteDelay?' após '+cfg.deleteDelay+' segundos':' imediatamente')+'. A conversa não será arquivada pelo Nero.',components:[row(b('confirmClose:'+t.id+':'+i.user.id,'Confirmar',B.Danger),b('cancelClose:'+t.id+':'+i.user.id,'Cancelar'))],flags:E});return true;}
  if(action==='confirmClose'||action==='cancelClose'){if(a!==i.user.id||!await mayClose(i,t,cfg))throw Error('Confirmação inválida.');if(action==='cancelClose'){await i.update({content:'Encerramento cancelado.',components:[]});return true;}
  await i.update({content:'Ticket encerrado. O canal será excluído.',components:[]});if(await beginClose(i.guild,m,t,cfg,i.user.id)&&cfg.deleteDelay===0)await deleteDue(i.guild,m,t,cfg);return true;}
- if(!await staff(i,t))throw Error('Somente o dono do servidor, o responsável atual ou atendentes autorizados podem executar esta ação.');
+ if(!await staff(i,t,m))throw Error('Somente o dono do servidor, o responsável atual ou atendentes autorizados podem executar esta ação.');
  if(action==='transfer'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');await i.reply({content:'Selecione um atendente.',components:[row(new D.UserSelectMenuBuilder().setCustomId('n41:transferTo:'+t.id).setPlaceholder('Novo responsável').setMinValues(1).setMaxValues(1))],flags:E});return true;}
  await defer(i);if(t.closing||t.closed)throw Error('Ticket encerrado.');
- if(action==='claim'){if(!cfg.allowClaim||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,memberRoleIds:[...(await i.guild.members.fetch(i.user.id)).roles.cache.keys()],ticketRoleIds:[...new Set([...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...(cfg.responsibleRoleIds||[])])]}).canClaim)throw Error('Somente o dono do servidor ou um atendente autorizado pode assumir este ticket.');t.assignee=i.user.id;}
+ if(action==='claim'){
+  const claimant=await i.guild.members.fetch(i.user.id);
+  const roleIds=t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean);
+  const policy=ticketPolicy({
+   userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,
+   memberRoleIds:[...claimant.roles.cache.keys()],ticketRoleIds:[...roleIds,...cfg.responsibleRoleIds]
+  });
+  if(t.closed||t.closing||!cfg.allowClaim||!policy.canClaim)throw Error('Atendimento indisponível ou sem permissão para assumir.');
+  t.assignee=i.user.id;
+ }
  else if(action==='release'){if(!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode liberar este ticket.');t.assignee=null;}
- else if(action==='transferTo'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');const member=await i.guild.members.fetch(i.values[0]);if(t.closing||t.closed)throw Error('Ticket encerrado.');if(member.user.bot||!(member.id===i.guild.ownerId||(t.roleIds||[t.roleId].filter(Boolean)).some(r=>member.roles.cache.has(r))))throw Error('Escolha o dono do servidor ou um atendente autorizado.');t.assignee=member.id;}
+ else if(action==='transferTo'){if(!cfg.allowTransfer||!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('Somente o dono do servidor ou o responsável atual pode transferir este ticket.');const member=await i.guild.members.fetch(i.values[0]);if(t.closing||t.closed)throw Error('Ticket encerrado.');
+  if(!ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)throw Error('O responsável pelo atendimento mudou.');
+  const roles=[...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...cfg.responsibleRoleIds];
+  if(member.user.bot||!(member.id===i.guild.ownerId||roles.some(r=>member.roles.cache.has(r))))throw Error('Escolha o dono do servidor ou um atendente autorizado.');t.assignee=member.id;}
  else throw Error('Ação inválida.');
  t.lastActivityAt=Date.now();reportEvent(t,action,i.user.id,t.lastActivityAt);save(m,action,i.user.id,t.id);await refreshTicket(i.guild,t,cfg);await syncTicketReport(i.guild,cfg,t);await reply(i,'Atendimento atualizado.');return true;
  }catch(e){console.warn('[Nero atendimento]',e.message);try{if(i.replied||i.deferred)await i.followUp({content:'⚠️ '+e.message,flags:E});else await reply(i,'⚠️ '+e.message);}catch{}return true;}

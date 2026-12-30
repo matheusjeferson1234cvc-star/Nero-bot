@@ -45,13 +45,14 @@ async function restoreChannel(channel, overwrites, reason) {
   await channel.permissionOverwrites.set(overwrites, reason);
 }
 
-async function lock(guild, target, guildData, actorId) {
+async function lock(guild, target, guildData, actorId, checkAccess = () => {}) {
   guildData.channelLocks ??= {};
   if (guildData.channelLocks[target.id]) {
     throw new Error('Este canal ou categoria já está bloqueado. Use /unlock para liberar.');
   }
 
   const channels = await affectedChannels(guild, target);
+  for (const channel of channels) checkAccess(channel);
   const saved = channels.map(channel => ({
     id: channel.id,
     overwrites: snapshot(channel)
@@ -113,7 +114,7 @@ async function lock(guild, target, guildData, actorId) {
   }
 }
 
-async function unlock(guild, target, guildData) {
+async function unlock(guild, target, guildData, checkAccess = () => {}) {
   guildData.channelLocks ??= {};
   const record = guildData.channelLocks[target.id];
   if (!record) throw new Error('Não encontrei um bloqueio salvo para este canal ou categoria.');
@@ -139,6 +140,7 @@ async function unlock(guild, target, guildData) {
       continue;
     }
     try {
+      checkAccess(channel);
       await restoreChannel(channel, item.overwrites, 'Restauração do bloqueio salvo');
       restored.push(item.id);
     } catch (error) {

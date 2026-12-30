@@ -46,7 +46,7 @@ async function grantJoinRole(member){
  const cfg=normalizeWelcome(store.get(member.guild.id).settings.welcome).join;
  if(!cfg.enabled||!cfg.roleId)return;
  const role=await member.guild.roles.fetch(cfg.roleId);
- if(!role||role.id===member.guild.id||role.managed||!role.editable||role.permissions.has(PermissionFlagsBits.Administrator))throw Error('Cargo de entrada indisponível ou não atribuível.');
+ if(!role||role.id===member.guild.id||role.managed||!role.editable||[PermissionFlagsBits.Administrator,PermissionFlagsBits.ManageGuild,PermissionFlagsBits.ManageRoles].some(flag=>role.permissions.has(flag)))throw Error('Cargo de entrada indisponível ou não atribuível.');
  await member.roles.add(role,'Nero: cargo automático de entrada');
 }
 const inviteSnapshots=new Map();
@@ -173,7 +173,7 @@ async function handle(i){
  if(action==='test'){await i.deferReply({flags:MessageFlags.Ephemeral});await send(await i.guild.members.fetch(i.user.id),kind,true);await i.editReply('Mensagem de teste enviada ao canal.');return true;}
  let patch;
  if(action==='channel'||action==='logchannel'){const c=await i.guild.channels.fetch(i.values[0]);if(!c||c.guildId!==i.guildId||c.type!==D.ChannelType.GuildText)throw Error('Canal inválido.');patch=action==='logchannel'?{logChannelId:c.id}:{channelId:c.id};}
- else if(action==='role'&&kind==='join'){const id=i.values[0];if(id){const role=await i.guild.roles.fetch(id);if(!role||role.id===i.guildId||role.managed||!role.editable||role.permissions.has(PermissionFlagsBits.Administrator))throw Error('Escolha um cargo atribuível abaixo do Nero e sem permissão de administrador.');}patch={roleId:id||null};}
+ else if(action==='role'&&kind==='join'){const id=i.values[0];if(id){const role=await i.guild.roles.fetch(id);if(!role||role.id===i.guildId||role.managed||!role.editable||[PermissionFlagsBits.Administrator,PermissionFlagsBits.ManageGuild,PermissionFlagsBits.ManageRoles].some(flag=>role.permissions.has(flag)))throw Error('Escolha um cargo atribuível abaixo do Nero e sem permissões de administração ou gestão de cargos.');}patch={roleId:id||null};}
  else if(action==='toggle')patch={enabled:!v.enabled};
  else if(action==='avatar'||action==='banner')patch={[action]:!v[action]};
  else if(action==='savemessage')patch=(kind==='invites'||kind==='boost')?{message:i.fields.getTextInputValue('message')}:{title:i.fields.getTextInputValue('title'),message:i.fields.getTextInputValue('message')};

@@ -1,4 +1,5 @@
 'use strict';
+const {sendDM}=require('./private-message');
 const ready=require('./ready');
 const core=require('./core');const store=require('./store');const calc=require('./attendance');const ui=require('./ui');
 let running=false;
@@ -35,7 +36,11 @@ async function applyWarning(guild,g,item){
  const warning={id,userId:item.userId,shift:item.shift,date:item.date,level,status:'active',at:Date.now(),reason:'Dois dias consecutivos sem registro de ponto e sem justificativa aprovada',actorId:null,authorization:'site',authorizationId:item.id,evidenceDays:item.evidenceDays};
  a.warnings[id]=warning;a.warningLevels[item.userId]=level;a.streaks[item.userId]=0;store.save();
  try{const ch=await guild.channels.fetch(g.settings.justifications.warningChannelId);await ch.send(ui.warningLog(warning));}catch(e){console.warn('Aviso registrado, mas canal não recebeu:',e.message)}
- try{await current.send({embeds:[ui.warningDM(warning)],allowedMentions:ui.mentions})}catch(e){console.warn('Aviso por DM indisponível:',e.message)}
+ try{await sendDM(current,guild,{embeds:[ui.warningDM(warning)],allowedMentions:ui.mentions},{
+  title:'Advertência de ponto',status:'Nível '+level,tone:'red',
+  fields:[['Protocolo',id],['Turno',warning.shift],['Dia',warning.date],['Motivo',warning.reason],
+   ['Revisão','Se houver algum erro, entre em contato com a administração.']]
+ })}catch(e){console.warn('Aviso por DM indisponível:',e.message)}
 }
 async function runGuild(guild,now=Date.now()){
  const g=store.get(guild.id);

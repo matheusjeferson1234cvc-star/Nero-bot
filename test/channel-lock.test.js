@@ -87,3 +87,13 @@ test('unlock parcial conserva somente canais que ainda precisam de restauração
  assert.equal(result.channels,1);
  assert.equal(data.channelLocks.cat,undefined);
 });
+test('categoria com canal sem permissão não sofre mudanças',async()=>{
+ const parent=mockChannel('parent',4),child=mockChannel('child',0,'parent');
+ const guild={channels:{fetch:async()=>new Map([['child',child]])}};
+ const data={};
+ await assert.rejects(lock(guild,parent,data,'actor',ch=>{
+  if(ch===child)throw Error('Sem permissão');
+ }),/Sem permissão/);
+ assert.deepEqual(parent.calls,[]);
+ assert.deepEqual(data.channelLocks,{});
+});

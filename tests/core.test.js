@@ -82,3 +82,19 @@ test('cartões anteriores sem meta individual mantêm o histórico',()=>{
  delete c.requiredMinutes;
  assert.equal(core.autoCloseDue(c,9999999999),false);
 });
+
+test('o armazenamento interrompe a abertura se banco e backup forem inválidos',t=>{
+ const disk=require('node:fs'),path=require('node:path');
+ const dir=disk.mkdtempSync(path.join(require('node:os').tmpdir(),'nero-store-'));
+ t.after(()=>disk.rmSync(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'database.json');
+ disk.writeFileSync(file,'{');
+ disk.writeFileSync(file+'.bak','{"guilds":null}');
+ const open=()=>require('node:child_process').spawnSync(process.execPath,
+  ['-e',"require('./src/store').save()"],{env:{...process.env,DATA_DIR:dir},encoding:'utf8'});
+ assert.match(open().stderr,/Restaure database.json/);
+ assert.equal(disk.readFileSync(file,'utf8'),'{');
+ disk.writeFileSync(file+'.bak','{"guilds":{"test":{}}}');
+ assert.equal(open().status,0);
+ assert.deepEqual(JSON.parse(disk.readFileSync(file)),{guilds:{test:{}}});
+});

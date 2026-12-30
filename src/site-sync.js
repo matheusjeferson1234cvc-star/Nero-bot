@@ -151,8 +151,16 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
   requestRecruitmentUpdate(guild.client,guild.id,1200);
  }
  let changed=false,moduleChanged=false;
- if(reply.botConfig){
+ if(reply.botConfig && reply.configRevision !== g.siteConfigRevision){
   let moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
+  const serviceRole = reply.botConfig.serviceRoleId;
+  if(serviceRole && serviceRole!==g.settings.serviceRoleId){
+   try{await require('./service-role').checkServiceRole(guild,serviceRole);}
+   catch(error){
+    console.warn('[Configuração web] Cargo de serviço pendente:',error.message);
+    return reply;
+   }
+  }
   if(Object.keys(moduleConfig).length){
    try{
     const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);
@@ -160,22 +168,24 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
     validateModulePermissions(guild,moduleConfig);
     validateDisciplineRoles(guild,moduleConfig);
    }catch(error){
-    console.warn(`[Configuração web] Módulos ignorados em ${guild.id}: ${error.message}. Corrija os cargos/canais no site; a sincronização da Central de Horas continuará.`);
-    moduleConfig={};
+    console.warn("Configuração pendente para "+guild.id+": "+error.message);
+    return reply;
    }
   }
-  const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
-  // Os módulos seguem a mesma revisão do bot_config. Não reaplicar snapshot
-  // antigo de módulos depois que o administrador alterou o painel no Discord.
-  const moduleResult=result.applied?siteModuleConfig.apply(g,moduleConfig):{changed:false};
-  moduleChanged=moduleResult.changed;
-  changed=result.changed||moduleChanged;
-  if(result.applied||moduleChanged)store.save();
-  // Retentar a confirmação em cada ciclo caso a rede tenha falhado na última.
-  if(Number.isInteger(reply.configRevision)&&reply.configRevision>0){
-   try{await post({type:'config-ack',guildId:guild.id,revision:reply.configRevision})}
-   catch(e){console.warn('[Configuração web] Confirmação pendente:',e.message)}
-  }
+  const previousRevision=g.siteConfigRevision;
+  try{
+   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
+   // Os módulos seguem a mesma revisão do bot_config. Não reaplicar snapshot
+   // antigo de módulos depois que o administrador alterou o painel no Discord.
+   const moduleResult=result.applied?siteModuleConfig.apply(g,moduleConfig):{changed:false};
+   moduleChanged=moduleResult.changed;
+   changed=result.changed||moduleChanged;
+   if(result.applied||moduleChanged)store.save();
+  }catch(error){g.siteConfigRevision=previousRevision;throw error;}
+ }
+ if(reply.botConfig&&reply.configRevision>0&&reply.configRevision===g.siteConfigRevision){
+  try{await post({type:"config-ack",guildId:guild.id,revision:reply.configRevision});}
+  catch(e){console.warn("[Configuração web] Confirmação pendente:",e.message);}
  }
  if(g.registration?.siteRefreshPending){
   const ref=g.registration.panel;

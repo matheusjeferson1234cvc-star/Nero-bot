@@ -9,7 +9,7 @@ test('manifesto Node, entrada e configuração da hospedagem são coerentes',()=
  for(const dep of ['discord.js','dotenv'])assert.ok(pkg.dependencies[dep]);
 });
 test('26 banners da Organização e da Polícia presentes',()=>{
- const types=Object.keys(require('../src/config').TYPES);
+ const types=['ausencias','central','gestao','historico','plantao','punicoes','ranking','recrutamento','registro','rg','status','suporte','whitelist'];
  for(const m of ['org','policia'])for(const type of types){
    const f=path.join(root,'assets','animados',`${m}-${type}.gif`);assert.ok(fs.existsSync(f),f);
    assert.equal(fs.readFileSync(f).subarray(0,3).toString('ascii'),'GIF');

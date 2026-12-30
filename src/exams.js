@@ -1,4 +1,6 @@
 'use strict';
+const {sendDM}=require('./private-message');
+const dmCards=require('./panel-cards');
 const ready=require('./ready');
 const D=require('discord.js'),store=require('./store'),{randomUUID}=require('node:crypto');
 const P=D.PermissionFlagsBits,B=D.ButtonStyle,V=D.MessageFlags.IsComponentsV2,E=D.MessageFlags.Ephemeral;
@@ -67,9 +69,28 @@ async function finish(g,a,timedOut=false){if(a.status==='active'){a.status='pend
   const timer=closeTimers.get(a.id);if(timer){clearTimeout(timer);closeTimers.delete(a.id);}
   if(ticket)try{await ticket.delete('Prova enviada automaticamente para avaliação');}catch(e){if(Number(e.code)!==10003)throw e;}a.ticketClosed=true;store.save();
  }await submissionNotice(g,a);}
-async function submissionNotice(g,a){if(!a.ticketClosed||!a.submissionNoticePending)return;try{const o=box().setAccentColor(a.status==='cancelled'?0xc63e56:0x23a559);head(o,a.status==='cancelled'?'⚠️ PROVA CANCELADA':a.timedOut?'⏱️ TEMPO ENCERRADO':'✅ PROVA CONCLUÍDA',safe(a.exam.name));o.addSeparatorComponents(sep()).addTextDisplayComponents(td('**Respostas registradas:** '+a.answers.length+'/'+a.exam.questions.length+(a.status==='cancelled'?'\nSua prova foi cancelada por inatividade. Aguarde uma nova abertura.':'\nSua avaliação foi encaminhada para correção e o ticket foi encerrado. Aguarde o resultado. 🍀 Boa sorte!')));await (await g.client.users.fetch(a.userId)).send(payload(foot(o)));a.submissionNoticeSent=true;}catch(e){console.warn('[Provas aviso de entrega]',e.code||e.message);}finally{a.submissionNoticePending=false;store.save();}}
-async function dispatchResult(g,a){if(!['approved','rejected'].includes(a.status))return;if(!a.logUpdated&&a.logId){try{await (await (await channel(g,a.reviewChannel)).messages.fetch(a.logId)).edit(resultPanel(a,true,false,g.id));}catch(e){if(Number(e.code)!==10008)throw e;}a.logUpdated=true;store.save();}if(!a.resultMessage){a.resultMessage=(await (await channel(g,a.resultChannels[a.status])).send(resultPanel(a,false,true))).id;store.save();}if(!a.dmTried){a.dmTried=true;store.save();try{await (await g.client.users.fetch(a.userId)).send(resultPanel(a));a.dmSent=true;store.save();}catch(e){console.warn('[Provas PV]',e.message);}}}
-async function grade(g,s,attemptId,status,value,observation,actor){const a=s.attempts[attemptId];need(a?.status==='pending'&&a.logId&&a.ticketClosed,'Avaliação indisponível ou já corrigida.');need(['approved','rejected'].includes(status),'Resultado inválido.');const n=validateGrade(value),obs=String(observation||'').trim();need(obs.length<=800,'Observação acima de 800 caracteres.');await channel(g,a.resultChannels[status]);Object.assign(a,{status,grade:n,observation:obs,reviewer:actor,reviewedAt:Date.now()});store.save();try{await dispatchResult(g,a);}catch(e){console.warn('[Provas resultado pendente]',e.message);}return a;}
+async function submissionNotice(g,a){if(!a.ticketClosed||!a.submissionNoticePending)return;try{const o=box().setAccentColor(a.status==='cancelled'?0xc63e56:0x23a559);head(o,a.status==='cancelled'?'⚠️ PROVA CANCELADA':a.timedOut?'⏱️ TEMPO ENCERRADO':'✅ PROVA CONCLUÍDA',safe(a.exam.name));o.addSeparatorComponents(sep()).addTextDisplayComponents(td('**Respostas registradas:** '+a.answers.length+'/'+a.exam.questions.length+(a.status==='cancelled'?'\nSua prova foi cancelada por inatividade. Aguarde uma nova abertura.':'\nSua avaliação foi encaminhada para correção e o ticket foi encerrado. Aguarde o resultado. 🍀 Boa sorte!')));await sendDM(await g.client.users.fetch(a.userId),g,payload(foot(o)),dmCards.evaluation(a));a.submissionNoticeSent=true;}catch(e){console.warn('[Provas aviso de entrega]',e.code||e.message);}finally{a.submissionNoticePending=false;store.save();}}
+async function dispatchResult(g,a){
+ if(!['approved','rejected'].includes(a.status))return;
+ // A falta de acesso ao canal público não deve impedir o aviso individual.
+ if(!a.dmTried){
+  a.dmTried=true;store.save();
+  try{
+   await sendDM(await g.client.users.fetch(a.userId),g,resultPanel(a),dmCards.evaluation(a));
+   a.dmSent=true;store.save();
+  }catch(e){console.warn('[Provas PV]',e.code||e.message);}
+ }
+ if(!a.logUpdated&&a.logId){
+  try{await (await (await channel(g,a.reviewChannel)).messages.fetch(a.logId)).edit(resultPanel(a,true,false,g.id));}
+  catch(e){if(Number(e.code)!==10008)throw e;}
+  a.logUpdated=true;store.save();
+ }
+ if(!a.resultMessage){
+  a.resultMessage=(await (await channel(g,a.resultChannels[a.status])).send(resultPanel(a,false,true))).id;
+  store.save();
+ }
+}
+async function grade(g,s,attemptId,status,value,observation,actor){const a=s.attempts[attemptId];need(a?.status==='pending'&&a.logId&&a.ticketClosed,'Avaliação indisponível ou já corrigida.');need(a.userId!==actor,'Você não pode avaliar a própria prova.');need(['approved','rejected'].includes(status),'Resultado inválido.');const n=validateGrade(value),obs=String(observation||'').trim();need(obs.length<=800,'Observação acima de 800 caracteres.');await channel(g,a.resultChannels[status]);need(a.status==='pending','Avaliação já corrigida.');Object.assign(a,{status,grade:n,observation:obs,reviewer:actor,reviewedAt:Date.now()});store.save();try{await dispatchResult(g,a);}catch(e){console.warn('[Provas resultado pendente]',e.message);}return a;}
 const privateOrigin=i=>Boolean((i.isMessageComponent()||i.isModalSubmit()&&i.isFromMessage?.())&&i.message?.flags?.has(E));
 async function say(i,p){if(i.deferred)return i.editReply({...p,flags:V,attachments:[]});if(privateOrigin(i))return i.update({...p,flags:V});return i.reply(p);}
 async function defer(i){return privateOrigin(i)?i.deferUpdate():i.deferReply({flags:E});}
@@ -79,7 +100,7 @@ async function handle(i){const slash=i.isChatInputCommand()&&commands.some(x=>x.
  if(act==='public'||act==='start'){await defer(i);await serial(g.id,async()=>{if(act==='public'){const x=await assign(g,s,a,i.user.id,i.user.id);await replyText(i,'✅ Ticket criado: <#'+x.channelId+'>');}else{requireDirectAnswers(g.client);const x=s.attempts[a];need(x?.userId===i.user.id&&x.channelId===i.channelId&&x.status==='waiting','Somente o participante pode iniciar.');x.status='active';x.startedAt=Date.now();x.deadline=x.startedAt+x.exam.minutes*60000;store.save();await sendQuestion(g,x);await i.deleteReply().catch(()=>{});}});return true;}
  if(act==='answer'||act==='saveanswer'){await replyText(i,'A resposta agora é enviada diretamente no chat do ticket. Use a pergunta atual, sem formulário.');return true;}
  if(act==='review'){need(reviewer(i,s),'Você não é avaliador.');const x=s.attempts[a];need(x&&['pending','approved','rejected','cancelled'].includes(x.status)&&x.reviewChannel===i.channelId&&x.logId,'Avaliação indisponível.');const n=Number(b);need(Number.isInteger(n)&&n>=0&&n<x.exam.questions.length,'Questão inválida.');await say(i,reviewPage(x,n));return true;}
- if(act==='grade'||act==='savegrade'){need(reviewer(i,s),'Você não é avaliador.');if(act==='grade'){need(s.attempts[b]?.status==='pending','Avaliação já corrigida.');await i.showModal(modal('savegrade:'+a+':'+b,a==='approved'?'Aprovar prova':'Reprovar prova',[['grade','Qual foi a nota? (0 a 10)',5],['observation','Observações / o que faltou',800,'',false,true]]));}else{await defer(i);await serial(g.id,async()=>{const x=await grade(g,s,b,a,field(i,'grade'),field(i,'observation'),i.user.id);await replyText(i,'✅ Resultado registrado: '+x.grade+'/10.');});}return true;}
+ if(act==='grade'||act==='savegrade'){need(reviewer(i,s),'Você não é avaliador.');need(s.attempts[b]?.userId!==i.user.id,'Você não pode avaliar a própria prova.');if(act==='grade'){need(s.attempts[b]?.status==='pending','Avaliação já corrigida.');await i.showModal(modal('savegrade:'+a+':'+b,a==='approved'?'Aprovar prova':'Reprovar prova',[['grade','Qual foi a nota? (0 a 10)',5],['observation','Observações / o que faltou',800,'',false,true]]));}else{await defer(i);await serial(g.id,async()=>{const x=await grade(g,s,b,a,field(i,'grade'),field(i,'observation'),i.user.id);await replyText(i,'✅ Resultado registrado: '+x.grade+'/10.');});}return true;}
  need(admin(i),'Somente administradores.');
  if(act==='apply'){await say(i,listPanel(s,a));}
  else if(act==='pick'){need(a==='apply'&&!b,'Execute /aplicarprova novamente.');const e=s.exams[i.values[0]];need(e?.open,'Prova indisponível.');await say(i,detail(e));}

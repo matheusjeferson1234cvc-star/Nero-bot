@@ -47,3 +47,16 @@ test('modal de banner aceita anexo e painel público usa a imagem configurada',(
  assert.match(raw,/banner\.png/);
  assert.equal(payload.files,undefined);
 });
+test('recrutador com Gerenciar Servidor não configura cargos', async()=>{
+ const guildId='123456789012345678',s=recruitment.state(guildId);
+ s.recruiterRoleId='staff';
+ const before=structuredClone(s.approvedRoleIds);
+ let response;
+ const interaction={guildId,customId:'recruit:pick:approved',inGuild:()=>true,
+  isButton:()=>false,isModalSubmit:()=>false,isAnySelectMenu:()=>true,isChatInputCommand:()=>false,isChannelSelectMenu:()=>false,isRoleSelectMenu:()=>true,
+  memberPermissions:{has:p=>p===require('discord.js').PermissionFlagsBits.ManageGuild},
+  member:{roles:{cache:new Set(['staff'])}},values:['other'],reply:async x=>{response=x}};
+ await recruitment.handle(interaction);
+ assert.match(response.content,/restrito/);
+ assert.deepEqual(s.approvedRoleIds,before);
+});

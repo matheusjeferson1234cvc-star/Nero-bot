@@ -1,4 +1,5 @@
 'use strict';
+const {sendDM}=require('./private-message');
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
  ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder,FileUploadBuilder,LabelBuilder,StringSelectMenuBuilder,
@@ -356,7 +357,11 @@ async function handle(i,client){
    }
   }catch(e){console.error('[Metas] Registro salvo, mas não foi possível publicar a análise:',e.message);}
   const receipt=new EmbedBuilder().setColor(0x22c55e).setTitle('📨 COMPROVANTE DE META RECEBIDO').setDescription('Seu registro foi recebido pelo **Nero Bot** e enviado para análise. Você receberá outra mensagem quando a equipe decidir.').addFields({name:'👤 Membro',value:safe(name),inline:true},{name:'🆔 ID RP',value:safe(rpId),inline:true},{name:'📦 Tipo de entrega',value:safe(deliveryType),inline:true},{name:'🔢 Quantidade',value:String(quantity),inline:true},{name:'📅 Data',value:today,inline:true}).setImage(attachment.url).setFooter({text:'NERO BOT • Metas diárias'});
-  let dmSent=false;try{await i.user.send({embeds:[receipt]});dmSent=true;}catch{}
+  let dmSent=false;try{await sendDM(i.user,i.guild,{embeds:[receipt]},{
+   title:'Comprovante de meta',status:'Em análise',tone:'amber',
+   fields:[['Membro',name],['ID RP',rpId],['Entrega',deliveryType],['Quantidade',String(quantity)],
+    ['Data',today],['Acompanhamento','Aguarde o resultado da análise no privado.']]
+  });dmSent=true;}catch{}
   return i.editReply('✅ Comprovante registrado.'+(reviewQueued?' Foi encaminhado para análise.':' ⚠️ O registro foi salvo, mas não consegui publicar no canal de análise; a equipe pode revisar pelo painel do site.')+(dmSent?' Uma confirmação completa também foi enviada ao seu PV.':' Não consegui enviar a confirmação no PV; confira se suas mensagens privadas estão abertas.'));
  }
  if(i.isButton()&&/^metas:(approve|reject):/.test(i.customId)){

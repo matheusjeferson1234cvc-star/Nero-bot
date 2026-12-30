@@ -1,4 +1,6 @@
 'use strict';
+const {sendDM}=require('./private-message');
+const dmCards=require('./panel-cards');
 const ready=require('./ready');
 const D=require('discord.js'),store=require('./store'),sharp=require('sharp'),{randomUUID}=require('node:crypto');
 const fs=require('node:fs'),path=require('node:path');
@@ -283,7 +285,11 @@ async function refresh(g,c){if(!c.rankMessage)return;try{const channel=await ch(
 async function deleteCancelledRank(g,c){if(!c.rankMessage)return;try{const channel=await g.channels.fetch(c.rankChannel);if(!channel){c.rankMessage=null;c.rankChannel=null;store.save();return;}if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de ranking inválido.');const m=await channel.messages.fetch(c.rankMessage);if(m.author.id!==g.client.user.id)throw Error('Mensagem do ranking não pertence ao bot.');await m.delete();}catch(e){if(Number(e.code)!==10008&&Number(e.code)!==10003)throw e;}c.rankMessage=null;c.rankChannel=null;store.save();}
 async function log(g,s,c,r){
  if(s.settings.logs)try{const channel=await ch(g,s.settings.logs);if(channel.permissionsFor(g.roles.everyone)?.has(P.ViewChannel))throw Error('O canal de registros deixou de ser privado.');await channel.send(pointLog(g,c,r));}catch(e){console.warn('[Nero logs]',e.message);}
- if(s.settings.dm!==false)for(const id of r.ids){try{const u=await g.client.users.fetch(id);await u.send(pointDM(g,c,r,id));}catch(e){console.warn('[Nero PV]',e.message);}}
+ if(s.settings.dm!==false)for(const id of r.ids){try{const u=await g.client.users.fetch(id);await sendDM(u,g,pointDM(g,c,r,id),{
+  title:'Pontuação individual',status:r.delta>0?'Pontos recebidos':'Pontos removidos',tone:r.delta>0?'green':'amber',
+  fields:[['Competição',eventName(c)],['Anterior',fmt(r.totals[id]-r.delta)+' pts'],['Alteração',signed(r.delta)],
+   ['Atual',fmt(r.totals[id])+' pts'],['Motivo',r.reason],['Responsável',r.actor],['Data',dmCards.date(r.at)],['Registro',r.id]]
+ });}catch(e){console.warn('[Nero PV]',e.message);}}
 }
 async function sweep(g,s){
  if(locks.has(g.id))return;locks.add(g.id);try{
