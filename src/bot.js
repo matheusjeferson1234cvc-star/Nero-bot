@@ -783,8 +783,8 @@ client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(
 client.on(Events.GuildUpdate,async(_oldGuild,guild)=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));});
 client.on(Events.InteractionCreate,async i=>{
  try{
-  if(i.isButton()&&/^(dm|dj):/.test(i.customId))return handleDM(i);
-  if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return neroModules.handleRating(i);
+  if(i.isButton()&&/^(dm|dj):/.test(i.customId))return await handleDM(i);
+  if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return await neroModules.handleRating(i);
   if(!i.inGuild())return;
   if(await errorMonitor.handle(i))return;
   if(await music.handle(i,client))return;
@@ -793,8 +793,8 @@ client.on(Events.InteractionCreate,async i=>{
   if(await metas.handle(i,client))return;
   if(await competitions.handle(i))return;
   if(await exams.handle(i))return;
-  if(i.isChatInputCommand()&&['lock','unlock'].includes(i.commandName))return handleChannelLock(i);
-  if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
+  if(i.isChatInputCommand()&&['lock','unlock'].includes(i.commandName))return await handleChannelLock(i);
+  if(i.isChatInputCommand()&&(!commands.some(c=>c.name===i.commandName)||!i.memberPermissions?.has(PermissionFlagsBits.Administrator)))return await i.reply({content:'Comando indisponível ou restrito a administradores.',flags:eph});
   if(await registration.handle(i,client,siteSync))return;
   if(await boletins.handle(i))return;
   if(await hierarchy.handle(i))return;
@@ -804,7 +804,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isChatInputCommand()){
    if(i.commandName==='fiscalizarponto')return showMonitor(i);
    if(!['painelbateponto','paineljustificativas'].includes(i.commandName))return;
-   if(!(await isAdmin(i)))return fail(i,'Somente administradores podem publicar o painel.');
+   if(!(await isAdmin(i)))return await fail(i,'Somente administradores podem publicar o painel.');
    await i.deferReply({flags:eph});const ch=i.options.getChannel('canal')||i.channel;
    if(!ch?.send)throw Error('Canal inválido.');
    const s=setting(i.guild);
@@ -824,9 +824,9 @@ client.on(Events.InteractionCreate,async i=>{
    s.panel.published={channelId:ch.id,messageId:posted.id};store.save();
    return i.editReply({content:`✅ Painel publicado em <#${ch.id}>. Atualizações futuras serão aplicadas automaticamente.`,allowedMentions:ui.mentions});
   }
-  if(i.isButton())return onButton(i);
-  if(i.isAnySelectMenu())return onSelect(i);
-  if(i.isModalSubmit())return onModal(i);
+  if(i.isButton())return await onButton(i);
+  if(i.isAnySelectMenu())return await onSelect(i);
+  if(i.isModalSubmit())return await onModal(i);
  }catch(e){console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',event:i.commandName||i.customId||'interaction'});try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
 });
 client.on(Events.MessageCreate,m=>{music.handleMessage(m,client).catch(e=>console.error('[Nero Music] Erro ao processar !play:',e));recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e));});
