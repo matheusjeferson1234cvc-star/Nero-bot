@@ -402,7 +402,7 @@ function resultModal(action, applicationId) {
 }
 
 function isAdmin(i) {
-  return Boolean(i.memberPermissions?.has(P.Administrator) || i.memberPermissions?.has(P.ManageGuild));
+  return Boolean(i.memberPermissions?.has(P.Administrator));
 }
 function isReviewer(i, s) {
   return isAdmin(i) || Boolean(s.recruiterRoleId && i.member?.roles?.cache?.has(s.recruiterRoleId));
@@ -670,6 +670,10 @@ async function handleResult(i, s, action, appId) {
     await i.reply({ content: 'Ficha indisponível ou você não tem permissão para avaliá-la.', flags: EPHEMERAL });
     return true;
   }
+  if (String(app.userId) === String(i.user.id)) {
+    await i.reply({ content: 'Você não pode avaliar ou aprovar a própria inscrição.', flags: EPHEMERAL });
+    return true;
+  }
   const grade = Number(i.fields.getTextInputValue('grade').replace(',', '.'));
   const observation = i.fields.getTextInputValue('observation').trim();
   if (!Number.isFinite(grade) || grade < 0 || grade > 10) throw new Error('A nota deve ser um número entre 0 e 10.');
@@ -743,7 +747,7 @@ async function handle(i, client) {
   const action = i.customId.slice('recruit:'.length);
 
   if (action === 'settings') {
-    if (!isReviewer(i, s)) {
+    if (!isAdmin(i)) {
       await i.reply({ content: 'Acesso restrito à equipe de recrutamento.', flags: EPHEMERAL });
       return true;
     }
@@ -752,19 +756,19 @@ async function handle(i, client) {
   }
 
   if (action === 'status') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     await updateView(i, statusView(s));
     return true;
   }
 
   if (action === 'define') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     await updateView(i, defineSettings(s));
     return true;
   }
 
   if (action === 'toggle') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     s.open = !s.open;
     saveSettings(s, i.guildId, client);
     await updateView(i, settingsMenu(s));
@@ -772,7 +776,7 @@ async function handle(i, client) {
   }
 
   if (action === 'imageToggle') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     s.requireImage = !s.requireImage;
     saveSettings(s, i.guildId, client);
     await updateView(i, defineSettings(s, 'roles'));
@@ -780,19 +784,19 @@ async function handle(i, client) {
   }
 
   if (action === 'questions') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     await updateView(i, questionsView(s, 0));
     return true;
   }
 
   if (action.startsWith('qpage:') && i.isButton()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     await updateView(i, questionsView(s, Number(action.split(':')[1]) || 0));
     return true;
   }
 
   if (action.startsWith('qselect:') && i.isStringSelectMenu()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const index = Number(i.values[0]);
     if (!Number.isInteger(index) || index < 0 || index >= s.questions.length) throw new Error('Pergunta selecionada inválida.');
     await updateView(i, questionActionsView(s, index));
@@ -800,7 +804,7 @@ async function handle(i, client) {
   }
 
   if (action.startsWith('qedit:') && i.isButton()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const index = Number(action.split(':')[1]);
     if (!Number.isInteger(index) || !s.questions[index]) throw new Error('Pergunta não encontrada.');
     await i.showModal(questionEditModal(index, s.questions[index]));
@@ -808,7 +812,7 @@ async function handle(i, client) {
   }
 
   if (action.startsWith('qeditSubmit:') && i.isModalSubmit()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const index = Number(action.split(':')[1]);
     const question = i.fields.getTextInputValue('question').trim();
     if (!Number.isInteger(index) || index < 0 || index >= s.questions.length) throw new Error('Pergunta não encontrada.');
@@ -820,7 +824,7 @@ async function handle(i, client) {
   }
 
   if (action.startsWith('qremove:') && i.isButton()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const index = Number(action.split(':')[1]);
     if (!Number.isInteger(index) || index < 0 || index >= s.questions.length) throw new Error('Pergunta não encontrada.');
     if (s.questions.length <= 1) throw new Error('É necessário manter pelo menos uma pergunta.');
@@ -831,7 +835,7 @@ async function handle(i, client) {
   }
 
   if ((action.startsWith('qup:') || action.startsWith('qdown:')) && i.isButton()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const index = Number(action.split(':')[1]), delta = action.startsWith('qup:') ? -1 : 1, next = index + delta;
     if (!Number.isInteger(index) || index < 0 || index >= s.questions.length || next < 0 || next >= s.questions.length) throw new Error('Movimento de pergunta inválido.');
     [s.questions[index], s.questions[next]] = [s.questions[next], s.questions[index]];
@@ -841,7 +845,7 @@ async function handle(i, client) {
   }
 
   if (action === 'qadd') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     if (s.questions.length >= MAX_QUESTIONS) {
       await i.reply({ content: 'O limite de 30 perguntas foi atingido.', flags: EPHEMERAL });
       return true;
@@ -851,7 +855,7 @@ async function handle(i, client) {
   }
 
   if (action === 'qremoveLast') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     if (s.questions.length <= 1) throw new Error('É necessário manter pelo menos uma pergunta.');
     const removed = s.questions.pop();
     saveSettings(s, i.guildId, client);
@@ -860,13 +864,13 @@ async function handle(i, client) {
   }
 
   if (action === 'banner') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     await i.showModal(bannerModal());
     return true;
   }
 
   if (action === 'bannerSubmit' && i.isModalSubmit()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const image = i.fields.getUploadedFiles('bannerFile', true)?.first();
     if (!image) throw new Error('Anexe uma imagem para continuar.');
     if (image.contentType && !image.contentType.startsWith('image/')) throw new Error('O banner precisa ser uma imagem.');
@@ -879,7 +883,7 @@ async function handle(i, client) {
   }
 
   if (action === 'bannerDefault') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     s.bannerUrl = null;
     saveSettings(s, i.guildId, client);
     await updateView(i, bannerView(s, '✅ Banner padrão restaurado.'));
@@ -887,7 +891,7 @@ async function handle(i, client) {
   }
 
   if (action === 'qaddSubmit' && i.isModalSubmit()) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const question = i.fields.getTextInputValue('question').trim();
     if (question.length < 5) throw new Error('A pergunta precisa ter pelo menos 5 caracteres.');
     if (s.questions.length >= MAX_QUESTIONS) throw new Error('O limite de 30 perguntas foi atingido.');
@@ -900,13 +904,13 @@ async function handle(i, client) {
   }
 
   if (action === 'define:channels' || action === 'define:roles') {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     await updateView(i, defineSettings(s, action === 'define:roles' ? 'roles' : 'channels'));
     return true;
   }
 
   if (action.startsWith('pick:') && (i.isChannelSelectMenu() || i.isRoleSelectMenu())) {
-    if (!isReviewer(i, s)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
+    if (!isAdmin(i)) return i.reply({ content: 'Acesso restrito.', flags: EPHEMERAL }).then(() => true);
     const target = action.slice('pick:'.length);
     const selectedId = i.values[0] || null;
 
