@@ -68,3 +68,16 @@ test('PVs paralelos isolam os dados e suportam falhas no meio da fila',async()=>
   else assert.ok(x.files[0].description.startsWith('Pessoa'+i+'\n'));
  });
 });
+
+test('comprovante desenha letras distintas mesmo sem fontes do sistema',async()=>{
+ async function largura(name) {
+  const png=await image.render({...model,name,guild:'São Paulo'});
+  const pixels=await sharp(png).extract({left:258,top:68,width:575,height:46}).greyscale().raw().toBuffer();
+  let last=-1;
+  pixels.forEach((v,i)=>{if(v<100)last=Math.max(last,i%575);});
+  return last+1;
+ }
+ const narrow=await largura('IIIIIIII');
+ assert.ok(narrow>40);
+ assert.ok(await largura('WWWWWWWW')>2*narrow);
+});

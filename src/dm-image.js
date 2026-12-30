@@ -2,7 +2,6 @@
 // Mesmo módulo nos dois serviços. Nenhum dado de membro é gravado em disco.
 const colors = {green:'#087554', red:'#b4233c', amber:'#965706', blue:'#2459ad'};
 const clean = value => String(value ?? '').replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu,' ').replace(/\s+/g,' ').trim();
-const escape = value => value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const date = new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
 
 async function portrait(sharp,url,size) {
@@ -30,7 +29,53 @@ async function portrait(sharp,url,size) {
  } catch { return null; }
 }
 
-// Pango mede o texto com a fonte instalada e quebra inclusive palavras sem espaços.
+// O servidor pode não ter fontes. Desenhar os glifos evita depender do Pango.
+const fonts = new Map();
+function fontFor(weight, subset) {
+ const file = require.resolve('@fontsource/noto-sans/files/noto-sans-'+subset+'-'+weight+'-normal.woff');
+ if (!fonts.has(file)) {
+  const b = require('node:fs').readFileSync(file);
+  fonts.set(file, require('opentype.js').parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)));
+ }
+ return fonts.get(file);
+}
+
+function lettering(text,width,size,weight,fill) {
+ const latin = fontFor(weight,'latin');
+ let x=0, y=size;
+ const paths=[];
+ for (const word of text.normalize('NFC').split(' ')) {
+  const letters=Array.from(word,ch=>{
+   if (/^[\uFE0E\uFE0F\u200D]$/u.test(ch)) return null;
+   let font=latin;
+   for (const subset of ['latin-ext','cyrillic','greek']) {
+    if (font.charToGlyphIndex(ch)) break;
+    font=fontFor(weight,subset);
+   }
+   if (!font.charToGlyphIndex(ch)) {
+    if (/[\p{L}\p{N}]/u.test(ch)) throw Error('Usar mensagem original para este alfabeto');
+    return null;
+   }
+   const glyph=font.charToGlyph(ch);
+   return {glyph,advance:glyph.advanceWidth*size/font.unitsPerEm};
+  }).filter(Boolean);
+  if (!letters.length) continue;
+  const space=x ? size*0.26 : 0;
+  if (x && x+space+letters.reduce((w,l)=>w+l.advance,0)>width) {
+   x=0; y+=size+7;
+  } else x+=space;
+  for (const {glyph,advance} of letters) {
+   if (x+advance>width) { x=0; y+=size+7; }
+   paths.push(glyph.getPath(x,y,size).toPathData(2));
+   x+=advance;
+  }
+ }
+ if (!paths.length) throw Error('Campo sem caracteres disponíveis na fonte');
+ const height=Math.ceil(y+size*0.28);
+ const input=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><path fill="${fill}" d="${paths.join(' ')}"/></svg>`);
+ return {input,height};
+}
+
 async function draw({name,guild,avatar,icon,title,status,tone,fields}) {
  const sharp = require('sharp');
  const color = Object.hasOwn(colors,tone) ? colors[tone] : colors.blue;
@@ -39,20 +84,18 @@ async function draw({name,guild,avatar,icon,title,status,tone,fields}) {
  async function label(value,left,top,width,size,fill='#19283b',bold=true,maxHeight=Infinity) {
   const text = clean(value) || '—';
   if (text.length > 2400) throw Error('Texto extenso demais para o comprovante');
-  const options = {text:'<span foreground="'+fill+'">'+escape(text)+'</span>',font:'DejaVu Sans '+(bold?'Bold ':'')+size,
-   width,wrap:'word-char',spacing:7,rgba:true};
-  const {data,info} = await sharp({text:options}).png().toBuffer({resolveWithObject:true});
-  if (info.height > maxHeight && size>18) return label(value,left,top,width,size-3,fill,bold,maxHeight);
-  if (info.height > maxHeight || info.width > width + 4) throw Error('Campo fora da área de impressão');
-  layers.push({input:data,left,top});
-  return top + info.height;
+  const {input,height}=lettering(text,width,size,bold?700:400,fill);
+  if (height > maxHeight && size>18) return label(value,left,top,width,size-3,fill,bold,maxHeight);
+  if (height > maxHeight || top+height>3800) throw Error('Campo fora da área de impressão');
+  layers.push({input,left,top});
+  return top + height;
  }
  const [photo,logo] = await Promise.all([portrait(sharp,avatar,152),portrait(sharp,icon,48)]);
  const display = clean(name) || 'Membro';
  layers.push({input:svg('<circle cx="145" cy="144" r="76" fill="#203850"/>'),left:0,top:0});
  if (photo) layers.push({input:photo,left:69,top:68});
  else {
-  const initials = display.match(/\b[\p{L}\d]/gu)?.slice(0,2).join('').toUpperCase() || 'N';
+  const initials = display.match(/(?<!\S)[\p{L}\d]/gu)?.slice(0,2).join('').toUpperCase() || 'N';
   await label(initials,initials.length===1?126:109,124,100,48,'#ffffff');
  }
  if (logo) layers.push({input:logo,left:184,top:179});

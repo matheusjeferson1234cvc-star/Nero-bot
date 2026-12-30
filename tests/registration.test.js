@@ -24,3 +24,31 @@ test('Registro retorna lista vazia quando nenhum cargo foi configurado',()=>{
  assert.deepEqual(approvedRoleIds({approvedRoleIds:[]}),[]);
  assert.deepEqual(approvedRoleIds({}),[]);
 });
+
+test('Registre-se abre o formulário e encerra o roteamento mesmo sem retorno do Discord',async t=>{
+ const {handle}=require('../src/registration');
+ t.mock.method(require('../src/store'),'get',()=>({}));
+ const modals=[];
+ const i={
+  customId:'nero-reg:apply',guild:{id:roleA},user:{id:roleB},
+  isChatInputCommand:()=>false,isButton:()=>true,
+  async showModal(modal){modals.push(modal.toJSON().custom_id);}
+ };
+ assert.equal(await handle(i),true);
+ assert.deepEqual(modals,['nero-reg:submit']);
+ assert.equal(await handle({...i,customId:'outro:botao'}),false);
+});
+
+test('Registro fechado responde uma única vez e consome o clique',async t=>{
+ const {handle}=require('../src/registration');
+ t.mock.method(require('../src/store'),'get',()=>({registration:{settings:{enabled:false}}}));
+ const replies=[];
+ const i={
+  customId:'nero-reg:apply',guild:{id:roleA},user:{id:roleB},
+  isChatInputCommand:()=>false,isButton:()=>true,
+  async reply(payload){replies.push(payload.content);}
+ };
+ assert.equal(await handle(i),true);
+ assert.equal(replies.length,1);
+ assert.match(replies[0],/fechadas/);
+});

@@ -118,6 +118,10 @@ function registrationModal(){
 }
 const processing=new Set();
 async function handle(i,client,siteSync){
+ // showModal pode resolver sem valor. Só false libera a interação para outros módulos.
+ return (await dispatchRegistration(i,client,siteSync))!==false;
+}
+async function dispatchRegistration(i,client,siteSync){
  const [,action,id]=i.customId?.split(':')||[];
  if(!i.guild||!i.customId?.startsWith('nero-reg:')||!['submit','approve','reject'].includes(action))
   return processInteraction(i,client,siteSync);
