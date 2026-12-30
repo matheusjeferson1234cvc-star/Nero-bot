@@ -40,3 +40,22 @@ test('contagens agregadas e canais ausentes, sem dados pessoais',()=>{
  const line=s.lines.join(' ');
  assert.match(line,/Metas \*\*1/);assert.match(line,/Fechado · Registro/);assert.doesNotMatch(line,/privado|Música|Ponto/);
 });
+test('exemplo real só no PV do proprietário, sem repetir nem marcar falha como envio',async()=>{
+ const client=interaction().client;
+ const g={...guild,memberCount:57,members:{fetch:async()=>{throw Error('sem acesso')}}};
+ client.guilds.cache.set(id,g);
+ client.fetchInvite=async()=>({guild:{id}});
+ await assert.rejects(dir.sendExample(client));
+ const deliveries=[];
+ g.members.fetch=async recipient=>({id:recipient,user:{bot:false},send:async payload=>{
+  assert.equal(recipient,owner);
+  deliveries.push(payload);
+  return {id:'sent'};
+ }});
+ assert.equal(await dir.sendExample(client),true);
+ assert.equal(await dir.sendExample(client),false);
+ assert.equal(deliveries.length,1);
+ assert.equal(deliveries[0].flags,32768);
+ assert.match(JSON.stringify(deliveries),/57 membros/);
+ assert.match(JSON.stringify(deliveries),/SWTnKfXJ8R/);
+});

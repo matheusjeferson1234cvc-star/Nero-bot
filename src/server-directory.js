@@ -64,12 +64,12 @@ function invite(g){
  const url=String(process.env.NERO_SUPPORT_URL||'').trim();
  if(official(g.id)&&/^https:\/\/(discord\.gg\/|discord\.com\/invite\/)[\w-]+$/.test(url))return url;
 }
-function card(g,now){
+function card(g,now,url=invite(g)){
  const name=(g.name||'').replace(/[\x00-\x1f@<>*_~`|[\]\\#]/g,' ').trim()||g.id;
  const title='### '+name+'\n-# '+g.id+'  •  '+(g.memberCount??'—')+' membros';
  if(!g.available)return {type:17,accent_color:0xe5ab40,components:[text(title+'\nServidor indisponível')]};
  const {lines,warning}=summarize(g,store.peek(g.id)||{},now);
- const url=invite(g);
+
  const header=text(title);
  const icon=g.iconURL?.({size:128});
  const components=[icon?{type:9,components:[header],accessory:{type:11,media:{url:icon}}}:header,
@@ -92,13 +92,7 @@ async function handle(i){
  if(!slash&&!match)return false;
  const deny=async()=>{await i.reply(privateReply('Consulta exclusiva do proprietário do NERO.'));return true;};
  if(!official(i.guildId))return deny();
- const app=i.client.application;
- let owner=String(process.env.BOT_OWNER_DISCORD_ID||'').trim();
- if(!owner){
-  const account=app.owner||(await app.fetch().catch(()=>null))?.owner;
-  owner=account?.ownerId||account?.id;
- }
- if(!/^\d{17,20}$/.test(owner||'')||owner!==i.user.id)return deny();
+ if(await ownerId(i.client.application)!==i.user.id)return deny();
  const guilds=[...i.client.guilds.cache.values()].sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR')||a.id.localeCompare(b.id));
  let page=slash?0:Number(match[1]);
  const query=slash&&i.options.getString('buscar')?.trim().toLowerCase();
@@ -112,4 +106,40 @@ async function handle(i){
  else await i.update(body);
  return true;
 }
-module.exports={handle,render,observe,count,summarize,invite};
+async function ownerId(app){
+ const configured=String(process.env.BOT_OWNER_DISCORD_ID||'').trim();
+ if(configured)return /^\d{17,20}$/.test(configured)?configured:null;
+ const account=app.owner||(await app.fetch().catch(()=>null))?.owner;
+ const id=account?.ownerId||account?.id;
+ return /^\d{17,20}$/.test(id||'')?id:null;
+}
+
+// Envio único para o proprietário, sem publicar nos canais dos servidores.
+async function sendExample(client){
+ const id=String(process.env.NERO_OFFICIAL_GUILD_ID||'').trim();
+ if(!official(id))return false;
+ const guild=client.guilds.cache.get(id);
+ if(!guild?.available||store.peek(id)?.directoryExampleV1)return false;
+ const owner=await ownerId(client.application);
+ if(!owner)return false;
+ const member=await guild.members.fetch(owner);
+ if(member.id!==owner||member.user.bot)return false;
+ let link=invite(guild);
+ if(!link){
+  const support=await client.fetchInvite('SWTnKfXJ8R').catch(()=>null);
+  if(support?.guild?.id===id)link='https://discord.gg/SWTnKfXJ8R';
+ }
+ const now=Date.now();
+ const message=await member.send({
+  flags:v2,allowedMentions:{parse:[]},nonce:'nero-dir-'+owner.slice(-16),enforceNonce:true,
+  components:[
+   text('## NERO • '+client.guilds.cache.size+' servidores conectados\n-# Servidor oficial • Uso registrado nos últimos 7 dias'),
+   card(guild,now,link),
+   text('Use **/servidores** no servidor oficial para consultar a lista completa.\n-# Dados disponíveis em <t:'+Math.floor(now/1000)+':f> • Metas e Música contam a partir da atualização.')
+  ]
+ });
+ store.get(id).directoryExampleV1=message.id;
+ store.save();
+ return true;
+}
+module.exports={sendExample,handle,render,observe,count,summarize,invite};
