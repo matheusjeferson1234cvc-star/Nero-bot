@@ -153,10 +153,14 @@ function ticketPolicy({userId,guildOwnerId,ticketOwnerId,assigneeId,memberRoleId
 async function staff(i,t){
  if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)return true;
  const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
- return Boolean(member&&ticketPolicy({
+ if(!member)return false;
+ const m=state(store.get(i.guildId));
+ const responsibleRoleIds=config(m.panels.support).responsibleRoleIds||[];
+ return ticketPolicy({
   userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,
-  memberRoleIds:[...member.roles.cache.keys()],ticketRoleIds:[...new Set([...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...(config(m.panels.support).responsibleRoleIds||[])])]
- }).canClaim);
+  memberRoleIds:[...member.roles.cache.keys()],
+  ticketRoleIds:[...new Set([...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...responsibleRoleIds])]
+ }).canClaim;
 }
 async function mayClose(i,t,cfg){
  if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,ticketOwnerId:t.owner,assigneeId:t.assignee}).canClose)return true;
