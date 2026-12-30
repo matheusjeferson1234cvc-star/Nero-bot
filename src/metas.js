@@ -2,7 +2,7 @@
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
  ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder,FileUploadBuilder,LabelBuilder,StringSelectMenuBuilder,
- ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,RoleSelectMenuBuilder,ChannelSelectMenuBuilder,SectionBuilder,ThumbnailBuilder,
+ ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,RoleSelectMenuBuilder,UserSelectMenuBuilder,ChannelSelectMenuBuilder,SectionBuilder,ThumbnailBuilder,
  MediaGalleryBuilder,MediaGalleryItemBuilder,MessageFlags,ChannelType
 }=require('discord.js');
 const path=require('node:path');
@@ -119,29 +119,32 @@ function registerModal(config={}){
  );
 }
 const draftKey=i=>i.guildId+':'+i.user.id;
-function settingsModal(){
- const m=new ModalBuilder().setCustomId('metas:banner').setTitle('Banner do painel');
+function settingsModal(kind='banner'){
+ const gif=kind==='gif';
+ const m=new ModalBuilder().setCustomId('metas:image:'+kind).setTitle(gif?'GIF do painel':'Banner do painel');
  const upload=new FileUploadBuilder().setCustomId('bannerFile').setMinValues(0).setMaxValues(1).setRequired(false);
  const reset=new TextInputBuilder().setCustomId('reset').setStyle(TextInputStyle.Short).setMaxLength(20).setRequired(false);
  return m.addLabelComponents(
-  new LabelBuilder().setLabel('Anexar novo banner GIF').setDescription('Envie o GIF diretamente aqui. Máximo 6 MB.').setFileUploadComponent(upload),
+  new LabelBuilder().setLabel(gif?'Anexar GIF animado':'Anexar banner').setDescription(gif?'Envie GIF animado. Máximo 6 MB.':'Envie PNG, JPG, WEBP ou GIF. Máximo 6 MB.').setFileUploadComponent(upload),
   new LabelBuilder().setLabel('Restaurar padrão (opcional)').setTextInputComponent(reset)
  );
 }
-async function uploadMetasBanner(i,attachment){
+async function uploadMetasImage(i,attachment,kind='banner'){
  if(!attachment)return null;
- if(attachment.size>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');
- if(attachment.contentType&&attachment.contentType.toLowerCase()!=='image/gif')throw Error('Anexe um arquivo GIF válido.');
+ if(attachment.size>6*1024*1024)throw Error('A imagem deve ter no máximo 6 MB.');
+ const mime=String(attachment.contentType||'').toLowerCase().split(';')[0];
+ const allowed=kind==='gif'?['image/gif']:['image/png','image/jpeg','image/webp','image/gif'];
+ if(mime&&!allowed.includes(mime))throw Error(kind==='gif'?'Anexe um GIF válido.':'Anexe PNG, JPG, WEBP ou GIF.');
  const downloaded=await fetch(attachment.url,{signal:AbortSignal.timeout(20000)});
- if(!downloaded.ok)throw Error('Falha ao baixar GIF do Discord (HTTP '+downloaded.status+').');
+ if(!downloaded.ok)throw Error('Falha ao baixar imagem do Discord (HTTP '+downloaded.status+').');
  const bytes=Buffer.from(await downloaded.arrayBuffer());
- if(!bytes.length||bytes.length>6*1024*1024||!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido de até 6 MB.');
- const base=apiBase(centralApiUrl());
- const secret=String(process.env.BOT_SYNC_SECRET||'').trim();
- if(!base||!secret)throw Error('A conexão de armazenamento do banner não está configurada no bot.');
- const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'metas-banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose:'metas'}),signal:AbortSignal.timeout(30000)});
+ if(!bytes.length||bytes.length>6*1024*1024)throw Error('O arquivo anexado está vazio ou ultrapassa 6 MB.');
+ if(kind==='gif'&&!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido.');
+ const base=apiBase(centralApiUrl()),secret=String(process.env.BOT_SYNC_SECRET||'').trim();
+ if(!base||!secret)throw Error('A conexão de armazenamento das imagens não está configurada no bot.');
+ const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||('metas-'+kind),mimeType:mime||'image/gif',data:bytes.toString('base64'),purpose:'metas'}),signal:AbortSignal.timeout(30000)});
  const result=await response.json().catch(()=>({}));
- if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar o GIF (HTTP '+response.status+').');
+ if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar a imagem (HTTP '+response.status+').');
  return result.url;
 }
 function settingsPayload(config){
