@@ -19,10 +19,11 @@ test('contagens agregadas e canais ausentes, sem dados pessoais',()=>{
  const line=s.lines.join(' ');
  assert.match(line,/Metas \*\*1/);assert.match(line,/Fechado · Registro/);assert.doesNotMatch(line,/privado|Música|Ponto/);
 });
+let nextChannel=0;
 function setup(){
  const messages=new Map();
  const rules=new Map([[id,{id,deny:new Set([1024n]),allow:new Set()}]]);
- const channel={id:'channel',guildId:id,type:0,permissionOverwrites:{cache:rules},
+ const channel={guild:{roles:{everyone:{}},members:{cache:new Map()}},permissionsFor:()=>new Set([1024n]),id:'channel'+(++nextChannel),guildId:id,type:0,permissionOverwrites:{cache:rules},
   async send(body){const key='msg'+messages.size;messages.set(key,body);return {id:key}},
   messages:{async edit(key,body){assert.ok(messages.has(key));messages.set(key,body)}}};
  const cache=new Map(Array.from({length:27},(_,k)=>[String(k),{...guild,id:String(k),name:'Servidor '+k,iconURL:()=> 'https://cdn.discordapp.com/icon.png',vanityURLCode:'link'+k}]));
@@ -69,4 +70,51 @@ test('convite público do widget e fallback de membro',async()=>{
  assert.equal(await dir.publicLink(g),null);
  const b=dir.render([g],new Map())[0];
  assert.equal(b.components[1].components.at(-1).components[0].url,'https://discord.com/channels/'+id);
+});
+function withRoles(){
+ const ctx=setup();
+ const {i,rules}=ctx;
+ rules.set('cargo',{id:'cargo',allow:new Set([1024n])});
+ const members=i.channel.guild.members.cache;
+ for(const member of [owner,'bot','admin','outro']){
+  members.set(member,{id:member,permissions:new Set(member==='admin'?[8n]:[])});
+ }
+ i.channel.guild.memberCount=members.size;
+ i.channel.permissionsFor=m=>new Set(m.id==='outro'?[]:[1024n]);
+ return ctx;
+}
+test('aceita cargo privado, exceção individual e administrador, ignorando canal antigo',async()=>{
+ const {i,messages}=withRoles();
+ const fresh=i.channel;
+ i.guild.channels.fetch=async()=>fresh;
+ i.channel={type:0,guildId:id};
+ await dir.handle(i);
+ assert.equal(messages.size,6);
+});
+test('identifica acesso efetivo extra sem publicar',async()=>{
+ const {i,messages}=withRoles();
+ i.channel.permissionsFor=()=>new Set([1024n]);
+ await dir.handle(i);
+ assert.match(i.response.content,/<@outro>/);
+ assert.equal(messages.size,0);
+});
+test('completa o cache de membros antes de autorizar',async()=>{
+ const {i,messages}=withRoles();
+ const guild=i.channel.guild;
+ const member=guild.members.cache.get('outro');
+ guild.members.cache.delete('outro');
+ i.guild.members={fetch:async()=>guild.members.cache.set('outro',member)};
+ await dir.handle(i);
+ assert.equal(messages.size,6);
+});
+test('revalida acesso se a permissão mudar durante a consulta',async()=>{
+ const {i,messages}=withRoles();
+ let calls=0;
+ i.guild.channels.fetch=async()=>{
+  if(++calls===2)i.channel.permissionsFor=()=>new Set([1024n]);
+  return i.channel;
+ };
+ await dir.handle(i);
+ assert.equal(messages.size,0);
+ assert.match(i.response.content,/outro/);
 });

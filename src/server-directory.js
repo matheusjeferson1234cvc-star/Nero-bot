@@ -111,18 +111,45 @@ function render(guilds,links,now=Date.now()){
  return batches;
 }
 
-function privateChannel(ch,guildId,owner,bot){
- if(ch?.guildId!==guildId||ch.type!==0)return false;
+const view=1024n;
+const admin=8n;
+const incomplete='Não consegui confirmar quem pode ver este canal. Tente /servidores novamente em instantes.';
+function checkChannel(ch,guildId,owner,bot){
+ if(ch?.guildId!==guildId||ch.type!==0)return 'Use /servidores em um canal de texto do servidor oficial.';
  const rules=ch.permissionOverwrites.cache;
- const view=1024n;
- if(!rules.get(guildId)?.deny.has(view))return false;
- for(const rule of rules.values()){
-  if(rule.allow.has(view)&&rule.id!==owner&&rule.id!==bot)return false;
+ const everyone=rules.get(guildId);
+ if(everyone?.allow.has(view,false)||(!everyone?.deny.has(view,false)&&ch.permissionsFor(ch.guild.roles.everyone)?.has(view)!==false)){
+  return 'O cargo @everyone pode ver o canal. Negue Ver canal para @everyone antes de publicar.';
  }
- return true;
+ // Sem outra permissão explícita, a negação de @everyone já cobre os cargos comuns.
+ const extra=[...rules.values()].some(r=>r.id!==owner&&r.id!==bot&&r.allow.has(view,false));
+ if(!extra&&everyone?.deny.has(view,false))return null;
+ const guild=ch.guild;
+ const members=guild?.members?.cache;
+ if(!members||!guild.memberCount||members.size!==guild.memberCount)return incomplete;
+ for(const m of members.values()){
+  if(m.id===owner||m.id===bot||m.id===guild.ownerId||m.permissions.has(admin))continue;
+  const effective=ch.permissionsFor(m);
+  if(!effective)return incomplete;
+  if(effective.has(view)){
+   return 'Canal privado, mas <@'+m.id+'> também pode ver a lista. Confira Ver canal nos cargos e nas permissões individuais dessa conta.';
+  }
+ }
+ return null;
+}
+function privateChannel(ch,guildId,owner,bot){
+ return !checkChannel(ch,guildId,owner,bot);
 }
 
 async function publish(i,owner){
+ const fresh=()=>i.guild.channels.fetch(i.channelId,{force:true});
+ let ch=await fresh();
+ const check=()=>checkChannel(ch,i.guildId,owner,i.client.user.id);
+ if(check()===incomplete){
+  try{await i.guild.members.fetch({time:30000});}catch{return incomplete;}
+ }
+ const problem=check();
+ if(problem)return problem;
  const guilds=[...i.client.guilds.cache.values()].sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR')||a.id.localeCompare(b.id));
  if(!guilds.length)return 'Nenhum servidor disponível.';
  const links=new Map();
@@ -130,14 +157,13 @@ async function publish(i,owner){
   await Promise.all(guilds.slice(k,k+4).map(async g=>links.set(g.id,await publicLink(g))));
  }
  const batches=render(guilds,links);
- const ch=await i.guild.channels.fetch(i.channelId,{force:true});
- const safe=()=>privateChannel(ch,i.guildId,owner,i.client.user.id);
- if(!safe())return 'O canal perdeu a restrição de acesso. Publicação interrompida.';
+ ch=await fresh();
  const root=store.get(i.guildId);
  const saved=root.directoryPosts??={};
  const ids=saved[ch.id]??=[];
  for(const [index,body] of batches.entries()){
-  if(!safe())return 'O canal perdeu a restrição de acesso.';
+  const reason=check();
+  if(reason)return reason;
   if(ids[index]){
    try{await ch.messages.edit(ids[index],body);continue;}
    catch(err){if(err.code!==10008)throw err;}
@@ -147,7 +173,8 @@ async function publish(i,owner){
   store.save();
  }
  while(ids.length>batches.length){
-  if(!safe())return 'O canal perdeu a restrição de acesso.';
+  const reason=check();
+  if(reason)return reason;
   try{await ch.messages.edit(ids.at(-1),{flags:v2,components:[text('-# Fim da lista • Bloco anterior desatualizado.')]});}
   catch(err){if(err.code!==10008)throw err;}
   ids.pop();
@@ -168,10 +195,6 @@ async function handle(i){
  const owner=await ownerId(i.client.application);
  if(!owner||i.user.id!==owner){
   await i.editReply('Consulta exclusiva do proprietário do NERO.');return true;
- }
- if(!privateChannel(i.channel,i.guildId,owner,i.client.user.id)){
-  await i.editReply('Use um canal de texto privado. Negue Ver canal a @everyone e permita apenas a você e ao NERO. Administradores também podem ver canais privados.');
-  return true;
  }
  if(publishing.has(i.guildId)){await i.editReply('A lista já está sendo atualizada.');return true;}
  publishing.add(i.guildId);
