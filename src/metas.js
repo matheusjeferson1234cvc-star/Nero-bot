@@ -31,7 +31,13 @@ async function request(guildId,method='GET',body){
   try{
    const r=await fetch(url,{method,headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});
    const data=await r.json().catch(()=>({}));
-   if(r.ok)return data;
+   if(r.ok){
+    const stats=require('./server-directory');
+    if(data?.config && Object.hasOwn(data.config,'panel'))stats.observe(guildId,data.config.panel);
+    if(method==='POST' && body?.action==='submit')stats.count(guildId,'Metas');
+    if(method==='POST' && body?.action==='panel')stats.observe(guildId,body);
+    return data;
+   }
    if(r.status===409&&method==='POST'&&body?.action==='decision'&&
       (['META_SELF','META_APPROVED','META_REJECTED','META_MISSING'].includes(data.code)||
        (!data.code&&/^(A meta não está pendente ou pertence a você|Meta já analisada ou inexistente)/.test(data.error)))){

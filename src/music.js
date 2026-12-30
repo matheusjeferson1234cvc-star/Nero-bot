@@ -99,6 +99,7 @@ async function playRequest({guild,member,channel,user,query,respond}){
  }
  const tracks=result.loadType==='playlist'?result.tracks:[result.tracks[0]];
  player.queue.add(tracks);
+ require('./server-directory').count(guild.id,'Música');
  if(!player.playing)await player.play();
  const first=tracks[0];
  return respond({embeds:[nowPlayingEmbed(first,user)],components:controls()});
