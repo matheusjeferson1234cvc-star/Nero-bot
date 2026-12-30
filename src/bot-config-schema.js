@@ -51,6 +51,11 @@ function normalize(input){
  c.inviteMinutes=num(input.inviteMinutes,5,60,'Validade do convite');
  const legacyHours=input.requiredHours===undefined?null:num(input.requiredHours,1,24,'Horas obrigatórias');
  c.mandatoryMinutes=input.mandatoryMinutes===undefined?(legacyHours===null?120:legacyHours*60):num(input.mandatoryMinutes,60,720,'Minutos obrigatórios');
+ const auditKeys=['cargos','apelidos','funcoes','canais','permissoes','moderacao','voz','mensagens','servidor'];
+ const audit=input.guildAudit??{};
+ const events=audit.events??auditKeys;
+ if(typeof audit!=='object'||Array.isArray(audit)||!Array.isArray(events)||!events.length||events.some(k=>!auditKeys.includes(k)))throw Error('Selecione os eventos dos logs gerais');
+ c.guildAudit={channelId:id(audit.channelId,'Canal dos logs gerais'),events:auditKeys.filter(k=>events.includes(k))};
  c.serviceRoleId=id(input.serviceRoleId,'Cargo em serviço');c.auditChannelId=id(input.auditChannelId,'Canal de auditoria');
  // O editor antigo chamava o mesmo destino de presenceChannelId.
  c.presenceLogChannelId=id(input.presenceLogChannelId??input.presenceChannelId,'Canal de relatórios de presença');

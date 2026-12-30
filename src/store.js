@@ -17,4 +17,4 @@ function save(){
  if(fs.existsSync(file))try{const old=JSON.parse(fs.readFileSync(file,'utf8'));if(old?.guilds&&typeof old.guilds==='object'&&!Array.isArray(old.guilds))fs.copyFileSync(file,backup);}catch{}
  fs.renameSync(tmp,file);
 }
-module.exports={get,save,paths:{file,backup}};
+module.exports={guildAudit:id=>db.guilds[id]?.settings?.guildAudit,get,save,paths:{file,backup}};

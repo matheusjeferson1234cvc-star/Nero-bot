@@ -44,7 +44,9 @@ const {detectMessageContent}=require('./exam-intents');
 const result=await detectMessageContent(token);
 if(result.enabled)console.log('[Provas] Leitura de mensagens autorizada pelo Discord e solicitada no Gateway.');
 else console.warn('[Provas] Leitura de mensagens indisponível: '+result.reason+'. Confira Message Content Intent no Developer Portal e reinicie.');
-const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildInvites,GatewayIntentBits.GuildMessages,GatewayIntentBits.GuildVoiceStates,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
+const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildModeration,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildInvites,GatewayIntentBits.GuildMessages,GatewayIntentBits.GuildVoiceStates,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
+const guildAudit=require('./guild-audit');
+guildAudit.install(client);
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
@@ -815,6 +817,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return await neroModules.handleRating(i);
   if(!i.inGuild())return;
   if(await errorMonitor.handle(i) || i.replied || i.deferred)return;
+  if(await guildAudit.handle(i))return;
   if(await music.handle(i,client) || i.replied || i.deferred)return;
   if(await officialStatus.handle(i) || i.replied || i.deferred)return;
   if(await recruitment.handle(i,client) || i.replied || i.deferred)return;

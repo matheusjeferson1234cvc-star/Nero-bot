@@ -3,7 +3,7 @@ const {Events,SlashCommandBuilder,PermissionFlagsBits,MessageFlags,EmbedBuilder,
 const store=require('./store'),{normalizeWelcome}=require('./bot-config-schema');
 const D=require('discord.js');
 const fs=require('node:fs/promises'),path=require('node:path'),sharp=require('sharp');
-const command=new SlashCommandBuilder().setName('boasvindas').setDescription('Abrir configuração de entrada e saída V2').setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
+const command=new SlashCommandBuilder().setName('boasvindas').setDescription('Configurar entrada, saída, convites, boosts e Log Geral').setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 function render(template,member,kind,extra={}){
  const clean=x=>String(x??'').replaceAll('@','@\u200b');
  const values={membro:'<@'+member.id+'>',nome:clean(member.user.username),servidor:clean(member.guild.name),total:String(member.guild.memberCount),convidador:extra.convidador||'Não identificado',codigo:extra.codigo||'desconhecido',usos:String(extra.usos??'—'),boosts:String(extra.boosts??member.guild.premiumSubscriptionCount??0)};
@@ -123,9 +123,10 @@ function panel(g,kind){
  const cfg=normalizeWelcome(g.settings.welcome),c=new D.ContainerBuilder().setAccentColor(0xdc2626);
  c.addTextDisplayComponents(text('## 👋 NERO | BOAS-VINDAS E SAÍDA V2'));
  if(!kind){
-  c.addTextDisplayComponents(text('Escolha o sistema para configurar.\n👋 Entrada: '+(cfg.join.enabled?'Ativa':'Desativada')+'\n🚪 Saída: '+(cfg.leave.enabled?'Ativa':'Desativada')+'\n🔎 Convites: '+(cfg.invites.enabled?'Ativos':'Desativados')+'\n💎 Boost: '+(cfg.boost.enabled?'Ativo':'Desativado')));
+  c.addTextDisplayComponents(text('Escolha o sistema para configurar.\n👋 Entrada: '+(cfg.join.enabled?'Ativa':'Desativada')+'\n🚪 Saída: '+(cfg.leave.enabled?'Ativa':'Desativada')+'\n🔎 Convites: '+(cfg.invites.enabled?'Ativos':'Desativados')+'\n💎 Boost: '+(cfg.boost.enabled?'Ativo':'Desativado')+'\n🛡️ Log Geral: '+(g.settings.guildAudit?.channelId?'Configurado':'Desativado')));
   c.addActionRowComponents(row(button('open:join','Boas-vindas','👋'),button('open:leave','Saída','🚪')));
   c.addActionRowComponents(row(button('open:invites','Convites','🔎'),button('open:boost','Boosts','💎')));
+  c.addActionRowComponents(row(button('open:audit','Log Geral','🛡️',D.ButtonStyle.Primary)));
  }else if(kind==='invites'||kind==='boost'){
   const v=cfg[kind],isBoost=kind==='boost';
   c.addTextDisplayComponents(text((isBoost?'### 💎 CENTRAL DE BOOSTS':'### 🔎 CENTRAL DE CONVITES')+'\n'+(isBoost?'Agradeça automaticamente quem impulsionar o servidor.':'Registre quem convidou cada novo membro e acompanhe o código utilizado.')+'\n\n**Status:** '+(v.enabled?'🟢 Ativo':'⚪ Desativado')+(isBoost?'\n**Canal de agradecimento:** ':'\n**Canal de registro:** ')+(isBoost?(v.channelId?'<#'+v.channelId+'>':'Não configurado'):(v.logChannelId?'<#'+v.logChannelId+'>':'Não configurado'))+(isBoost?'\n**Canal de logs:** '+(v.logChannelId?'<#'+v.logChannelId+'>':'Não configurado'):'')+'\n**Mensagem:** Personalizável\n**Variáveis:** '+(isBoost?'{membro}, {servidor}, {boosts}':'{membro}, {convidador}, {codigo}, {usos}')));
@@ -164,6 +165,7 @@ async function handle(i){
  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator)){await i.reply({content:'Somente administradores.',flags:MessageFlags.Ephemeral});return true;}
  try{const g=store.get(i.guildId);if(slash){await i.reply(panel(g));return true;}
  const [,action,kind]=custom.split(':');if(action==='back'){await i.update({...panel(g),flags:MessageFlags.IsComponentsV2});return true;}
+ if(custom==='wel:open:audit'){await i.update(require('./guild-audit').panel(i.guild));return true;}
  if(!['join','leave','invites','boost'].includes(kind))throw Error('Sistema inválido.');
  const v=normalizeWelcome(g.settings.welcome)[kind];
  if(action==='open'){await i.update({...panel(g,kind),flags:MessageFlags.IsComponentsV2});return true;}
