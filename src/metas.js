@@ -159,6 +159,7 @@ function settingsPayload(config){
   '**🧾 Autolog:** '+channelText(config.autoLogChannelId)+'\n' +
   '**📊 Resultado diário:** '+channelText(config.resultChannelId)+'\n' +
   '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
+  '**👤 Responsável designado:** '+(config.responsibleUserId?'<@'+config.responsibleUserId+'>':'Não configurado')+'\n' +
   '**📦 Tipos de entrega:** '+(config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join(' • ')+'\n' +
   '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')+'\n' +
   '**🎞️ GIF do painel:** '+(config.gifUrl?'Personalizado':'Não configurado')+'\n' +
@@ -171,6 +172,7 @@ function settingsPayload(config){
  c.addActionRowComponents(new ActionRowBuilder().addComponents(
   new RoleSelectMenuBuilder().setCustomId('metas:cfg:reviewers').setPlaceholder('Selecionar cargos avaliadores (opcional)').setMinValues(0).setMaxValues(25)
  ));
+ c.addActionRowComponents(new ActionRowBuilder().addComponents(new UserSelectMenuBuilder().setCustomId('metas:cfg:responsible').setPlaceholder('Selecionar responsável designado (opcional)').setMinValues(0).setMaxValues(1)));
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 2. Canais'));
  const channelSelect=(customId,placeholder)=>new ChannelSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1);
  c.addActionRowComponents(new ActionRowBuilder().addComponents(channelSelect('metas:cfg:autolog','Selecionar canal de autolog')));
@@ -180,6 +182,7 @@ function settingsPayload(config){
  c.addActionRowComponents(row(
   btn('metas:cfg:types','Tipos de entrega',ButtonStyle.Secondary,'📦'),
   btn('metas:cfg:banner','Alterar banner',ButtonStyle.Secondary,'🖼️'),
+  btn('metas:cfg:gif','Alterar GIF',ButtonStyle.Secondary,'🎞️'),
   btn('metas:cfg:cancel','Fechar',ButtonStyle.Secondary,'✖️')
  ));
  return {components:[c],flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral,allowedMentions:{parse:[]}};
