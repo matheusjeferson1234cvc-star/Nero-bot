@@ -47,3 +47,10 @@ test('modal de banner aceita anexo e painel público usa a imagem configurada',(
  assert.match(raw,/banner\.png/);
  assert.equal(payload.files,undefined);
 });
+
+test('configuração do recrutamento é restrita a administradores e impede autoavaliação',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/recruitment-v2.js'),'utf8');
+ assert.match(source,/function isAdmin\(i\)[\s\S]*?i\.guild\?\.ownerId===i\.user\.id/);
+ assert.match(source,/String\(app\.userId\) === String\(i\.user\.id\)/);
+ assert.match(source,/if \(!isAdmin\(i\)\)/);
+});

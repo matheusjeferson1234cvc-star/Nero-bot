@@ -160,8 +160,10 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
     validateModulePermissions(guild,moduleConfig);
     validateDisciplineRoles(guild,moduleConfig);
    }catch(error){
-    console.warn(`[Configuração web] Módulos ignorados em ${guild.id}: ${error.message}. Corrija os cargos/canais no site; a sincronização da Central de Horas continuará.`);
-    moduleConfig={};
+    // A revisão inteira fica pendente se um módulo for rejeitado. Confirmar
+    // parcialmente permitiria ao site sobrescrever a configuração válida.
+    console.error(`[Configuração web] Revisão rejeitada em ${guild.id}: ${error.message}`);
+    throw new Error('Configuração de módulos rejeitada pelo Nero Bot: '+error.message);
    }
   }
   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);

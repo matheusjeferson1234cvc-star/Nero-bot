@@ -23,7 +23,7 @@ const defaults=[
 ];
 function state(g){g.neroModules??={};const m=g.neroModules;for(const k of ['panels','meetings','courses','tickets'])m[k]??={};m.audit??=[];return m;}
 function config(raw={}){
- return {...raw,title:raw.title||'Central de Atendimento',description:raw.description||'Olá! Seja bem-vindo(a) à nossa central de atendimento.\nSelecione uma opção e aguarde nossa equipe.',rules:raw.rules??'• Aguarde a resposta da equipe.\n• Evite marcações desnecessárias.\n• Não envie senhas ou documentos pessoais.',footer:raw.footer??'Nero Bot • Sistema de Atendimento',color:raw.color||'#DC2626',bannerUrl:raw.bannerUrl||null,iconUrl:raw.iconUrl||null,roleIds:Array.isArray(raw.roleIds)?raw.roleIds:raw.roleId?[raw.roleId]:[],responsibleRoleIds:Array.isArray(raw.responsibleRoleIds)?raw.responsibleRoleIds:[],options:(Array.isArray(raw.options)&&raw.options.length?raw.options:defaults).map(x=>({...x})),limit:raw.limit??1,deleteDelay:[0,5,10,30].includes(raw.deleteDelay)?raw.deleteDelay:5,mentionStaff:raw.mentionStaff??false,allowClaim:raw.allowClaim??true,allowOwnerClose:raw.allowOwnerClose??false,allowTransfer:raw.allowTransfer??true,requestRating:raw.requestRating??false,opening:raw.opening||'Seu atendimento foi aberto. Aguarde nossa equipe.',logChannelId:raw.logChannelId||null, inactivity:raw.inactivity??0};
+ return {...raw,title:raw.title||'Central de Atendimento',description:raw.description||'Olá! Seja bem-vindo(a) à nossa central de atendimento.\nSelecione uma opção e aguarde nossa equipe.',rules:raw.rules??'• Aguarde a resposta da equipe.\n• Evite marcações desnecessárias.\n• Não envie senhas ou documentos pessoais.',footer:raw.footer??'Nero Bot • Sistema de Atendimento',color:raw.color||'#DC2626',bannerUrl:raw.bannerUrl||null,iconUrl:raw.iconUrl||null,roleIds:Array.isArray(raw.roleIds)?raw.roleIds:raw.roleId?[raw.roleId]:[],responsibleRoleIds:Array.isArray(raw.responsibleRoleIds)?raw.responsibleRoleIds:[],options:(Array.isArray(raw.options)&&raw.options.length?raw.options:defaults).map(x=>({...x})),limit:raw.limit??1,deleteDelay:[0,5,10,30].includes(raw.deleteDelay)?raw.deleteDelay:5,mentionStaff:raw.mentionStaff??false,allowClaim:raw.allowClaim??true,allowOwnerClose:raw.allowOwnerClose??true,allowTransfer:raw.allowTransfer??true,requestRating:raw.requestRating??false,opening:raw.opening||'Seu atendimento foi aberto. Aguarde nossa equipe.',logChannelId:raw.logChannelId||null, inactivity:raw.inactivity??0};
 }
 const opt=(c,key)=>c.options.find(o=>o.value===key);
 function save(m,event,actor,ref){m.audit.push({kind:'support',event,actor,ref,at:Date.now()});store.save();}
@@ -74,7 +74,7 @@ function settings(raw,tab='main',selected=null){
   c.addActionRowComponents(row(roleMenu('optionRoles:support:'+o.value,'Cargos específicos ou padrão')));
   c.addActionRowComponents(row(channelMenu('optionChannel:support:'+o.value,'Categoria específica ou padrão',D.ChannelType.GuildCategory)));
  }else if(tab==='general'){
-  c.addTextDisplayComponents(td('### ⏱️ Limites e tempos\n**Limite por membro:** '+cfg.limit+'\n**Excluir após:** '+cfg.deleteDelay+'s\n**Inatividade:** '+(cfg.inactivity?cfg.inactivity+' horas':'Desativada')+'\n\n### 🎛️ Comportamento\n**Mencionar equipe:** '+(cfg.mentionStaff?'Sim':'Não')+'\n**Assumir ticket:** '+(cfg.allowClaim?'Sim':'Não')+'\n**Solicitante pode fechar:** Sim (regra fixa)\n**Transferência:** '+(cfg.allowTransfer?'Sim':'Não')+'\n**Avaliação por DM:** '+(cfg.requestRating?'Sim':'Não')));
+  c.addTextDisplayComponents(td('### ⏱️ Limites e tempos\n**Limite por membro:** '+cfg.limit+'\n**Excluir após:** '+cfg.deleteDelay+'s\n**Inatividade:** '+(cfg.inactivity?cfg.inactivity+' horas':'Desativada')+'\n\n### 🎛️ Comportamento\n**Mencionar equipe:** '+(cfg.mentionStaff?'Sim':'Não')+'\n**Assumir ticket:** '+(cfg.allowClaim?'Sim':'Não')+'\n**Solicitante pode fechar:** '+(cfg.allowOwnerClose?'Sim':'Não')+'\n**Transferência:** '+(cfg.allowTransfer?'Sim':'Não')+'\n**Avaliação por DM:** '+(cfg.requestRating?'Sim':'Não')));
   c.addActionRowComponents(row(b('editGeneral:support','Limites e tempos').setEmoji('⏱️'),b('toggleMention:support','Menções',cfg.mentionStaff?B.Success:B.Secondary),b('toggleClaim:support','Assumir',cfg.allowClaim?B.Success:B.Secondary)));
   c.addActionRowComponents(row(b('toggleTransfer:support','Transferência',cfg.allowTransfer?B.Success:B.Secondary),b('toggleRating:support','Avaliação',cfg.requestRating?B.Success:B.Secondary)));
  }
@@ -153,14 +153,15 @@ function ticketPolicy({userId,guildOwnerId,ticketOwnerId,assigneeId,memberRoleId
 async function staff(i,t){
  if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee}).canManage)return true;
  const member=await i.guild.members.fetch(i.user.id).catch(()=>null);
- return Boolean(member&&ticketPolicy({
-  userId:i.user.id,guildOwnerId:i.guild.ownerId,assigneeId:t.assignee,
-  memberRoleIds:[...member.roles.cache.keys()],ticketRoleIds:[...new Set([...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...(config(m.panels.support).responsibleRoleIds||[])])]
- }).canClaim);
+ if(!member)return false;
+ const m=state(store.get(i.guildId));
+ const responsibleRoleIds=config(m.panels.support).responsibleRoleIds||[];
+ const ticketRoleIds=new Set([...(t.roleIds?.length?t.roleIds:[t.roleId].filter(Boolean)),...responsibleRoleIds]);
+ return [...member.roles.cache.keys()].some(roleId=>ticketRoleIds.has(roleId));
 }
 async function mayClose(i,t,cfg){
- if(ticketPolicy({userId:i.user.id,guildOwnerId:i.guild.ownerId,ticketOwnerId:t.owner,assigneeId:t.assignee}).canClose)return true;
- return false;
+ if(await staff(i,t))return true;
+ return cfg.allowOwnerClose!==false&&String(i.user.id)===String(t.owner);
 }
 const reportEvents={aberto:'🎫 Ticket aberto',claim:'🙋 Atendimento assumido',release:'🔄 Atendimento liberado',transferTo:'🔁 Responsável transferido',encerrando:'🔒 Encerramento solicitado',encerrado:'✅ Ticket encerrado'};
 const timestamp=ms=>Number.isFinite(ms)&&ms>0?'<t:'+Math.floor(ms/1000)+':f>':'—';

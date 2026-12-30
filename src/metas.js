@@ -2,7 +2,7 @@
 const {
  SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ActionRowBuilder,
  ModalBuilder,TextInputBuilder,TextInputStyle,EmbedBuilder,AttachmentBuilder,FileUploadBuilder,LabelBuilder,StringSelectMenuBuilder,
- ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,RoleSelectMenuBuilder,ChannelSelectMenuBuilder,SectionBuilder,ThumbnailBuilder,
+ ContainerBuilder,TextDisplayBuilder,SeparatorBuilder,RoleSelectMenuBuilder,UserSelectMenuBuilder,ChannelSelectMenuBuilder,SectionBuilder,ThumbnailBuilder,
  MediaGalleryBuilder,MediaGalleryItemBuilder,MessageFlags,ChannelType
 }=require('discord.js');
 const path=require('node:path');
@@ -119,29 +119,32 @@ function registerModal(config={}){
  );
 }
 const draftKey=i=>i.guildId+':'+i.user.id;
-function settingsModal(){
- const m=new ModalBuilder().setCustomId('metas:banner').setTitle('Banner do painel');
+function settingsModal(kind='banner'){
+ const gif=kind==='gif';
+ const m=new ModalBuilder().setCustomId('metas:image:'+kind).setTitle(gif?'GIF do painel':'Banner do painel');
  const upload=new FileUploadBuilder().setCustomId('bannerFile').setMinValues(0).setMaxValues(1).setRequired(false);
  const reset=new TextInputBuilder().setCustomId('reset').setStyle(TextInputStyle.Short).setMaxLength(20).setRequired(false);
  return m.addLabelComponents(
-  new LabelBuilder().setLabel('Anexar novo banner GIF').setDescription('Envie o GIF diretamente aqui. Máximo 6 MB.').setFileUploadComponent(upload),
+  new LabelBuilder().setLabel(gif?'Anexar GIF animado':'Anexar banner').setDescription(gif?'Envie GIF animado. Máximo 6 MB.':'Envie PNG, JPG, WEBP ou GIF. Máximo 6 MB.').setFileUploadComponent(upload),
   new LabelBuilder().setLabel('Restaurar padrão (opcional)').setTextInputComponent(reset)
  );
 }
-async function uploadMetasBanner(i,attachment){
+async function uploadMetasImage(i,attachment,kind='banner'){
  if(!attachment)return null;
- if(attachment.size>6*1024*1024)throw Error('O GIF deve ter no máximo 6 MB.');
- if(attachment.contentType&&attachment.contentType.toLowerCase()!=='image/gif')throw Error('Anexe um arquivo GIF válido.');
+ if(attachment.size>6*1024*1024)throw Error('A imagem deve ter no máximo 6 MB.');
+ const mime=String(attachment.contentType||'').toLowerCase().split(';')[0];
+ const allowed=kind==='gif'?['image/gif']:['image/png','image/jpeg','image/webp','image/gif'];
+ if(mime&&!allowed.includes(mime))throw Error(kind==='gif'?'Anexe um GIF válido.':'Anexe PNG, JPG, WEBP ou GIF.');
  const downloaded=await fetch(attachment.url,{signal:AbortSignal.timeout(20000)});
- if(!downloaded.ok)throw Error('Falha ao baixar GIF do Discord (HTTP '+downloaded.status+').');
+ if(!downloaded.ok)throw Error('Falha ao baixar imagem do Discord (HTTP '+downloaded.status+').');
  const bytes=Buffer.from(await downloaded.arrayBuffer());
- if(!bytes.length||bytes.length>6*1024*1024||!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido de até 6 MB.');
- const base=apiBase(centralApiUrl());
- const secret=String(process.env.BOT_SYNC_SECRET||'').trim();
- if(!base||!secret)throw Error('A conexão de armazenamento do banner não está configurada no bot.');
- const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||'metas-banner.gif',mimeType:'image/gif',data:bytes.toString('base64'),purpose:'metas'}),signal:AbortSignal.timeout(30000)});
+ if(!bytes.length||bytes.length>6*1024*1024)throw Error('O arquivo anexado está vazio ou ultrapassa 6 MB.');
+ if(kind==='gif'&&!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()))throw Error('O arquivo anexado não é um GIF válido.');
+ const base=apiBase(centralApiUrl()),secret=String(process.env.BOT_SYNC_SECRET||'').trim();
+ if(!base||!secret)throw Error('A conexão de armazenamento das imagens não está configurada no bot.');
+ const response=await fetch(base+'/api/image-upload?guildId='+encodeURIComponent(i.guildId),{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify({fileName:attachment.name||('metas-'+kind),mimeType:mime||'image/gif',data:bytes.toString('base64'),purpose:'metas'}),signal:AbortSignal.timeout(30000)});
  const result=await response.json().catch(()=>({}));
- if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar o GIF (HTTP '+response.status+').');
+ if(!response.ok||!result.url)throw Error(result.error||'Falha ao salvar a imagem (HTTP '+response.status+').');
  return result.url;
 }
 function settingsPayload(config){
@@ -156,6 +159,7 @@ function settingsPayload(config){
   '**🧾 Autolog:** '+channelText(config.autoLogChannelId)+'\n' +
   '**📊 Resultado diário:** '+channelText(config.resultChannelId)+'\n' +
   '**🔎 Análise de comprovantes:** '+channelText(config.reviewChannelId)+'\n' +
+  '**👤 Responsável designado:** '+(config.responsibleUserId?'<@'+config.responsibleUserId+'>':'Não configurado')+'\n' +
   '**📦 Tipos de entrega:** '+(config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join(' • ')+'\n' +
   '**🖼️ Banner:** '+(config.bannerUrl?'Personalizado':'Padrão do Nero')+'\n' +
   '**🎞️ GIF do painel:** '+(config.gifUrl?'Personalizado':'Não configurado')+'\n' +
@@ -168,6 +172,7 @@ function settingsPayload(config){
  c.addActionRowComponents(new ActionRowBuilder().addComponents(
   new RoleSelectMenuBuilder().setCustomId('metas:cfg:reviewers').setPlaceholder('Selecionar cargos avaliadores (opcional)').setMinValues(0).setMaxValues(25)
  ));
+ c.addActionRowComponents(new ActionRowBuilder().addComponents(new UserSelectMenuBuilder().setCustomId('metas:cfg:responsible').setPlaceholder('Selecionar responsável designado (opcional)').setMinValues(0).setMaxValues(1)));
  c.addTextDisplayComponents(new TextDisplayBuilder().setContent('### 2. Canais'));
  const channelSelect=(customId,placeholder)=>new ChannelSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setChannelTypes(ChannelType.GuildText,ChannelType.GuildAnnouncement).setMinValues(1).setMaxValues(1);
  c.addActionRowComponents(new ActionRowBuilder().addComponents(channelSelect('metas:cfg:autolog','Selecionar canal de autolog')));
@@ -177,6 +182,7 @@ function settingsPayload(config){
  c.addActionRowComponents(row(
   btn('metas:cfg:types','Tipos de entrega',ButtonStyle.Secondary,'📦'),
   btn('metas:cfg:banner','Alterar banner',ButtonStyle.Secondary,'🖼️'),
+  btn('metas:cfg:gif','Alterar GIF',ButtonStyle.Secondary,'🎞️'),
   btn('metas:cfg:cancel','Fechar',ButtonStyle.Secondary,'✖️')
  ));
  return {components:[c],flags:MessageFlags.IsComponentsV2|MessageFlags.Ephemeral,allowedMentions:{parse:[]}};
@@ -259,6 +265,15 @@ async function handle(i,client){
   catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
   return i.editReply(settingsPayload(draft));
  }
+ if(i.isUserSelectMenu()&&i.customId==='metas:cfg:responsible'){
+  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  const draft=settingsDrafts.get(draftKey(i))||{};
+  draft.responsibleUserId=i.values[0]||null;settingsDrafts.set(draftKey(i),draft);
+  await i.deferUpdate();
+  try{await saveSettings(i.guildId,{responsibleUserId:draft.responsibleUserId});draft.saveStatus='✅ Responsável salvo automaticamente.';}
+  catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
+  return i.editReply(settingsPayload(draft));
+ }
  if(i.isChannelSelectMenu()&&i.customId.startsWith('metas:cfg:')){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
   const draft=settingsDrafts.get(draftKey(i))||{};
@@ -274,37 +289,38 @@ async function handle(i,client){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as entregas.',flags:MessageFlags.Ephemeral});
   const config=settingsDrafts.get(draftKey(i))||{};
   const m=new ModalBuilder().setCustomId('metas:delivery-types').setTitle('Tipos de entrega');
-  const field=new TextInputBuilder().setCustomId('types').setLabel('Uma opção por linha (1 a 5)').setStyle(TextInputStyle.Paragraph).setMaxLength(220).setRequired(true).setValue((config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join('\n').slice(0,220));
+  const field=new TextInputBuilder().setCustomId('types').setLabel('Uma opção por linha (3 a 5)').setStyle(TextInputStyle.Paragraph).setMaxLength(220).setRequired(true).setValue((config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).join('\n').slice(0,220));
   return i.showModal(m.addComponents(row(field)));
  }
  if(i.isModalSubmit()&&i.customId==='metas:delivery-types'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
   const types=i.fields.getTextInputValue('types').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  if(types.length<1||types.length>5||types.some(x=>x.length>40)||new Set(types.map(x=>x.toLocaleLowerCase('pt-BR'))).size!==types.length)return i.reply({content:'Informe de 1 a 5 tipos diferentes, com até 40 caracteres cada, um por linha.',flags:MessageFlags.Ephemeral});
+  if(types.length<3||types.length>5||types.some(x=>x.length>40)||new Set(types.map(x=>x.toLocaleLowerCase('pt-BR'))).size!==types.length)return i.reply({content:'Informe de 1 a 5 tipos diferentes, com até 40 caracteres cada, um por linha.',flags:MessageFlags.Ephemeral});
   const draft=settingsDrafts.get(draftKey(i))||{};draft.deliveryTypes=types;settingsDrafts.set(draftKey(i),draft);
   try{await saveSettings(i.guildId,{deliveryTypes:types});draft.saveStatus='✅ Tipos de entrega salvos automaticamente.';}catch(e){draft.saveStatus='⚠️ Não foi possível salvar: '+safe(e.message);}
   return i.reply(settingsPayload(draft));
  }
- if(i.isButton()&&i.customId==='metas:cfg:banner'){
+ if(i.isButton()&&['metas:cfg:banner','metas:cfg:gif'].includes(i.customId)){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
-  return i.showModal(settingsModal(settingsDrafts.get(draftKey(i))||{}));
+  return i.showModal(settingsModal(i.customId.endsWith(':gif')?'gif':'banner'));
  }
- if(i.isModalSubmit()&&i.customId==='metas:banner'){
+ if(i.isModalSubmit()&&i.customId.startsWith('metas:image:')){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Sem permissão.',flags:MessageFlags.Ephemeral});
+  const kind=i.customId.endsWith(':gif')?'gif':'banner',key=kind==='gif'?'gifUrl':'bannerUrl';
   const draft=settingsDrafts.get(draftKey(i))||{};
   const attachment=i.fields.getUploadedFiles('bannerFile')?.first();
   const reset=i.fields.getTextInputValue('reset').trim().toLowerCase()==='padrao';
-  if(!attachment&&!reset)return i.reply({content:'Anexe um GIF ou digite PADRAO para restaurar o banner original.',flags:MessageFlags.Ephemeral});
+  if(!attachment&&!reset)return i.reply({content:'Anexe a imagem ou digite PADRAO para restaurar o padrão.',flags:MessageFlags.Ephemeral});
   await i.deferReply({flags:MessageFlags.Ephemeral});
   try{
-   const value=attachment?await uploadMetasBanner(i,attachment):null;
-   await saveSettings(i.guildId,{bannerUrl:value,gifUrl:null});
-   draft.bannerUrl=value;draft.gifUrl=null;draft.saveStatus=attachment?'✅ GIF enviado e salvo no armazenamento.':'✅ Banner padrão restaurado.';
+   const value=attachment?await uploadMetasImage(i,attachment,kind):null;
+   await saveSettings(i.guildId,{[key]:value});
+   draft[key]=value;draft.saveStatus=attachment?'✅ Imagem enviada e salva no armazenamento.':'✅ Imagem padrão restaurada.';
    settingsDrafts.set(draftKey(i),draft);
    const config=(await request(i.guildId)).config||draft;
    await refreshPanel(i.guild,config).catch(e=>console.warn('[Metas] Falha ao atualizar painel publicado:',e.message));
    return i.editReply(settingsPayload(draft));
-  }catch(e){console.error('[Metas] Falha ao atualizar banner:',e);return i.editReply({content:'❌ '+safe(e.message)});}
+  }catch(e){console.error('[Metas] Falha ao atualizar imagem:',e);return i.editReply({content:'❌ '+safe(e.message)});}
  }
  if(i.isButton()&&i.customId==='metas:cfg:cancel'){
   settingsDrafts.delete(draftKey(i));

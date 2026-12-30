@@ -91,3 +91,10 @@ test('ignora entradas nulas nas coleções Discord ao validar recursos',()=>{
  const cfg=modules.normalize({support:{categoryId:category,logChannelId:channel,roleIds:[role]}});
  assert.doesNotThrow(()=>modules.assertResources(cfg,[null,{id:role,managed:false}],[null,{id:channel,type:0},{id:category,type:4}], '999999999999999999'));
 });
+
+test('site pode remover cargos e categoria específica de uma opção sem o bot restaurar valores antigos',()=>{
+ const g={neroModules:{panels:{support:{options:[{label:'Ajuda',value:'ajuda',emoji:'🎫',roleIds:[role],categoryId:category}]}}}};
+ modules.apply(g,{support:{options:[{label:'Ajuda',value:'ajuda',emoji:'🎫',roleIds:[],categoryId:null}]}});
+ assert.deepEqual(g.neroModules.panels.support.options[0].roleIds,[]);
+ assert.equal(g.neroModules.panels.support.options[0].categoryId,null);
+});
