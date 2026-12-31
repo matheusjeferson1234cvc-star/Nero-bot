@@ -566,7 +566,13 @@ async function onSelect(i){const [prefix,verb,arg]=i.customId.split(':');const g
   else if(verb==='log')s.shifts[arg].logChannelId=val[0]||null;
   else if(verb==='service'){
    if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return fail(i,'Somente administradores podem configurar o cargo de serviço.');
-   if(val[0])await checkServiceRole(guild,val[0]);
+   if(val[0]){
+    try { await checkServiceRole(guild,val[0]); }
+    catch(error){
+     if(error.code!=='NERO_INVALID_SERVICE_ROLE')throw error;
+     return i.reply({content:`⚠️ ${error.message}`,flags:eph});
+    }
+   }
    s.serviceRoleId=val[0]||null;
   }
   else if(verb==='audit')s.auditChannelId=val[0]||null;
@@ -796,6 +802,9 @@ async function handleChannelLock(i) {
    : await channelLock.unlock(i.guild,target,data,checkAccess);
   store.save();
  } catch(error) {
+  if(action==='unlock' && error.code==='NERO_NO_SAVED_LOCK'){
+   return i.editReply({content:`⚠️ ${error.message}`});
+  }
   // Se a reversão do lock não pôde ser concluída, persiste o snapshot para /unlock recuperar.
   if(error.recoveryRequired) store.save();
   throw error;
