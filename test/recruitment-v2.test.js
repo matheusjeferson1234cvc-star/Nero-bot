@@ -1,7 +1,11 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const store=require('../src/store');
+// Isolar antes de importar os módulos que carregam o banco.
+const fs=require('node:fs');
+const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'nero-recruitment-'));
+process.env.DATA_DIR=dir;
+test.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
 const recruitment=require('../src/recruitment-v2');
 test('recrutamento V2 inicia com vinte perguntas editáveis e limite de trinta',()=>{
  const guildId='987654321098765432',s=recruitment.state(guildId);

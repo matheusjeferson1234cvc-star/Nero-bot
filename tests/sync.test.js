@@ -1,18 +1,15 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {quickPanelType}=require('../src/panel-routing');
 const {syncGuildCommands}=require('../src/sync-commands');
 const {commands}=require('../src/commands');
 const {forGuild}=require('../src/official-status-logic');
 
-test('atalhos apontam para os painéis corretos e alias funciona',()=>{
- assert.equal(quickPanelType('painelbateponto'),'plantao');
- assert.equal(quickPanelType('painelregistro'),'registro');
- assert.equal(quickPanelType('painelrecrutamento'),'recrutamento');
- assert.equal(quickPanelType('penielrecrutamento'),'recrutamento');
- assert.equal(quickPanelType('gestão'),'gestao');
- assert.equal(quickPanelType('config'),null);
+test('os painéis atuais não incluem atalhos aposentados',()=>{
+ const names=commands.map(c=>c.name);
+ assert.equal(names.length,new Set(names).size);
+ for(const name of ['painelregistro','painelrecrutamento','painelbateponto'])assert.ok(names.includes(name));
+ for(const name of ['penielrecrutamento','painelgestao'])assert.ok(!names.includes(name));
 });
 test('o sincronizador substitui comandos do aplicativo em cada servidor',async()=>{
  let sent;

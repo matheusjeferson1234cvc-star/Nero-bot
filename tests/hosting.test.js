@@ -8,12 +8,11 @@ test('manifesto Node, entrada e configuração da hospedagem são coerentes',()=
  for(const field of ['TYPE=bot','MAIN=index.js','VERSION=latest'])assert.ok(config.includes(field));
  for(const dep of ['discord.js','dotenv'])assert.ok(pkg.dependencies[dep]);
 });
-test('26 banners da Organização e da Polícia presentes',()=>{
- const types=['ausencias','central','gestao','historico','plantao','punicoes','ranking','recrutamento','registro','rg','status','suporte','whitelist'];
- for(const m of ['org','policia'])for(const type of types){
-   const f=path.join(root,'assets','animados',`${m}-${type}.gif`);assert.ok(fs.existsSync(f),f);
-   assert.equal(fs.readFileSync(f).subarray(0,3).toString('ascii'),'GIF');
- }
+test('ZIP usa os painéis atuais e os ícones da auditoria',()=>{
+ const workflow=fs.readFileSync(path.join(root,'.github/workflows/nero-discloud.yml'),'utf8');
+ const zip=workflow.split('\n').find(line=>line.includes('zip -q -r '));
+ assert.ok(zip.endsWith(' src assets/paineis assets/log-geral'));
+ assert.doesNotMatch(workflow,/make-nero-v43|welcome-card/);
 });
 test('código não contém um Dockerfile próprio com FROM node:undefined',()=>{
  for(const f of ['Dockerfile','dockerfile'])if(fs.existsSync(path.join(root,f)))assert.ok(!fs.readFileSync(path.join(root,f),'utf8').includes('node:undefined'));

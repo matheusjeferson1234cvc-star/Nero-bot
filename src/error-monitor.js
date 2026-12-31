@@ -120,7 +120,7 @@ async function handle(i) {
 function install(client) {
   clientRef = client;
   require('./usage-monitor').install(client);
-  client.on('error', e => report(e, { source: 'Discord.js', event: 'clientError' }));
+  client.on('error', e => { console.error('Erro do Discord:',e); return report(e, { source: 'Discord.js', event: 'clientError' }); });
   client.on('shardError', e => report(e, { source: 'Gateway Discord', event: 'shardError' }));
   // Uma tentativa de reconexão é um estado transitório normal do Gateway, não uma falha crítica.
   // Mantemos o registro no log do processo e aguardamos shardReady/shardResume.
@@ -129,7 +129,7 @@ function install(client) {
   client.on('shardResume', (id, replayedEvents) => console.info('[Nero Gateway] Shard ' + id + ' recuperado; eventos reproduzidos: ' + replayedEvents + '.'));
   // shardDisconnect indica que o socket encerrou sem reconexão automática; manter alerta para investigação.
   client.on('shardDisconnect', (e, id) => report(new Error('Shard ' + id + ' desconectado (código ' + (e?.code ?? 'desconhecido') + ').'), { source: 'Gateway Discord', event: 'shardDisconnect' }));
-  process.on('unhandledRejection', e => report(e, { source: 'Node.js', event: 'unhandledRejection' }));
-  process.on('uncaughtException', e => report(e, { source: 'Node.js', event: 'uncaughtException' }));
+  process.on('unhandledRejection', e => { console.error('Rejeição inesperada:',e); return report(e, { source: 'Node.js', event: 'unhandledRejection' }); });
+  process.on('uncaughtException', e => { console.error('Erro crítico:',e); return report(e, { source: 'Node.js', event: 'uncaughtException' }); });
 }
 module.exports = { config, sanitize, embedFor, report, handle, install };

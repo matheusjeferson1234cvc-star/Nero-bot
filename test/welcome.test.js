@@ -13,12 +13,20 @@ test('entrada e saída incluem menção, nome e total em texto',async()=>{
  const body=JSON.stringify(out.components[0].toJSON());assert.ok(body.includes('<@'+member.id+'>'));assert.deepEqual(out.allowedMentions.users,[member.id]);assert.ok(body.includes('João'));assert.ok(body.includes('72'));assert.equal(out.content,undefined);assert.equal(out.embeds,undefined);assert.equal(out.flags,32768);assert.equal(render('{membro}',member,'leave'),'<@'+member.id+'>');
  const preview=await messagePayload(member,'join',cfg,true);assert.deepEqual(preview.allowedMentions.users,[]);
 });
-test('cartão usa caminhos vetoriais e gera PNG sem depender de fontes do servidor',async()=>{
- const {cardSvg,welcomeCard}=require('../src/welcome-card');
- const m={user:{username:'joao',globalName:'João'},guild:{name:'Nero',memberCount:72,iconURL:()=>null}};
- const cfg={title:'Até logo! 👋',color:'#dc2626',avatar:false};
- const svg=cardSvg(m,'leave',cfg);assert.ok(svg.includes('<path '));assert.ok(!svg.includes('<text'));
- const png=await welcomeCard(m,'leave',cfg);assert.equal(png.subarray(1,4).toString(),'PNG');
+test('entrada e saída usam os GIFs atuais e respeitam o banner personalizado',async()=>{
+ const {messagePayload}=require('../src/welcome');
+ const member={id:'123',user:{username:'João'},guild:{name:'Nero',memberCount:72}};
+ for(const [kind,key] of [['join','boas-vindas'],['leave','saida']]){
+  const cfg={banner:true,message:'{nome} • {total}'};
+  const payload=await messagePayload(member,kind,cfg);
+  assert.equal(payload.files.length,1);
+  assert.equal(payload.files[0].name,'nero-'+key+'.gif');
+  assert.ok(JSON.stringify(payload.components).includes('attachment://'+payload.files[0].name));
+  cfg.gif='https://example.org/custom.gif';
+  const custom=await messagePayload(member,kind,cfg);
+  assert.equal(custom.files.length,0);
+  assert.ok(JSON.stringify(custom.components).includes(cfg.gif));
+ }
 });
 
 test('configura rastreamento de convites e agradecimento de boost por servidor',()=>{const cfg=normalizeWelcome({invites:{enabled:true,logChannelId:'123456789012345678'},boost:{enabled:true,channelId:'123456789012345679',logChannelId:'123456789012345680'}});assert.equal(cfg.invites.enabled,true);assert.equal(cfg.boost.enabled,true);assert.equal(cfg.boost.channelId,'123456789012345679');assert.throws(()=>normalizeWelcome({boost:{enabled:true}}));assert.throws(()=>normalizeWelcome({invites:{enabled:true}}));});

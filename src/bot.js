@@ -881,9 +881,7 @@ client.on(Events.InteractionCreate,async i=>{
 });
 client.on(Events.MessageCreate,m=>{music.handleMessage(m,client).catch(e=>console.error('[Nero Music] Erro ao processar !play:',e));recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e));});
 recruitment.install(client);
-client.on(Events.Error,e=>{console.error('Erro do Discord:',e);errorMonitor.report(e,{source:'Discord.js',event:'clientError'});});
-process.on('unhandledRejection',e=>{console.error('Rejeição inesperada:',e);errorMonitor.report(e,{source:'Node.js',event:'unhandledRejection'});});
-process.on('uncaughtException',e=>{console.error('Erro crítico:',e);errorMonitor.report(e,{source:'Node.js',event:'uncaughtException'});});
+
 hierarchy.install(client);
 officialStatus.install(client);
 errorMonitor.install(client);

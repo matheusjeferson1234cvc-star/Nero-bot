@@ -33,26 +33,11 @@ jobs:
       - name: Verificar código do Nero
         run: |
           npm run check
-          node --check src/boletins.js
-          node --check src/boletins-data.js
-          node --check src/boletins-ui.js
-          node --check src/hierarchy.js
-          node --check src/hierarchy-warnings.js
-          node --check src/official-status.js
-          node --check src/competitions.js
-          node --check src/exams.js
-          node --check src/nero-modules.js
-          node --check src/meeting-v2.js
-          node --check src/meeting-form.js
-          node --check src/welcome-card.js
-          node --check src/site-module-config.js
-          node --check src/site-sync.js
-          python3 -m pip install pillow
-          python3 scripts/make-nero-v43-banners.py
+          for file in src/*.js monitor/index.js; do node --check "$file"; done
           npm test
       - name: Montar ZIP da Discloud
         run: |
-          zip -q -r Nero-Discloud-v4.5.5.zip index.js discloud.config package.json package-lock.json src assets NERO-V41-MODULOS.md
+          zip -q -r Nero-Discloud-v4.5.5.zip index.js discloud.config package.json package-lock.json src assets/paineis assets/log-geral
           unzip -l Nero-Discloud-v4.5.5.zip | sed -n '1,25p'
       - name: Publicar pacote
         uses: actions/upload-artifact@v4
