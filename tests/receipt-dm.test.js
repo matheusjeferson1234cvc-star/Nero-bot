@@ -11,6 +11,7 @@ test('PV envia PNG e o link da Central de Horas mesmo com opção de imagem lega
  assert.equal(sent[0].files[0].attachment.subarray(1,4).toString(),'PNG');
  assert.match(sent[0].files[0].description,/Horas válidas — 0h 01m/);
  assert.equal(sent[0].components[0].toJSON().components[0].style,5);
+ assert.equal(sent[0].components[0].toJSON().components[0].url,'https://nero.discloud.dev/');
 });
 test('imagem recusada pelo Discord mantém comprovante e link em texto',async()=>{
  const {card,member}=fixture(),sent=[],user={id:'123',async send(o){
@@ -21,6 +22,7 @@ test('imagem recusada pelo Discord mantém comprovante e link em texto',async()=
  assert.equal(sent.length,2);
  assert.match(sent[1].embeds[0].data.title,/comprovante/);
  assert.equal(sent[1].components[0].toJSON().components[0].style,5);
+ assert.equal(sent[1].components[0].toJSON().components[0].url,'https://nero.discloud.dev/');
 });
 test('ponto com PV desativado não envia mensagem',async()=>{
  const {card,member}=fixture(),sent=[],user={id:'123',async send(o){sent.push(o)}};

@@ -41,7 +41,7 @@ function inspectPanel(payload){
   for(const child of node.components||[])visit(child);
   if(node.accessory)visit(node.accessory);
  }
- for(const builder of payload.components)visit(builder.toJSON());
+ for(const builder of payload.components)visit(builder.toJSON?builder.toJSON():builder);
  assert.ok(nodes.length>0&&nodes.length<=40,'Total de componentes V2 '+nodes.length);
  return {ids,nodes};
 }
@@ -116,4 +116,36 @@ test('o comando de registro respeita o banner e o título salvos mesmo sem ícon
  assert.equal(nodes.find(n=>n.type===C.MediaGallery).items[0].media.url,custom.bannerUrl);
  assert.ok(nodes.some(n=>n.content?.includes(custom.panelTitle)));
  assert.deepEqual(data.registration.panel,{channelId:'channel',messageId:'message'});
+});
+
+test('reuniões, hierarquia e boletins mantêm a mídia padrão e personalizada sem exceder limites V2',async()=>{
+ const meetings=require('../src/meeting-v2'),hierarchy=require('../src/hierarchy'),boletins=require('../src/boletins-ui');
+ for(const bannerUrl of [null,'https://example.org/painel.gif']){
+  for(const payload of [meetings.main({items:{},bannerUrl}),await hierarchy.panel({bannerUrl}),boletins.panel(bannerUrl)]){
+   const {nodes,ids}=inspectPanel(payload);assert.ok(ids.size>0);
+   if(bannerUrl)assert.equal(nodes.find(n=>n.type===C.MediaGallery).items[0].media.url,bannerUrl);
+  }
+ }
+ inspectPanel(boletins.config({records:[]}));
+});
+
+test('abas de boas-vindas e painel de competições abrem com as interações reais, sem publicar ou salvar',async t=>{
+ const store=require('../src/store'),welcome=require('../src/welcome');
+ const g={...guild,members:{me:{permissions:{has:()=>true}}},roles:{everyone:{}},channels:{cache:new Map()}};
+ const data=require('../src/core').defaultGuild();
+ t.mock.method(store,'get',()=>data);t.mock.method(store,'save',()=>assert.fail('Consulta não deve salvar'));
+ const replies=[],interaction={guild:g,guildId:g.id,memberPermissions:{has:()=>true},
+  isChatInputCommand:()=>false,reply:async p=>replies.push(p),update:async p=>replies.push(p),
+  deferUpdate:async()=>{},editReply:async p=>replies.push(p)};
+ await welcome.handle({...interaction,isChatInputCommand:()=>true,commandName:'boasvindas'});
+ for(const kind of ['join','leave','invites','boost'])await welcome.handle({...interaction,customId:'wel:open:'+kind});
+ assert.equal(replies.length,5);for(const p of replies)assert.ok(inspectPanel(p).ids.size);
+ const logs=require('../src/guild-audit');
+ inspectPanel(logs.panel(g,{channelId:null,events:logs.keys}));
+ let competition;
+ await competitions.handle({...interaction,isChatInputCommand:()=>true,commandName:'painelcompeticao',isMessageComponent:()=>false,isModalSubmit:()=>false,isButton:()=>false,isStringSelectMenu:()=>false,
+  deferReply:async function(){this.deferred=true},editReply:async p=>{competition=p}});
+ assert.ok(inspectPanel(competition).ids.has('nc:settings'));
+ const status=require('../src/official-status');
+ inspectPanel(status.render({discord:'online',site:'online',checkedAt:Date.now(),ping:22},false,{siteUrl:'https://nero.discloud.dev/'}));
 });

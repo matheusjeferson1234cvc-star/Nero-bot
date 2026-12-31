@@ -446,7 +446,7 @@ function pointReceipt(card,member){
   .setTimestamp();
 }
 function receiptActions(){
- return [row(new ButtonBuilder().setLabel('Abrir Central de Horas').setStyle(ButtonStyle.Link).setURL('https://central-de-horas1.vercel.app/'))];
+ return [row(new ButtonBuilder().setLabel('Abrir Central de Horas').setStyle(ButtonStyle.Link).setURL('https://nero.discloud.dev/'))];
 }
 function receiptPhotoEmbed(card,member,fileName){
  return new EmbedBuilder().setColor(COLORS.green)
