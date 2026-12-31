@@ -112,6 +112,7 @@ async function handleMessage(message,client){
  }catch(error){console.error('[Nero Music] !play:',error);await message.reply('Não consegui iniciar a música. Verifique a conexão de áudio e tente novamente.').catch(()=>{});}
  return true;
 }
+const pendingControls=new WeakSet();
 async function handle(i,client){
  const button=i.isButton()&&i.customId.startsWith('nero_music:');
  const command=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName);
@@ -129,9 +130,21 @@ async function handle(i,client){
  const player=playerFor(i.guildId,client);
  if(!player)return reply('Não existe reprodução ativa neste servidor.');
  if(player.voiceChannelId&&voice.id!==player.voiceChannelId)return reply('Entre no mesmo canal de voz do Nero para usar os controles.');
- if(action==='pause'){await player.pause();return button?i.update({components:controls()}):reply('⏸️ Música pausada.');}
- if(action==='resume'){await player.resume();return button?i.update({components:controls()}):reply('▶️ Música retomada.');}
- if(action==='skip'){await player.skip();return button?i.update({components:controls()}):reply('⏭️ Música pulada.');}
+ if(action==='pause'||action==='resume'||action==='skip'){
+  if(pendingControls.has(player))return reply('⏳ Aguarde o controle anterior terminar.');
+  if(!player.queue.current)return reply('🎵 Não há música em reprodução.');
+  if(action==='pause'&&player.paused)return reply('⏸️ A música já está pausada.');
+  if(action==='resume'&&!player.paused)return reply('▶️ A música já está tocando.');
+  if(action==='skip'&&!player.queue.tracks.length)return reply('⏭️ Não há outra música na fila. Use !play para adicionar uma.');
+  pendingControls.add(player);
+  try{
+   await player[action]();
+  }finally{
+   pendingControls.delete(player);
+  }
+  const messages={pause:'⏸️ Música pausada.',resume:'▶️ Música retomada.',skip:'⏭️ Música pulada.'};
+  return button?i.update({components:controls()}):reply(messages[action]);
+ }
  if(action==='stop'){await player.stopPlaying(true,false);await player.destroy();return button?i.update({content:'⏹️ Reprodução encerrada.',embeds:[],components:[]}):reply('⏹️ Reprodução encerrada e fila limpa.');}
  if(action==='queue'){const text=queueText(player);return button?i.reply({content:text,flags:eph}):reply(text);}
  if(action==='nowplaying'){const track=player.queue.current;if(!track)return reply('Nada está tocando agora.');return i.reply({embeds:[nowPlayingEmbed(track,'')],flags:eph});}
