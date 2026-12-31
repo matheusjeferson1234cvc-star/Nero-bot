@@ -80,8 +80,9 @@ async function report(error, options = {}) {
   catch (sendError) { console.error('[Nero Error Monitor] Falha ao publicar alerta:', sanitize(sendError.message, 300)); return false; }
 }
 async function handle(i) {
-  if (!i?.isChatInputCommand?.()) return false;
-  const name = i.commandName;
+  const control = i?.customId?.startsWith('usage:');
+  if (!control && !i?.isChatInputCommand?.()) return false;
+  const name = control ? 'monitoramento' : i.commandName;
   if (!['configurarmonitoramento', 'monitoramento', 'testemonitoramento'].includes(name)) return false;
   const officialId = String(process.env.NERO_OFFICIAL_GUILD_ID || '').trim();
   if (!L.official(i.guildId, officialId)) {
@@ -113,13 +114,12 @@ async function handle(i) {
       : '⚠️ O erro foi gerado, mas não foi possível publicar o alerta. Confira /monitoramento e /configurarmonitoramento.');
     return true;
   }
-  await i.reply({ content: '**Monitoramento do bot principal**\nEstado: ' + (cfg.enabled && cfg.channelId ? '🟢 ativo' : '🟡 aguardando configuração') +
-    '\nCanal: ' + (cfg.channelId ? '<#' + cfg.channelId + '>' : 'não configurado') +
-    '\nAlertas: erros não tratados, falhas do Discord/Gateway e falhas capturadas nas interações.', flags: D.MessageFlags.Ephemeral });
+  await require('./usage-monitor').panel(i, cfg);
   return true;
 }
 function install(client) {
   clientRef = client;
+  require('./usage-monitor').install(client);
   client.on('error', e => report(e, { source: 'Discord.js', event: 'clientError' }));
   client.on('shardError', e => report(e, { source: 'Gateway Discord', event: 'shardError' }));
   // Uma tentativa de reconexão é um estado transitório normal do Gateway, não uma falha crítica.
