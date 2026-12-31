@@ -10,6 +10,8 @@ const boletins=require('./boletins');
 const metas=require('./metas');
 const recruitment=require('./recruitment-v2');
 const music=require('./music');
+const neroStore=require('./nero-store');
+const storeCommands=neroStore.config().enabled?[neroStore.command]:[];
 const registrationCommand=new SlashCommandBuilder().setName('painelregistro').setDescription('Publicar ou atualizar a Central de Registro').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addChannelOption(o=>o.setName('canal').setDescription('Canal para publicar a Central de Registro').addChannelTypes(ChannelType.GuildText).setRequired(false));
 const command=new SlashCommandBuilder().setName('painelbateponto').setDescription('Publicar a Central de Ponto por equipes e turnos')
  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
@@ -22,7 +24,7 @@ const monitorCommand=new SlashCommandBuilder().setName('fiscalizarponto')
 const lockCommand=new SlashCommandBuilder().setName('lock').setDescription('Bloquear mensagens e criação de tópicos, mantendo o canal visível').addChannelOption(o=>o.setName('canal').setDescription('Canal ou categoria (padrão: canal atual)').setRequired(false));
 const unlockCommand=new SlashCommandBuilder().setName('unlock').setDescription('Restaurar as permissões salvas de um canal ou categoria').addChannelOption(o=>o.setName('canal').setDescription('Canal ou categoria que foi bloqueado').setRequired(false));
 const musicNames=new Set(music.commands.map(c=>c.name));
-const commands=[require('./guild-audit').command,...music.commands,welcome.command,lockCommand,unlockCommand,command,justCommand,monitorCommand,...boletins.commands,...neroModules.commands.filter(c=>c.name==='painelatendimento'),meetingV2.command,meetingV2.presenceCommand,...hierarchy.commands,...competitions.commands,...exams.commands,...metas.commands,recruitment.command,registrationCommand].map(c=>c.setDefaultMemberPermissions(musicNames.has(c.name)?null:(['lock','unlock'].includes(c.name)?PermissionFlagsBits.ManageChannels:PermissionFlagsBits.Administrator)).toJSON());
-const expected=['logs-gerais',...music.commands.map(c=>c.name),'lock','unlock','boasvindas','painelbateponto','paineljustificativas','fiscalizarponto','painelatendimento','painelreuniao','presenca' ,'painelhierarquia','efetivos','painelcompeticao','ranking','republicaraviso','aplicarprova','painelboletim','painelmetas','testemetas','painelrecrutamento','painelregistro'];
+const commands=[require('./guild-audit').command,...music.commands,...storeCommands,welcome.command,lockCommand,unlockCommand,command,justCommand,monitorCommand,...boletins.commands,...neroModules.commands.filter(c=>c.name==='painelatendimento'),meetingV2.command,meetingV2.presenceCommand,...hierarchy.commands,...competitions.commands,...exams.commands,...metas.commands,recruitment.command,registrationCommand].map(c=>c.setDefaultMemberPermissions(musicNames.has(c.name)?null:(['lock','unlock'].includes(c.name)?PermissionFlagsBits.ManageChannels:PermissionFlagsBits.Administrator)).toJSON());
+const expected=['logs-gerais',...music.commands.map(c=>c.name),...storeCommands.map(c=>c.name),'lock','unlock','boasvindas','painelbateponto','paineljustificativas','fiscalizarponto','painelatendimento','painelreuniao','presenca' ,'painelhierarquia','efetivos','painelcompeticao','ranking','republicaraviso','aplicarprova','painelboletim','painelmetas','testemetas','painelrecrutamento','painelregistro'];
 if(commands.length!==expected.length||expected.some(n=>!commands.some(c=>c.name===n))||commands.some(c=>c.default_member_permissions!==(musicNames.has(c.name)?null:(['lock','unlock'].includes(c.name)?'16':'8'))))throw Error('Registro de comandos Nero inválido');
 module.exports={commands};

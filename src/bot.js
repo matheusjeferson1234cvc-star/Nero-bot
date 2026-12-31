@@ -841,6 +841,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton()&&/^(dm|dj):/.test(i.customId))return await handleDM(i);
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return await neroModules.handleRating(i);
   if(!i.inGuild())return;
+  if(await require('./nero-store').handle(i))return;
   if(await require('./server-directory').handle(i))return;
   if(await errorMonitor.handle(i) || i.replied || i.deferred)return;
   if(await guildAudit.handle(i))return;
