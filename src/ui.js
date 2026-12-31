@@ -40,12 +40,18 @@ function toneOf(title) {
   if (/⚙️|CONFIGUR|🔎|FISCAL/i.test(title)) return 'purple';
   return 'blue';
 }
-function v2(title, body = '', rows = [], ephemeral = true, tone = toneOf(title)) {
+function v2(title, body = '', rows = [], ephemeral = true, tone = toneOf(title), bannerKey = null) {
   const container = new ContainerBuilder().setAccentColor(accent(tone));
+  if (bannerKey) {
+    container.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
+      new MediaGalleryItemBuilder().setURL('attachment://nero-'+bannerKey+'.gif')
+    ));
+  }
   container.addTextDisplayComponents(text(`## ${title}`));
   if (body) container.addTextDisplayComponents(text(String(body).slice(0, 3900)));
   for (const actions of rows) container.addActionRowComponents(actions);
   return {
+    ...(bannerKey ? {files:[panelGif(bannerKey)],attachments:[]} : {}),
     components: [container],
     flags: MessageFlags.IsComponentsV2 | (ephemeral ? MessageFlags.Ephemeral : 0),
     allowedMentions: mentions
@@ -243,7 +249,7 @@ function shiftConfig(settings, shift) {
     '-# As mudanças de cargo e canal valem para novos cartões. Os cartões anteriores conservam o histórico.',
     [row(button(`cfg:hours:${shift}`, 'Horários', ButtonStyle.Primary, '🕒'), button(`cfg:roles:${shift}`, 'Cargos', ButtonStyle.Secondary, '🎭')),
       row(button(`cfg:super:${shift}`, 'Responsáveis', ButtonStyle.Secondary, '👑'), button(`cfg:log:${shift}`, 'Canal de logs', ButtonStyle.Secondary, '📁')),
-      row(button('cfg:shifts', 'Voltar aos turnos', ButtonStyle.Secondary, '↩️'))], true, 'purple');
+      row(button('cfg:shifts', 'Voltar aos turnos', ButtonStyle.Secondary, '↩️'))], true, 'purple', 'turnos');
 }
 function config(settings) {
   const count = Object.values(settings.shifts || {}).filter(t => (t.roleIds || []).length && t.logChannelId).length;
@@ -335,7 +341,7 @@ function presenceConfig(s){return v2('📋 LOGS DE PRESENÇA',
  `**Envio automático:** ${s.presenceReportsEnabled?'✅ Ativado':'⛔ Desativado'}\n\n`+
  'Ao terminar cada turno, o Nero envia um relatório com presentes, presenças parciais, faltas e justificativas. Os horários já configurados serão utilizados.',
  [row(button('cfg:presence-channel','Escolher canal',ButtonStyle.Primary,'📨'),button('cfg:presence-toggle',s.presenceReportsEnabled?'Desativar':'Ativar',ButtonStyle.Secondary,'🔁')),
- row(button('bp:config','Voltar',ButtonStyle.Secondary,'↩️'))],true,'purple')}
+ row(button('bp:config','Voltar',ButtonStyle.Secondary,'↩️'))],true,'purple','presenca')}
 function modeConfig(settings){return v2('👥 ATIVAR EQUIPES',
  `**Equipes:** ${settings.pointMode==='team'?'✅ ATIVADAS':'⛔ DESATIVADAS'}\n\n`+
  '**Ativar equipes:** membros precisam aceitar o convite antes de iniciar o ponto.\n'+
@@ -384,13 +390,13 @@ function justificationConfig(s,notice=''){const j=s.justifications;
    channelSelect('save:just-log:all','2/2 • Log de aprovação/reprovação'),
    row(button('cfg:just-visual','Editar aparência',ButtonStyle.Secondary,'🎨'),button('just:home','Voltar ao painel público',ButtonStyle.Secondary,'↩️'))],true,'purple');
 }
-function notificationsConfig(s){const n=s.notifications;
+function notificationsConfig(s, receiptPreview=false){const n=s.notifications;
  return v2('NOTIFICAÇÕES · MENSAGENS PRIVADAS',
  `**Comprovante por mensagem:** ${n.pointDm?'Ativado':'Desligado'}\n\n`+
  'Ao encerrar o ponto, cada integrante recebe um comprovante organizado com equipe, turno, início, fim, horas válidas e pausas, além de um botão para abrir o site.\n'+
  '-# Se a imagem não puder ser gerada, o comprovante será enviado em texto. Se o membro bloquear mensagens privadas, o cartão será encerrado normalmente e o bot registrará o aviso nos logs.',
  [row(button('cfg:notify-dm',n.pointDm?'Desativar mensagens no PV':'Ativar mensagens no PV',ButtonStyle.Secondary,'✉️')),
-  row(button('bp:config','Voltar',ButtonStyle.Secondary,'↩️'))],true,'purple')}
+  row(button('bp:config','Voltar',ButtonStyle.Secondary,'↩️'))],true,'purple',receiptPreview?'comprovantes':'notificacoes')}
 function justificationPeriod(j){
  const raw=Array.isArray(j.dates)&&j.dates.length?j.dates:[j.date];
  const days=[...new Set(raw.filter(d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();

@@ -68,6 +68,13 @@ async function present(i,payload){
  try{
   // Interações já respondidas recebem uma mensagem de acompanhamento.
   if(i.replied)return i.followUp(payload);
+  // Confirma a interação antes do envio de GIFs e remove mídias ao trocar de tela.
+  const privateUpdate=i.isMessageComponent()&&i.message.flags.has(eph);
+  if(privateUpdate && i.message.attachments?.some(a=>/^nero-(turnos|presenca|fiscalizacao|comprovantes|notificacoes)\.gif$/.test(a.name)))payload.attachments=[];
+  if(!i.deferred && payload.files?.length && (payload.flags&eph)){
+   if(privateUpdate)await i.deferUpdate();
+   else await i.deferReply({flags:eph});
+  }
   if(i.deferred){const {flags,...rest}=payload;return i.editReply({...rest,...(flags&MessageFlags.IsComponentsV2?{flags:MessageFlags.IsComponentsV2}:{})});}
   if(i.isMessageComponent()&&i.message.flags.has(eph)){const {flags,...rest}=payload;return i.update(rest);}
   return i.reply(payload);
@@ -318,7 +325,7 @@ async function showMonitor(i){if(!(await hasSupervision(i,i.guild)))return fail(
  const guild=i.guild,m=await member(guild,i.user.id),admin=await isAdmin(i);
  const cards=core.list(db(guild)).filter(c=>admin||setting(guild).shifts[c.shift].supervisorRoles.some(id=>m.roles.cache.has(id))).reverse().slice(0,25);
  const options=cards.map(c=>({label:`${c.id} • ${c.name}`.slice(0,100),value:c.id,description:`${core.SHIFTS[c.shift]} • ${c.status}`}));
- return present(i,ui.v2('🔎 CARTÕES SOB FISCALIZAÇÃO',cards.length?'Selecione um cartão ativo ou encerrado para consultar ou cancelar horas.':'Nenhum cartão disponível.',options.length?[ui.select('monitor:pick',options,'Escolha um cartão')]:[]));
+ return present(i,ui.v2('🔎 CARTÕES SOB FISCALIZAÇÃO',cards.length?'Selecione um cartão ativo ou encerrado para consultar ou cancelar horas.':'Nenhum cartão disponível.',options.length?[ui.select('monitor:pick',options,'Escolha um cartão')]:[],true,undefined,'fiscalizacao'));
 }
 async function showCancel(i,c){if(!(await isSupervisor(i,i.guild,c.shift)))return fail(i,'Você não é responsável por este turno.');
  if(!setting(i.guild).auditChannelId)return fail(i,'Configure antes o canal de auditoria geral.');
@@ -489,7 +496,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   if(verb==='notify')return present(i,ui.notificationsConfig(s));
   if(verb==='notify-dm'){
    s.notifications.pointDm=!s.notifications.pointDm;
-   s.notifications.receiptImage=false;store.save();siteSync.requestUpdate(client,1200);return present(i,ui.notificationsConfig(s));
+   s.notifications.receiptImage=false;store.save();siteSync.requestUpdate(client,1200);return present(i,ui.notificationsConfig(s,s.notifications.pointDm));
   }
   if(verb==='notify-image'){ // Compatibilidade com botões antigos no Discord.
    s.notifications.receiptImage=false;store.save();siteSync.requestUpdate(client,1200);return present(i,ui.notificationsConfig(s));

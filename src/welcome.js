@@ -1,8 +1,8 @@
 'use strict';
-const {Events,SlashCommandBuilder,PermissionFlagsBits,MessageFlags,EmbedBuilder,AttachmentBuilder}=require('discord.js');
+const {Events,SlashCommandBuilder,PermissionFlagsBits,MessageFlags,EmbedBuilder}=require('discord.js');
 const store=require('./store'),{normalizeWelcome}=require('./bot-config-schema');
 const D=require('discord.js');
-const fs=require('node:fs/promises'),path=require('node:path'),sharp=require('sharp');
+const panelGif=require('./panel-gif');
 const command=new SlashCommandBuilder().setName('boasvindas').setDescription('Configurar entrada, saída, convites, boosts e Log Geral').setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 function render(template,member,kind,extra={}){
  const clean=x=>String(x??'').replaceAll('@','@\u200b');
@@ -16,16 +16,17 @@ async function messagePayload(member,kind,cfg,test=false,extra={}){
  const title=D.escapeMarkdown(String(cfg.title||(join?'Bem-vindo(a)!':'Até logo!')).replaceAll('@','@\u200b'));
  const body=(test?'**👁️ PRÉVIA • TESTE**\n':'')+'## '+(join?'👋 ':'🚪 ')+title+'\n'+(message.includes(mention)?message:mention+' • '+message)+'\n\n**👤 Membro:** '+name+'\n**👥 Total de membros:** '+total;
  const box=new D.ContainerBuilder().setAccentColor(join?0x16a34a:0xdc2626);
- box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(body));
+ const details=new D.TextDisplayBuilder().setContent(body);
+ if(cfg.banner&&cfg.avatar&&member.user.displayAvatarURL){
+  box.addSectionComponents(new D.SectionBuilder().addTextDisplayComponents(details)
+   .setThumbnailAccessory(new D.ThumbnailBuilder().setURL(member.user.displayAvatarURL({extension:'png',size:128}))));
+ }else box.addTextDisplayComponents(details);
  const files=[];
- if(cfg.banner){
-  try{
-   const card=await require('./welcome-card').welcomeCard(member,kind,{...cfg,avatar:true,color:join?'#16a34a':'#dc2626'});
-   const filename=join?'nero-entrada.png':'nero-saida.png';
-   files.push(new AttachmentBuilder(card,{name:filename}));
-   box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
-   box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://'+filename).setDescription(join?'Banner clássico de entrada':'Banner clássico de saída')));
-  }catch(e){console.warn('[Nero cartão entrada/saída]',e.message);}
+ if(cfg.banner&&!cfg.gif){
+  const key=join?'boas-vindas':'saida';
+  files.push(panelGif(key));
+  box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
+  box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-'+key+'.gif').setDescription(join?'Boas-vindas':'Saída')));
  }
  if(cfg.gif&&cfg.banner){
   box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL(cfg.gif).setDescription('Banner personalizado')));
@@ -76,15 +77,15 @@ async function inviteLog(guild,member,details){
  box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('## 🎟️ NOVO CONVITE REGISTRADO\n'+customMessage));
  box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
  box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('**👤 Membro:** '+memberName+' • <@'+member.id+'>\n**🤝 Convidador:** '+(inviter?'<@'+inviter.id+'>':'Não identificado')+' ('+inviterName+')\n**🔑 Código:** '+String.fromCharCode(96)+code+String.fromCharCode(96)+'  •  **Usos:** '+uses+'\n**🏠 Servidor:** '+D.escapeMarkdown(guild.name)+'  •  **Membros:** '+String(guild.memberCount??'—')));
+ const plain=box.toJSON();
  try{
-  const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-invite-banner.svg'));
-  const file=new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-invite-banner.png'});
+  const file=panelGif('convites');
   box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
-  box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-invite-banner.png').setDescription('Banner exclusivo do sistema de convites Nero')));
+  box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-convites.gif').setDescription('Banner exclusivo do sistema de convites Nero')));
   await channel.send({components:[box],files:[file],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
  }catch(e){
   console.warn('[Nero banner convite]',e.message);
-  await channel.send({components:[box],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
+  await channel.send({components:[plain],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[]}});
  }
 }
 async function boostEvent(member,started){
@@ -94,12 +95,11 @@ async function boostEvent(member,started){
  if(started&&cfg.enabled&&cfg.channelId){
   const channel=await member.guild.channels.fetch(cfg.channelId);
   if(channel?.isTextBased()&&channel.send){
-   const svg=await fs.readFile(path.join(__dirname,'..','assets','nero-boost-banner.svg'));
-   const file=new AttachmentBuilder(await sharp(svg).png().toBuffer(),{name:'nero-boost.png'});
+   const file=panelGif('boosts');
    const box=new D.ContainerBuilder().setAccentColor(0xc026d3);
    box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent('## 💎 OBRIGADO PELO BOOST!\n<@'+member.id+'>\n'+message+'\n\n**Impulsionamentos do servidor:** '+boosts));
    box.addSeparatorComponents(new D.SeparatorBuilder().setDivider(true).setSpacing(D.SeparatorSpacingSize.Small));
-   box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-boost.png').setDescription('Obrigado pelo Boost • Nero Bot')));
+   box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-boosts.gif').setDescription('Obrigado pelo Boost • Nero Bot')));
    await channel.send({components:[box],files:[file],flags:MessageFlags.IsComponentsV2,allowedMentions:{parse:[],users:[member.id]}});
   }
  }
@@ -168,8 +168,8 @@ async function handle(i){
  if(!slash&&!custom.startsWith('wel:'))return false;
  if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator)){await i.reply({content:'Somente administradores.',flags:MessageFlags.Ephemeral});return true;}
  try{const g=store.get(i.guildId);if(slash){await i.reply(panel(g));return true;}
- const [,action,kind]=custom.split(':');if(action==='back'){await i.update({...panel(g),flags:MessageFlags.IsComponentsV2});return true;}
- if(custom==='wel:open:audit'){await i.update(require('./guild-audit').panel(i.guild));return true;}
+ const [,action,kind]=custom.split(':');if(action==='back'){await i.update({...panel(g),attachments:[],flags:MessageFlags.IsComponentsV2});return true;}
+ if(custom==='wel:open:audit'){await i.deferUpdate();await i.editReply(require('./guild-audit').panel(i.guild));return true;}
  if(!['join','leave','invites','boost'].includes(kind))throw Error('Sistema inválido.');
  const v=normalizeWelcome(g.settings.welcome)[kind];
  if(action==='open'){await i.update({...panel(g,kind),flags:MessageFlags.IsComponentsV2});return true;}

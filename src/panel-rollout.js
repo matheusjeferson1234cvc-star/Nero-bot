@@ -45,10 +45,10 @@ async function rollout(guild, g=store.get(guild.id), save=store.save) {
   for(const [kind,ref,render] of jobs){
     if(!ref?.channelId || !ref.messageId)continue;
     const key=kind+':'+ref.channelId;
-    if(g.panelGifs20261230?.[key]===ref.messageId)continue;
+    if(g.panelGifs20261231?.[key]===ref.messageId)continue;
     try{
       if(!await editExisting(guild,ref,render))throw Error('Canal ou autor incompatível');
-      (g.panelGifs20261230??={})[key]=ref.messageId;
+      (g.panelGifs20261231??={})[key]=ref.messageId;
       updated++;
     }catch(e){
       failed++;

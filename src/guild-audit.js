@@ -13,6 +13,7 @@ const channel=id=>id?'<#'+id+'>':'Sem canal';
 const policy=(g,c)=>c?.guildId===g.id && c.type===D.ChannelType.GuildText &&
  c.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)===false &&
  c.permissionsFor(g.members.me)?.has([P.ViewChannel,P.SendMessages])===true;
+const panelGif=require('./panel-gif');
 const read=g=>store.guildAudit(g.id)||{channelId:null,events:keys};
 const groups=[
  ['Membros',['cargos','apelidos','moderacao']],
@@ -33,6 +34,7 @@ function panel(g,cfg=read(g),note=''){
  const warn=needsAudit&&!audit;
  const state=!cfg.channelId?'⚪ Desativado':!ready?'🔴 Verifique o canal':warn?'🟠 Verifique as permissões':'🟢 Ativo';
  const box=new D.ContainerBuilder().setAccentColor(!cfg.channelId?color.admin:!ready?color.remove:warn?color.edit:color.add);
+ box.addMediaGalleryComponents(new D.MediaGalleryBuilder().addItems(new D.MediaGalleryItemBuilder().setURL('attachment://nero-logs-gerais.gif')));
  const text=s=>box.addTextDisplayComponents(new D.TextDisplayBuilder().setContent(s));
  const row=(...items)=>box.addActionRowComponents(new D.ActionRowBuilder().addComponents(...items));
  const button=(key,title,style,disabled=false)=>new D.ButtonBuilder().setCustomId(key).setLabel(title).setStyle(style).setDisabled(disabled);
@@ -59,7 +61,7 @@ function panel(g,cfg=read(g),note=''){
  row(button('wel:back','Voltar',D.ButtonStyle.Secondary).setEmoji('↩️'),
   button('ga:preview','Prévia',D.ButtonStyle.Primary),
   button('ga:off','Desativar',D.ButtonStyle.Danger,!cfg.channelId));
- return {flags:F.IsComponentsV2,components:[box],allowedMentions:{parse:[]}};
+ return {files:[panelGif('logs-gerais')],attachments:[],flags:F.IsComponentsV2,components:[box],allowedMentions:{parse:[]}};
 }
 async function handle(i){
  const slash=i.commandName==='logs-gerais';
@@ -68,7 +70,7 @@ async function handle(i){
   await i.reply({content:'Apenas administradores podem configurar a auditoria.',flags:F.Ephemeral});return true;
  }
  const g=i.guild,cfg={...read(g)};
- if(slash){await i.reply({...panel(g,cfg),flags:F.IsComponentsV2|F.Ephemeral});return true;}
+ if(slash){await i.deferReply({flags:F.Ephemeral});await i.editReply(panel(g,cfg));return true;}
  if(i.customId==='ga:preview'){
   const sample={kind:'apelidos',tone:'edit',title:'Prévia • Apelido alterado',lines:['**Membro**  Alex','**Antes**  Alex','**Depois**  Alex Silva'],actor:i.user.id};
   const attachments=i.appPermissions?.has(P.AttachFiles)??false;
@@ -76,22 +78,23 @@ async function handle(i){
   await i.reply({...preview,flags:F.IsComponentsV2|F.Ephemeral});
   return true;
  }
+ await i.deferUpdate();
  if(i.customId==='ga:canal'){
   const dest=g.channels.cache.get(i.values[0]);
   if(!policy(g,dest)){
-   await i.update(panel(g,cfg,'⚠️ Use um canal de texto privado em que o NERO possa ler e enviar mensagens.'));return true;
+   await i.editReply(panel(g,cfg,'⚠️ Use um canal de texto privado em que o NERO possa ler e enviar mensagens.'));return true;
   }
   cfg.channelId=dest.id;
  }else if(i.customId==='ga:off')cfg.channelId=null;
  else {
   cfg.events=keys.filter(k=>i.values.includes(k));
-  if(!cfg.events.length){await i.update(panel(g,read(g),'Escolha pelo menos uma categoria.'));return true;}
+  if(!cfg.events.length){await i.editReply(panel(g,read(g),'Escolha pelo menos uma categoria.'));return true;}
  }
  const settings=store.get(g.id).settings, before=settings.guildAudit;
  settings.guildAudit=cfg;
  try{store.save();}catch(err){settings.guildAudit=before;throw err;}
  require('./site-sync').requestUpdate(i.client,1200);
- await i.update(panel(g,cfg,'✅ Configuração salva neste servidor.'));
+ await i.editReply(panel(g,cfg,'✅ Configuração salva neste servidor.'));
  return true;
 }
 const types=new Map([

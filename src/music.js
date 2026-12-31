@@ -2,6 +2,7 @@
 const {SlashCommandBuilder,EmbedBuilder,ActionRowBuilder,ButtonBuilder,ButtonStyle,MessageFlags}=require('discord.js');
 const {LavalinkManager}=require('lavalink-client');
 const ready=require('./ready');
+const panelGif=require('./panel-gif');
 
 const commands=[
  new SlashCommandBuilder().setName('play').setDescription('Tocar música ou adicionar à fila').addStringOption(o=>o.setName('musica').setDescription('Nome, link ou URL Spotify').setRequired(true)),
@@ -102,7 +103,13 @@ async function playRequest({guild,member,channel,user,query,respond}){
  require('./server-directory').count(guild.id,'Música');
  if(!player.playing)await player.play();
  const first=tracks[0];
- return respond({embeds:[nowPlayingEmbed(first,user)],components:controls()});
+ const embed=nowPlayingEmbed(first,user);
+ const payload={embeds:[embed],components:controls()};
+ if(channel.permissionsFor?.(guild.members.me)?.has('AttachFiles')){
+  embed.setImage('attachment://nero-musica.gif');
+  payload.files=[panelGif('musica')];
+ }
+ return respond(payload);
 }
 async function handleMessage(message,client){
  if(!message.guild||message.author.bot||!/^!play(?:\s|$)/i.test(message.content||''))return false;
@@ -145,7 +152,7 @@ async function handle(i,client){
   const messages={pause:'⏸️ Música pausada.',resume:'▶️ Música retomada.',skip:'⏭️ Música pulada.'};
   return button?i.update({components:controls()}):reply(messages[action]);
  }
- if(action==='stop'){await player.stopPlaying(true,false);await player.destroy();return button?i.update({content:'⏹️ Reprodução encerrada.',embeds:[],components:[]}):reply('⏹️ Reprodução encerrada e fila limpa.');}
+ if(action==='stop'){await player.stopPlaying(true,false);await player.destroy();return button?i.update({content:'⏹️ Reprodução encerrada.',embeds:[],attachments:[],components:[]}):reply('⏹️ Reprodução encerrada e fila limpa.');}
  if(action==='queue'){const text=queueText(player);return button?i.reply({content:text,flags:eph}):reply(text);}
  if(action==='nowplaying'){const track=player.queue.current;if(!track)return reply('Nada está tocando agora.');return i.reply({embeds:[nowPlayingEmbed(track,'')],flags:eph});}
  if(action==='volume'){const value=i.options.getInteger('valor',true);await player.setVolume(value);return reply('🔊 Volume ajustado para '+value+'%.');}

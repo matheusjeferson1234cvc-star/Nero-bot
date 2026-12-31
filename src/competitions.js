@@ -178,7 +178,7 @@ function ranking(g,c,page=0,privatePanel=false){
  const all=sorted(c),positive=all.filter(x=>x.points>0),zeros=all.filter(x=>x.points===0).sort((a,b)=>rankingName(g,c,a.id).localeCompare(rankingName(g,c,b.id),'pt-BR')||a.id.localeCompare(b.id)),ordered=[...positive,...zeros],size=8,pages=Math.max(1,Math.ceil(ordered.length/size));
  page=Math.max(0,Math.min(pages-1,page));const o=box();
  const title=String(c.name||'Competição').replace(/^(?:🏆\s*)+/u,'');
- if(g.bannerURL())media(o,g.bannerURL({extension:'png',size:1024}));
+ media(o,'attachment://nero-ranking.gif');
  intro(o,g,'🏆 CLASSIFICAÇÃO GERAL','');
  o.addTextDisplayComponents(td('**'+safe(title)+'**\n'+(c.status==='closed'?'🔒 Competição encerrada':'🟢 Competição em andamento')));
  o.addSeparatorComponents(sep()).addTextDisplayComponents(td('**👥 Participantes:** '+all.length+' • **Pontuados:** '+positive.length+'\n**🎯 Total de pontos:** '+fmt(all.reduce((n,x)=>n+x.points,0))+'\n**📅 Encerramento:** '+time(c.endAt)));
@@ -195,7 +195,7 @@ function ranking(g,c,page=0,privatePanel=false){
  if(!entries.length)o.addTextDisplayComponents(td('Nenhum participante elegível.'));
  if(pages>1)o.addSeparatorComponents(sep()).addActionRowComponents(row(b('page:'+c.id+':'+Math.max(0,page-1),'Anterior','⬅️').setDisabled(page===0),b('page:'+c.id+':'+Math.min(pages-1,page+1),'Próxima','➡️').setDisabled(page===pages-1)));
  o.addTextDisplayComponents(td('-# Nero Bot • Página '+(page+1)+'/'+pages+' • Atualização automática'));
- return payload(o,privatePanel);
+ return {...payload(o,privatePanel,[panelGif('ranking')]),attachments:[]};
 }
 function winners(g,c,channel){const post=normalPayload(resultText(g,c));if(channel?.permissionsFor(g.members?.me||g.client?.user)?.has(P.MentionEveryone))post.allowedMentions={parse:['everyone']};return post;}
 function channelMenu(key,label,val){const m=new D.ChannelSelectMenuBuilder().setCustomId('nc:'+key).setPlaceholder(label).setMinValues(0).setMaxValues(1).addChannelTypes(D.ChannelType.GuildText);if(val)m.setDefaultChannels(val);return m;}
@@ -304,7 +304,7 @@ function session(i,key){const q=sessions.get(i.guildId+':'+i.user.id);if(!q||q.k
 async function handle(i){
  const slash=i.isChatInputCommand()&&commands.some(cmd=>cmd.name===i.commandName),custom=i.customId||'';if(!slash&&!custom.startsWith('nc:'))return false;
  try{const s=state(i.guildId),g=i.guild,[,act,a,z]=custom.split(':');let c=current(s);
- if(act==='page'){const event=s.events[a];if(!event||!['active','closed'].includes(event.status)||event.rankMessage!==i.message.id||locks.has(g.id))throw Error('Ranking indisponível ou em atualização.');locks.add(g.id);try{await i.update(ranking(g,event,Number(z)||0));return true;}finally{locks.delete(g.id);}}
+ if(act==='page'){const event=s.events[a];if(!event||!['active','closed'].includes(event.status)||event.rankMessage!==i.message.id||locks.has(g.id))throw Error('Ranking indisponível ou em atualização.');locks.add(g.id);try{await i.deferUpdate();await i.editReply(ranking(g,event,Number(z)||0));return true;}finally{locks.delete(g.id);}}
  if(!allowed(i,s))throw Error('Você não tem permissão para administrar competições.');
  if(slash&&i.commandName==='ranking'){needAdmin(i);c=active(s);await i.deferReply({flags:E});if(locks.has(g.id))throw Error('Operação em andamento, tente novamente.');locks.add(g.id);try{c=active(s);await hydrateRankingNames(g,c);if(c.rankMessage){try{const channel=await g.channels.fetch(c.rankChannel);if(!channel)throw Object.assign(Error('Canal excluído.'),{code:10003});if(channel.guildId!==g.id||channel.type!==D.ChannelType.GuildText)throw Error('Canal de ranking inválido.');const m=await channel.messages.fetch(c.rankMessage);if(m.author.id!==i.client.user.id)throw Error('Ranking não pertence ao bot.');await m.edit(ranking(g,c));await i.editReply('Ranking atualizado: '+m.url);return true;}catch(e){if(Number(e.code)!==10008&&Number(e.code)!==10003)throw e;}}
  const msg=await (await ch(g,i.channelId)).send(ranking(g,c));c.rankMessage=msg.id;c.rankChannel=i.channelId;store.save();await i.editReply('Ranking publicado e vinculado a este canal.');return true;}finally{locks.delete(g.id);}}
