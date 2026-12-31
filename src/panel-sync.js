@@ -2,7 +2,7 @@
 
 // Atualização idempotente de um painel público já cadastrado.
 // Uma mensagem existente de outro bot nunca é editada nem apagada.
-const missingMessage = err => Number(err?.code ?? err?.rawError?.code) === 10008 || Number(err?.status) === 404;
+const missingMessage = err => Number(err?.code ?? err?.rawError?.code) === 10008;
 
 async function synchronizePanel({ guild, ref, payload, botUserId, fetchChannel, save }) {
   if (!ref?.channelId) return { state: 'unregistered' };

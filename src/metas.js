@@ -1,4 +1,5 @@
 'use strict';
+const guard=require('./resource-guard');
 const panelGif=require('./panel-gif');
 const {limit,parseQuantity,formatQuantity,totalQuantity}=require('./meta-quantity');
 const {sendDM}=require('./private-message');
@@ -66,16 +67,40 @@ function warnUnavailableChannel(guildId,field,channelId,error){
  channelWarningAt.set(key,now);
  console.warn(`[Metas] Canal de ${field} inválido ou inacessível no servidor ${guildId} (${channelId||'não configurado'}). Corrija a configuração no painel de Metas.`,error?.message||'Canal não encontrado.');
 }
+const fields={autolog:'autoLogChannelId','relatório diário':'resultChannelId',review:'reviewChannelId'};
+async function clearMetaResource(guild,field,resourceId,channelId){
+ if(!id(resourceId))return;
+ const data=await request(guild.id,'POST',{action:'clear-resource',field,resourceId,channelId});
+ if(data.cleared){panelCache.delete(guild.id);console.log('[Metas] Configuração excluída removida:',guild.name||guild.id,guild.id,field,resourceId);}
+ return data.config;
+}
 async function fetchConfiguredChannel(guild,channelId,field){
  if(!channelId)return null;
- let channel=null;
- try{channel=await guild.channels.fetch(channelId).catch(error=>{warnUnavailableChannel(guild.id,field,channelId,error);return null;});}
- catch(error){warnUnavailableChannel(guild.id,field,channelId,error);return null;}
- if(!channel?.isTextBased?.()||typeof channel.send!=='function'){
+ try{
+  const channel=await guild.channels.fetch(channelId);
+  if(channel?.guildId===guild.id&&channel.isTextBased?.()&&typeof channel.send==='function')return channel;
   warnUnavailableChannel(guild.id,field,channelId);
-  return null;
+ }catch(error){
+  if(guard.missing('channel',error)&&fields[field])await clearMetaResource(guild,fields[field],channelId);
+  else warnUnavailableChannel(guild.id,field,channelId,error);
  }
- return channel;
+ return null;
+}
+async function cleanMetaConfig(guild,config){
+ for(const [field,resourceId] of Object.entries({autoLogChannelId:config.autoLogChannelId,resultChannelId:config.resultChannelId,reviewChannelId:config.reviewChannelId,panelChannelId:config.panel?.channelId})){
+  if(!id(resourceId)||guild.channels.cache.has(resourceId))continue;
+  try{await guild.channels.fetch(resourceId,{force:true});}
+  catch(e){if(guard.missing('channel',e))config=await clearMetaResource(guild,field,resourceId)||config;}
+ }
+ for(const field of ['participantRoles','reviewerRoles'])for(const resourceId of config[field]||[]){
+  if(guild.roles.cache.has(resourceId))continue;
+  try{const role=await guild.roles.fetch(resourceId,{force:true});if(role===null)config=await clearMetaResource(guild,field,resourceId)||config;}
+  catch(e){if(guard.missing('role',e))config=await clearMetaResource(guild,field,resourceId)||config;}
+ }
+ return config;
+}
+function metaRequirements(config){
+ return [guard.channel(config.reviewChannelId,'Canal de análise',{permissions:['ViewChannel','SendMessages','EmbedLinks']}),...((config.participantRoles||[]).length?config.participantRoles.map(id=>guard.role(id,'Cargo participante')):[guard.role(null,'Cargos participantes')])];
 }
 const btn=(customId,label,style,emoji)=>new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style).setEmoji(emoji);
 const safe=s=>String(s||'').replaceAll('@','@\u200b').slice(0,1000);
@@ -207,9 +232,11 @@ async function refreshPanel(guild,config){
  if(!ref?.channelId||!ref?.messageId)return;
  const fingerprint=JSON.stringify({bannerUrl:config.bannerUrl||'',gifUrl:config.gifUrl||'',panel:ref});
  if(panelCache.get(guild.id)===fingerprint)return;
- const channel=await guild.channels.fetch(ref.channelId);
+ const channel=await guild.channels.fetch(ref.channelId).catch(async e=>{if(guard.missing('channel',e)){await clearMetaResource(guild,'panelChannelId',ref.channelId);return null;}throw e;});
+ if(!channel)return;
  if(!channel?.isTextBased())throw Error('Canal do painel de Metas inválido.');
- const message=await channel.messages.fetch(ref.messageId);
+ const message=await channel.messages.fetch(ref.messageId).catch(async e=>{if(guard.missing('message',e)){await clearMetaResource(guild,'panelMessageId',ref.messageId,ref.channelId);return null;}throw e;});
+ if(!message)return;
  if(message.author?.id!==guild.client.user.id||message.webhookId)throw Error('Autor do painel de Metas inválido.');
  await message.edit({...await panel(config,guild),attachments:[]});
  panelCache.set(guild.id,fingerprint);
@@ -268,7 +295,7 @@ async function handle(i,client){
   return i.reply({content:'✅ Relatórios de teste publicados em <#'+channel.id+'>. Nenhuma meta real foi criada ou alterada.',flags:MessageFlags.Ephemeral});
  }
  if(i.isChatInputCommand()&&i.commandName==='painelmetas'){await publish(i);return true;}
- if(i.isButton()&&i.customId==='metas:register'){const config=(await request(i.guildId)).config||{};await i.showModal(registerModal(config));return true;}
+ if(i.isButton()&&i.customId==='metas:register'){const config=await cleanMetaConfig(i.guild,(await request(i.guildId)).config||{});if(await guard.warn(i,'Metas',metaRequirements(config)))return true;await i.showModal(registerModal(config));return true;}
  if(i.isButton()&&i.customId==='metas:settings'){
   if(!i.memberPermissions?.has(PermissionFlagsBits.Administrator))return i.reply({content:'Somente administradores podem configurar as Metas.',flags:MessageFlags.Ephemeral});
   const config=(await request(i.guildId)).config||{};
@@ -366,7 +393,8 @@ async function handle(i,client){
   const isImage=String(attachment.contentType||'').startsWith('image/')||/\.(png|jpe?g|gif|webp)$/i.test(String(attachment.name||''));
   if(!isImage)return i.editReply('O comprovante precisa ser uma imagem PNG, JPG, GIF ou WEBP.');
   if(Number(attachment.size||0)>8*1024*1024)return i.editReply('A imagem deve ter no máximo 8 MB.');
-  const config=(await request(i.guildId)).config||{};
+  const config=await cleanMetaConfig(i.guild,(await request(i.guildId)).config||{});
+  if(await guard.warn(i,'Metas',metaRequirements(config)))return true;
   if(!(config.deliveryTypes||['Dinheiro sujo','Materiais','Outras entregas']).includes(deliveryType))return i.editReply('Este tipo de entrega não está mais configurado. Abra o formulário novamente.');
   const participant=await i.guild.members.fetch(i.user.id);
   if(!(config.participantRoles||[]).some(r=>participant.roles.cache.has(r)))return i.editReply('Seu usuário não possui um dos cargos participantes configurados.');
@@ -424,7 +452,7 @@ async function closeDaily(client){
   if(closing.has(guild.id))continue;
   closing.add(guild.id);
   try{
-   const data=await request(guild.id),cfg=data.config||{};
+   const data=await request(guild.id),cfg=await cleanMetaConfig(guild,data.config||{});
    let firstDay=cfg.lastClosedDay?addDays(cfg.lastClosedDay,1):lastDay;
    const earliest=addDays(lastDay,-29);
    if(firstDay<earliest)firstDay=earliest;
@@ -521,7 +549,7 @@ async function syncPanels(client){
   const pending=[];
   for(const guild of require('./panel-rollout').orderedGuilds(client)){
    try{
-    const config=(await request(guild.id)).config||{};
+    const config=await cleanMetaConfig(guild,(await request(guild.id)).config||{});
     if(config.bannerUrl||config.gifUrl)await refreshPanel(guild,config);
     else pending.push([guild,config,panelCache.get(guild.id)]);
    }catch(e){console.warn('[Metas] Atualização do painel pendente:',guild.id,e.message);}

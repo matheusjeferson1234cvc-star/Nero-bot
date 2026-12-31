@@ -1,4 +1,5 @@
 'use strict';
+const guard=require('./resource-guard');
 const panelGif=require('./panel-gif');
 const ready=require('./ready');
 const {sendDM,editDM}=require('./private-message');
@@ -130,7 +131,7 @@ async function settingsAction(i,m,action,a){
  else if(action.startsWith('toggle')){const k={toggleMention:'mentionStaff',toggleClaim:'allowClaim',toggleTransfer:'allowTransfer',toggleRating:'requestRating'}[action];if(!k)throw Error('Configuração inválida.');c[k]=!c[k];tab='general';}
  else if(action==='saveOption'){const label=field(i,'label'),emoji=field(i,'emoji'),description=field(i,'description');if(!label)throw Error('Informe um nome.');if(emoji&&(!/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(emoji)||[...new Intl.Segmenter('pt',{granularity:'grapheme'}).segment(emoji)].length!==1))throw Error('Use um emoji Unicode, como 🎫.');let o=opt(c,a);if(a==='new'){if(c.options.length>=25)throw Error('Limite de 25 opções.');o={value:id()};c.options.push(o);}if(!o)throw Error('Opção removida.');Object.assign(o,{label,emoji:emoji||null,description});tab='option';selected=o.value;}
  else if(action==='removeOption'){if(c.options.length<=1)throw Error('Mantenha pelo menos uma opção.');c.options=c.options.filter(o=>o.value!==a);tab='options';}
- else if(action==='optionRoles'||action==='optionChannel'){const o=opt(c,a);if(!o)throw Error('Opção removida.');if(action==='optionRoles')o.roleIds=await validateRoles(i,i.values);else o.categoryId=(await validateChannel(i,i.values[0],D.ChannelType.GuildCategory))?.id||null;tab='option';}
+ else if(action==='optionRoles'||action==='optionChannel'){const o=opt(c,a);if(!o)throw Error('Opção removida.');if(action==='optionRoles'){o.roleIds=await validateRoles(i,i.values);delete o.roleIdsDeleted;}else o.categoryId=(await validateChannel(i,i.values[0],D.ChannelType.GuildCategory))?.id||null;tab='option';}
  else throw Error('Configuração inválida.');
  m.panels.support=c;store.save();return show(tab,selected);
 }
@@ -164,7 +165,7 @@ function ticketConfig(raw={},ticket){
 function currentTicketRoles(cfg,category,guildId){
  const option=category?opt(cfg,category):null;
  // Uma opção removida não transfere seus tickets privados para a equipe geral.
- const team=category&&!option?[]:option?.roleIds?.length?option.roleIds:cfg.roleIds;
+ const team=category&&!option?[]:option?.roleIds?.length?option.roleIds:option?.roleIdsDeleted?[]:cfg.roleIds;
  return [...new Set([...team,...cfg.responsibleRoleIds])].filter(id=>id&&id!==guildId);
 }
 async function mayClose(i,t,cfg){
@@ -208,8 +209,10 @@ async function syncTicketReport(guild,cfg,t){
 async function ticketLog(guild,cfg,t,event,actor){reportEvent(t,event,actor);store.save();await syncTicketReport(guild,cfg,t);}
 
 async function refreshTicket(guild,t,cfg){if(!t.messageId)return;try{const ch=await guild.channels.fetch(t.channelId),msg=await ch.messages.fetch(t.messageId);if(msg.author.id===guild.client.user.id)await msg.edit({...ticketPanel(t,cfg),attachments:[]});}catch(e){console.warn('[Atendimento painel]',e.message);}}
+function ticketRequirements(cfg,category,guildId){const o=category?opt(cfg,category):null,ids=currentTicketRoles(cfg,category,guildId);return [guard.category(o?.categoryId||cfg.categoryId,'Categoria de atendimento',{optional:true}),guard.guildPerms('ManageChannels','ManageRoles'),...(ids.length?ids.map(id=>guard.role(id,'Cargo de atendimento')):[guard.role(null,'Cargos de atendimento')])];}
 async function ticket(i,m,category){
  await defer(i);const cfg=config(m.panels.support),o=category?opt(cfg,category):null;if(category&&!o)throw Error('Opção removida. Abra novamente o painel.');
+ if(await guard.warn(i,'Atendimento',ticketRequirements(cfg,category,i.guildId)))return;
  const ids=currentTicketRoles(cfg,category,i.guildId);if(!ids.length)throw Error('A administração ainda precisa configurar os cargos de atendimento.');
  const roles=await validateRoles(i,ids);const subject=field(i,'subject');if(!subject)throw Error('Informe um assunto.');
  const key=i.guildId+':open:'+i.user.id;if(locks.has(key))throw Error('Abertura em andamento.');locks.add(key);
@@ -289,8 +292,8 @@ async function handle(i){
  try{const m=state(store.get(i.guildId));if(slash){await publish(i,m);return true;}
  const [action,k,a]=custom.slice(4).split(':');
  if(k==='support'){
-  if(action==='category'&&i.isStringSelectMenu()){const cfg=config(m.panels.support),o=opt(cfg,i.values[0]);if(!o)throw Error('Opção removida.');await i.showModal(modal('create:support:'+o.value,o.label.slice(0,45),[['subject','Motivo do atendimento',200,'',true,true]]));}
-  else if(action==='new'&&i.isButton())await i.showModal(modal('create:support','Atendimento',[['subject','Assunto',200]]));
+  if(action==='category'&&i.isStringSelectMenu()){const cfg=config(m.panels.support),o=opt(cfg,i.values[0]);if(!o)throw Error('Opção removida.');if(await guard.warn(i,'Atendimento',ticketRequirements(cfg,o.value,i.guildId)))return true;await i.showModal(modal('create:support:'+o.value,o.label.slice(0,45),[['subject','Motivo do atendimento',200,'',true,true]]));}
+  else if(action==='new'&&i.isButton()){if(await guard.warn(i,'Atendimento',ticketRequirements(config(m.panels.support),null,i.guildId)))return true;await i.showModal(modal('create:support','Atendimento',[['subject','Assunto',200]]));}
   else if(action==='create'&&i.isModalSubmit())await ticket(i,m,a);
   else await settingsAction(i,m,action,a);
   return true;
@@ -323,7 +326,7 @@ async function handle(i){
   if(member.user.bot||!(member.id===i.guild.ownerId||roles.some(r=>member.roles.cache.has(r))))throw Error('Escolha o dono do servidor ou um atendente autorizado.');t.assignee=member.id;}
  else throw Error('Ação inválida.');
  t.lastActivityAt=Date.now();reportEvent(t,action,i.user.id,t.lastActivityAt);save(m,action,i.user.id,t.id);await refreshTicket(i.guild,t,cfg);await syncTicketReport(i.guild,cfg,t);await reply(i,'Atendimento atualizado.');return true;
- }catch(e){console.warn('[Nero atendimento]',e.message);try{if(i.replied||i.deferred)await i.followUp({content:'⚠️ '+e.message,flags:E});else await reply(i,'⚠️ '+e.message);}catch{}return true;}
+ }catch(e){guard.observeError(i.guild,e);console.warn('[Nero atendimento]',e.message);try{if(i.replied||i.deferred)await i.followUp({content:'⚠️ '+e.message,flags:E});else await reply(i,'⚠️ '+e.message);}catch{}return true;}
 }
 function dateValue(v){if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(v))throw Error('Use AAAA-MM-DD HH:MM (Brasília).');const t=Date.parse(v.replace(' ','T')+':00-03:00');if(!Number.isFinite(t)||new Date(t-10800000).toISOString().slice(0,16).replace('T',' ')!==v||t<=Date.now())throw Error('Data futura inválida.');return t;}
 function absenceApproved(g,user,when){const day=attendance.localDay(when,g.settings.timezone||'America/Sao_Paulo');return Object.values(g.justifications||{}).some(j=>j.userId===user&&j.status==='approved'&&(j.date===day||j.dates?.includes(day)));}

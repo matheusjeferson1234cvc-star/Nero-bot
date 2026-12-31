@@ -1,5 +1,6 @@
 'use strict';
 const ready=require('./ready');
+const guard=require('./resource-guard');
 // Sincronização de leitura para o painel, sem modificar a contagem do bot.
 const store=require('./store');
 const core=require('./core');
@@ -139,7 +140,9 @@ async function pullSiteSettings(guild,g){
 if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
   const local=g.recruitmentV2,remoteAt=Date.parse(reply.recruitmentV2UpdatedAt||'')||0,localAt=Date.parse(local?.updatedAt||'')||0;
   if(!local||remoteAt>localAt){
-   g.recruitmentV2={...reply.recruitmentV2,applications:local?.applications||{},panel:local?.panel||null,updatedAt:reply.recruitmentV2UpdatedAt||new Date().toISOString()};
+   const cleaned=await guard.cleanIncoming(guild,reply.recruitmentV2,true);
+   g.recruitmentV2={...cleaned.config,applications:local?.applications||{},panel:local?.panel||null,updatedAt:cleaned.changed?new Date(Math.max(Date.now(),remoteAt+1)).toISOString():reply.recruitmentV2UpdatedAt||new Date().toISOString()};
+   if(cleaned.changed)requestRecruitmentUpdate(guild.client,guild.id);
    store.save();
    console.log('[Recrutamento] Configuração mais recente do site aplicada no Nero Bot:',guild.id);
    try{await require('./recruitment-v2').refreshPublicPanel(guild.client,guild.id,g.recruitmentV2);}
@@ -152,8 +155,10 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
  }
  let changed=false,moduleChanged=false;
  if(reply.botConfig && reply.configRevision !== g.siteConfigRevision){
-  let moduleConfig=siteModuleConfig.normalize(reply.botConfig.modules||{});
-  const serviceRole = reply.botConfig.serviceRoleId;
+  const cleaned=await guard.cleanIncoming(guild,reply.botConfig);
+  const config=cleaned.config;
+  let moduleConfig=siteModuleConfig.normalize(config.modules||{});
+  const serviceRole = config.serviceRoleId;
   if(serviceRole && serviceRole!==g.settings.serviceRoleId){
    try{await require('./service-role').checkServiceRole(guild,serviceRole);}
    catch(error){
@@ -174,10 +179,15 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
   }
   const previousRevision=g.siteConfigRevision;
   try{
-   const result=webConfig.apply(g,reply.botConfig,reply.configRevision);
+   const result=webConfig.apply(g,config,reply.configRevision);
    // Os módulos seguem a mesma revisão do bot_config. Não reaplicar snapshot
    // antigo de módulos depois que o administrador alterou o painel no Discord.
    const moduleResult=result.applied?siteModuleConfig.apply(g,moduleConfig):{changed:false};
+   if(result.applied&&cleaned.changed){
+    const incoming=config.modules||{};
+    for(const k of ['prisonRoleIdDeleted','vehicleRoleIdDeleted'])if(incoming.boletins?.[k]&&g.boletins)g.boletins[k]=true;
+    for(const option of incoming.support?.options||[])if(option.roleIdsDeleted){const local=g.neroModules?.panels?.support?.options?.find(o=>o.value===option.value);if(local)local.roleIdsDeleted=true;}
+   }
    moduleChanged=moduleResult.changed;
    changed=result.changed||moduleChanged;
    if(result.applied||moduleChanged)store.save();
@@ -189,18 +199,18 @@ if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
  }
  if(g.registration?.siteRefreshPending){
   const ref=g.registration.panel;
-  if(ref?.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload=registration.publicPanel(guild,g.registration.settings||{},guild.client);if(msg?.author.id===guild.client.user.id)await msg.edit({...payload,attachments:[]});else{msg=await ch.send(payload);ref.messageId=msg.id;}delete g.registration.siteRefreshPending;store.save();}catch(e){console.warn('[Registro] Configuração salva, mas o painel ainda não foi atualizado:',e.message);}}
+  if(ref?.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(e=>{if(guard.missing('message',e))return null;throw e;}):null;const payload=registration.publicPanel(guild,g.registration.settings||{},guild.client);if(msg?.author.id===guild.client.user.id)await msg.edit({...payload,attachments:[]});else{msg=await ch.send(payload);ref.messageId=msg.id;}delete g.registration.siteRefreshPending;store.save();}catch(e){guard.clearOnError(guild,'channel',ref.channelId,e);console.warn('[Registro] Configuração salva, mas o painel ainda não foi atualizado:',e.message);}}
   else delete g.registration.siteRefreshPending;
  }
  if(g.neroModules?.panels?.support?.siteRefreshPending){
   const ref=g.neroModules.panels.support;
-  if(ref.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(()=>null):null;const payload={...neroModules.supportPanel(guild,ref),attachments:[]};if(msg?.author.id===guild.client.user.id)await msg.edit(payload);else{msg=await ch.send(payload);ref.messageId=msg.id;}delete ref.siteRefreshPending;store.save();}catch(e){console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
+  if(ref.channelId){try{const ch=await guild.channels.fetch(ref.channelId);let msg=ref.messageId?await ch.messages.fetch(ref.messageId).catch(e=>{if(guard.missing('message',e))return null;throw e;}):null;const payload={...neroModules.supportPanel(guild,ref),attachments:[]};if(msg?.author.id===guild.client.user.id)await msg.edit(payload);else{msg=await ch.send(payload);ref.messageId=msg.id;}delete ref.siteRefreshPending;store.save();}catch(e){guard.clearOnError(guild,'channel',ref.channelId,e);console.warn('[Atendimento] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
   else{delete ref.siteRefreshPending;store.save();}
  }
- if(g.hierarchy?.sitePanelRefreshPending){try{await hierarchy.refreshAdminPanels(g);delete g.hierarchy.sitePanelRefreshPending;store.save();}catch(e){console.warn('[Hierarquia] Banner salvo, mas os painéis ainda não foram atualizados:',e.message);}}
+ if(g.hierarchy?.sitePanelRefreshPending){try{await hierarchy.refreshAdminPanels(guild);delete g.hierarchy.sitePanelRefreshPending;store.save();}catch(e){console.warn('[Hierarquia] Banner salvo, mas os painéis ainda não foram atualizados:',e.message);}}
  if(g.boletins?.siteRefreshPending){try{await boletinsModule.refreshPanel(guild);delete g.boletins.siteRefreshPending;store.save();}catch(e){console.warn('[Boletins] Configuração salva, mas o painel não foi atualizado; nova tentativa será feita:',e.message);}}
- if(g.meetingsV2?.panel?.sitePublishPending){try{await meetingModule.publishPanel(guild);delete g.meetingsV2.panel.sitePublishPending;store.save();console.log('[Reuniões] Central publicada/atualizada pelo Nero Site:',guild.id);}catch(e){console.warn('[Reuniões] Configuração recebida, mas a publicação da central falhou; nova tentativa será feita:',e.message);}}
- if(g.hierarchy?.siteChannelId){try{const target=await guild.channels.fetch(g.hierarchy.siteChannelId);await hierarchy.refresh(guild,true,target);delete g.hierarchy.siteChannelId;store.save();}catch(e){console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado; nova tentativa será feita:',e.message);}}
+ if(g.meetingsV2?.panel?.sitePublishPending&&g.meetingsV2.panel.channelId){try{await meetingModule.publishPanel(guild);delete g.meetingsV2.panel.sitePublishPending;store.save();console.log('[Reuniões] Central publicada/atualizada pelo Nero Site:',guild.id);}catch(e){console.warn('[Reuniões] Configuração recebida, mas a publicação da central falhou; nova tentativa será feita:',e.message);}}
+ if(g.hierarchy?.siteChannelId){try{const target=await guild.channels.fetch(g.hierarchy.siteChannelId);await hierarchy.refresh(guild,true,target);delete g.hierarchy.siteChannelId;store.save();}catch(e){guard.clearOnError(guild,'channel',g.hierarchy.siteChannelId,e);console.warn('[Hierarquia] Configuração salva, mas o efetivo não foi atualizado; nova tentativa será feita:',e.message);}}
  if(changed&&g.settings.panel.published?.channelId){
   try{
    const ref=g.settings.panel.published;
@@ -255,7 +265,7 @@ async function syncOne(guild){
  const relevant=[...all.values()].filter(m=>!m.user.bot);
  if(attendance.rosterSnapshot(g,relevant))store.save();
  await post({type:'guild',guildId:guild.id,name:guild.name});
- await pullSiteSettings(guild,g);store.save();
+ await guard.scan(guild);await pullSiteSettings(guild,g);store.save();
  try{await post({type:'modules-v43',guildId:guild.id,snapshot:modulesSnapshot(g)});}catch(e){console.warn('[Módulos] Sincronização:',e.message);}
  // As configurações do bot são a fonte oficial dos cargos e horários.
  await pushGuildSettings(guild);

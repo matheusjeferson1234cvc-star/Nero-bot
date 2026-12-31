@@ -1,5 +1,6 @@
 'use strict';
 const store = require('./store');
+const guard=require('./resource-guard');
 
 function custom(g) {
   return Boolean(g.settings?.panel?.customGif || g.settings?.justifications?.panelVisual?.customGif ||
@@ -46,13 +47,15 @@ async function rollout(guild, g=store.get(guild.id), save=store.save) {
     if(!ref?.channelId || !ref.messageId)continue;
     const key=kind+':'+ref.channelId;
     if(g.panelGifs20261231?.[key]===ref.messageId)continue;
+    const {channelId,messageId}=ref;
     try{
       if(!await editExisting(guild,ref,render))throw Error('Canal ou autor incompatível');
       (g.panelGifs20261231??={})[key]=ref.messageId;
       updated++;
     }catch(e){
+      if(guard.clearOnError(guild,'channel',channelId,e)||guard.clearOnError(guild,'message',messageId,e,channelId))continue;
       failed++;
-      console.warn('[Nero painéis]',guild.id,kind,ref.messageId,e.code||e.message);
+      console.warn('[Nero painéis]',guild.id,kind,messageId,guard.permissionError(e)?'Permissão insuficiente (configuração preservada)':e.code||e.message);
     }
   }
   if(updated)save();

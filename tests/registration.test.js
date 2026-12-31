@@ -27,10 +27,14 @@ test('Registro retorna lista vazia quando nenhum cargo foi configurado',()=>{
 
 test('Registre-se abre o formulário e encerra o roteamento mesmo sem retorno do Discord',async t=>{
  const {handle}=require('../src/registration');
- t.mock.method(require('../src/store'),'get',()=>({}));
+ const channelId='323456789012345678';
+ const config={registration:{settings:{logChannelId:channelId,approvedRoleIds:[roleB]}}};
+ t.mock.method(require('../src/store'),'get',()=>config);
+ const everyone={};const bot={permissions:{has:()=>true}};
+ const guild={id:roleA,members:{me:bot},roles:{everyone,cache:new Map([[roleB,{id:roleB,editable:true,permissions:{has:()=>false}}]])},channels:{cache:new Map([[channelId,{guildId:roleA,isTextBased:()=>true,send:()=>{},permissionsFor:m=>({has:()=>m!==everyone})}]])}};
  const modals=[];
  const i={
-  customId:'nero-reg:apply',guild:{id:roleA},user:{id:roleB},
+  customId:'nero-reg:apply',guild,user:{id:roleB},
   isChatInputCommand:()=>false,isButton:()=>true,
   async showModal(modal){modals.push(modal.toJSON().custom_id);}
  };

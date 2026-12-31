@@ -1,4 +1,5 @@
 'use strict';
+const guard=require('./resource-guard');
 const panelGif=require('./panel-gif');
 const ready=require('./ready');
 const D=require('discord.js'),store=require('./store'),{buildRoster,pages,directionAllowed,v2Pages}=require('./hierarchy-logic');
@@ -157,7 +158,7 @@ async function refresh(g,force=false,newChannel=null){
  if(running.has(g.id)){await running.get(g.id);if(!force)return;}
  const work=(async()=>{
  const s=state(g),old=s.publication;if(!old&&!newChannel)return;
- const ch=newChannel||await g.channels.fetch(old.channelId).catch(error=>{if(error?.code===10003)throw Error('O canal salvo para o Efetivo foi excluído ou não está acessível. Reconfigure o canal em /painelhierarquia.');throw error;});ensure(ch?.send,'Canal do efetivo inacessível.');
+ const ch=newChannel||await g.channels.fetch(old.channelId).catch(error=>{if(guard.missing('channel',error)){guard.clearOnError(g,'channel',old.channelId,error);return null;}throw error;});if(!ch&&!newChannel&&!s.publication)return;ensure(ch?.send,'Canal do efetivo inacessível.');
  const data=await roster(g,s),parts=v2Pages(data,s),updatedAt=Date.now();
  const hash=JSON.stringify(['roster-v2.4',data.total,parts,s.titleStyle,s.banner,s.bannerUrl||null]);
  if(!force&&old?.hash===hash)return;
@@ -165,7 +166,7 @@ async function refresh(g,force=false,newChannel=null){
  const ids=[];
  for(let n=0;n<parts.length;n++){
   const p=await publicationPayload(s,parts[n],n,parts.length,data,updatedAt);
-  let msg=same&&old.ids[n]?await ch.messages.fetch(old.ids[n]).catch(()=>null):null;
+  let msg=same&&old.ids[n]?await ch.messages.fetch(old.ids[n]).catch(error=>{if(guard.missing('message',error))return null;throw error;}):null;
   if(msg){
    const edit={...p};delete edit.flags;
    if(n===0&&s.banner){
@@ -179,7 +180,7 @@ async function refresh(g,force=false,newChannel=null){
  }
  s.publication={channelId:ch.id,ids,model:'v2',banner:s.banner,bannerUrl:s.bannerUrl||null,hash,layout:'roster-v2.4'};store.save();
  if(old){const oldCh=old.channelId===ch.id?ch:await g.channels.fetch(old.channelId).catch(()=>null);
- for(const id of old.ids.filter(id=>!ids.includes(id)))if(oldCh)await oldCh.messages.delete(id).catch(()=>{});}
+ for(const id of old.ids.filter(id=>id&&!ids.includes(id)))if(oldCh)await oldCh.messages.delete(id).catch(()=>{});}
  })();
  running.set(g.id,work);try{await work;}finally{if(running.get(g.id)===work)running.delete(g.id);}
 }
@@ -291,7 +292,7 @@ async function publishHierarchy(i,s){
  }finally{panelLocks.delete(k);}
 }
 // Reaplica a imagem individual sem recriar mensagens de outros servidores.
-async function refreshAdminPanels(g){const s=state(g);for(const [channelId,messageId] of Object.entries(s.adminPanels||{})){const ch=await g.channels.fetch(channelId).catch(()=>null);if(!ch?.isTextBased())continue;const msg=await ch.messages.fetch(messageId).catch(()=>null);if(!msg||msg.author?.id!==g.client.user.id)continue;const p=await panel(s),edit={...p,attachments:[]};delete edit.flags;await msg.edit(edit);}return true;}
+async function refreshAdminPanels(g){const s=state(g);for(const [channelId,messageId] of Object.entries(s.adminPanels||{})){const ch=await g.channels.fetch(channelId).catch(e=>{guard.clearOnError(g,'channel',channelId,e);return null;});if(!ch?.isTextBased())continue;const msg=await ch.messages.fetch(messageId).catch(e=>{guard.clearOnError(g,'message',messageId,e,channelId);return null;});if(!msg||msg.author?.id!==g.client.user.id)continue;const p=await panel(s),edit={...p,attachments:[]};delete edit.flags;await msg.edit(edit);}return true;}
 async function handle(i){
  if(await discipline.handle(i))return true;
  const command=i.isChatInputCommand()&&commands.some(c=>c.name===i.commandName);
@@ -325,9 +326,9 @@ async function handle(i){
  else if(action.startsWith('channel:')){const type=action.split(':')[1];ensure(['promote','demote'].includes(type),'Canal inválido.');s[type+'Channel']=i.values[0];store.save();await show(i,channelsView(s));}
  else if(action==='diagnose'){const c=container('Diagnóstico');c.addTextDisplayComponents(text(diagnostics(g,s))).addActionRowComponents(back('settings'));await show(i,c);}
  else if(action==='preview'){await waitView(i);const data=await roster(g,s),parts=v2Pages(data,s),c=rosterContainer(s,parts[0],data.total,0,parts.length);await show(i,c);}
- else if(action==='promote'||action==='demote'){await i.showModal(movementModal(g,s,action));}
+ else if(action==='promote'||action==='demote'){if(await guard.warn(i,'Hierarquia',[guard.guildPerms('ManageRoles'),...(s.roles.length<2?[guard.role(null,'Ao menos dois cargos hierárquicos')]:[])]))return true;await i.showModal(movementModal(g,s,action));}
  else if(action==='movement:promote'||action==='movement:demote'){
-  ensure(i.isModalSubmit(),'Interação inválida.');const kind=action.split(':')[1];
+  ensure(i.isModalSubmit(),'Interação inválida.');if(await guard.warn(i,'Hierarquia',[guard.guildPerms('ManageRoles')]))return true;const kind=action.split(':')[1];
   const target=i.fields.getSelectedUsers('target',true).first()?.id,next=i.fields.getStringSelectValues('next')[0],reason=i.fields.getTextInputValue('reason').trim();
   ensure(target&&next&&reason,'Preencha todos os campos.');
   await waitView(i);const member=await g.members.fetch(target),old=rankIds(g,s).find(id=>member.roles.cache.has(id));
@@ -354,7 +355,7 @@ async function handle(i){
   await waitView(i);const result=await changeOnce(i,s,f,reason);sessions.delete(key(i));await notice(i,'Movimentação concluída',result);
  }
  else throw Error('Opção indisponível.');
- }catch(e){console.warn('Hierarquia:',e.message);try{await interactionError(i,e);}catch(err){console.warn('Resposta de hierarquia:',err.message);}}
+ }catch(e){guard.observeError(g,e);console.warn('Hierarquia:',e.message);try{await interactionError(i,e);}catch(err){console.warn('Resposta de hierarquia:',err.message);}}
  return true;
 }
 function install(client){

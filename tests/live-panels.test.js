@@ -82,7 +82,7 @@ test('paginação de convites apresenta até 25 nomes e mantém cada candidato u
  assert.deepEqual(values,candidates.map(c=>c.id));
 });
 
-test('modais reais preservam os requisitos de anexo e seleção',async()=>{
+test('modais reais preservam os requisitos de anexo e seleção',async t=>{
  for(const required of [false,true]){
   const fields=inspectModal(recruitment.candidateModal({requireImage:required}));
   assert.equal(fields.rpImage.required,required);
@@ -94,7 +94,10 @@ test('modais reais preservam os requisitos de anexo e seleção',async()=>{
  assert.equal(creation.roles.max_values,25);
  assert.deepEqual(creation.voice.channel_types,[D.ChannelType.GuildVoice]);
  let modal;
- await registration.handle({guild,customId:'nero-reg:apply',user:{id:'test'},isChatInputCommand:()=>false,isButton:()=>true,showModal:async value=>{modal=value;}});
+ const roleId='223456789012345678',channelId='323456789012345678',everyone={},bot={permissions:{has:()=>true}};
+ t.mock.method(require('../src/store'),'get',()=>({registration:{settings:{logChannelId:channelId,approvedRoleIds:[roleId]}}}));
+ const configuredGuild={...guild,members:{me:bot},roles:{everyone,cache:new Map([[roleId,{id:roleId,editable:true,permissions:{has:()=>false}}]])},channels:{cache:new Map([[channelId,{guildId:guild.id,isTextBased:()=>true,send:()=>{},permissionsFor:m=>({has:()=>m!==everyone})}]])}};
+ await registration.handle({guild:configuredGuild,customId:'nero-reg:apply',user:{id:'test'},isChatInputCommand:()=>false,isButton:()=>true,showModal:async value=>{modal=value;}});
  const fields=inspectModal(modal);
  assert.equal(fields.evidence.required,true);
  assert.equal(fields.evidence.max_values,1);

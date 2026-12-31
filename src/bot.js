@@ -8,6 +8,7 @@ const {
 const crypto=require('node:crypto');
 const core=require('./core');
 const store=require('./store');
+const guard=require('./resource-guard');
 const ui=require('./ui');
 const siteSync=require('./site-sync');
 const attend=require('./attendance');
@@ -47,6 +48,7 @@ else console.warn('[Provas] Leitura de mensagens indisponível: '+result.reason+
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildModeration,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildInvites,GatewayIntentBits.GuildMessages,GatewayIntentBits.GuildVoiceStates,...(result.enabled?[GatewayIntentBits.MessageContent]:[])]});
 const guildAudit=require('./guild-audit');
 guildAudit.install(client);
+guard.install(client);
 const sessions=new Map(),cancellations=new Map(),locks=new Set();
 const eph=MessageFlags.Ephemeral;
 const {commands}=require('./commands');
@@ -129,7 +131,7 @@ async function hasSupervision(i,guild){if(await isAdmin(i,guild))return true;con
  return Object.values(setting(guild).shifts).some(t=>t.supervisorRoles.some(id=>m.roles.cache.has(id)));}
 function rolesOf(m){return [...m.roles.cache.keys()];}
 async function fetchText(guild,id,label){if(!id)throw Error(`Configure o canal ${label}.`);
- const c=await guild.channels.fetch(id);if(!c?.isTextBased()||!c.send)throw Error(`Canal ${label} inacessível.`);return c;}
+ const c=await guild.channels.fetch(id).catch(e=>{guard.clearOnError(guild,'channel',id,e);throw e;});if(!c?.isTextBased()||!c.send)throw Error(`Canal ${label} inacessível.`);return c;}
 async function changeRole(guild,card,userIds,apply){const roleId=card.serviceRoleId;if(!roleId)return;
  if(apply)await checkServiceRole(guild,roleId);
  const altered=[];try{
@@ -273,12 +275,13 @@ async function showCandidates(i,session){
  session.page=Math.max(0,Math.min(session.page,Math.ceil(session.candidates.length/25)-1));
  return present(i,ui.candidateView(session));
 }
+const pointRequirements=(s,shift)=>[guard.channel(s.shifts[shift]?.logChannelId,'Canal de logs do turno'),guard.role(s.serviceRoleId,'Cargo em serviço',{editable:true,safe:true}),guard.guildPerms('ManageRoles')];
 async function startSolo(i,shift){
  const guild=i.guild,g=db(guild),s=g.settings;
  if(s.pointMode!=='individual')return fail(i,'O modo individual está desligado.');
  if(!(await eligibleShifts(guild,i.user.id)).includes(shift))return fail(i,'Este turno não está disponível para seu cargo.');
  if(ownOpen(guild,i.user.id))return fail(i,'Você já está em serviço.');
- if(!s.serviceRoleId||!s.shifts[shift].logChannelId)return fail(i,'Configure cargo em serviço e logs do turno antes.');
+ if(await guard.warn(i,'Bate-ponto',pointRequirements(s,shift)))return;
  await defer(i);
  const c=core.createSoloCard(g,{shift,leaderId:i.user.id});
  try{
@@ -341,9 +344,11 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
    if(c?.status==='pending')return present(i,ui.v2('⌛ CONVITES PENDENTES',`Equipe **${ui.safe(c.name)}** está aguardando aceites. Se desejar, cancele a solicitação sem registrar horas.`,[ui.row(ui.button(`act:abort:${c.id}`,'Cancelar convite',ButtonStyle.Danger,'❌'))]));
    if(c&&['active','paused'].includes(c.status))return present(i,ui.v2('🔴 ENCERRAR PONTO',`**Equipe:** ${ui.safe(c.name)}\n**Cartão:** ${c.id}\nDeseja encerrar o ponto da equipe?`,[ui.row(ui.button(`act:end:${c.id}`,'Confirmar encerramento',ButtonStyle.Danger,'🔴'))]));
    const other=ownOpen(guild,i.user.id);if(other)return fail(i,'Você participa de um cartão aberto. Somente o líder pode encerrar.');
+   if(!Object.values(s.shifts).some(shift=>shift.roleIds?.length))return guard.warn(i,'Bate-ponto',[guard.role(null,'Cargos de turno')]);
    const eligible=await eligibleShifts(guild,i.user.id);if(!eligible.length)return fail(i,'Não existe turno aberto para seu cargo neste momento.');
    const ready=eligible.filter(k=>s.shifts[k].logChannelId&&s.serviceRoleId);
-   if(!ready.length)return fail(i,'Configure antes o canal de logs do seu turno e o cargo Em serviço.');
+   if(!ready.length)return guard.warn(i,'Bate-ponto',pointRequirements(s,eligible[0]));
+   if(ready.length===1&&await guard.warn(i,'Bate-ponto',pointRequirements(s,ready[0])))return;
    if(ready.length===1&&s.pointMode==='individual')return startSolo(i,ready[0]);
    if(ready.length===1)return i.showModal(modal(`start:${ready[0]}`,'Criar equipe',[{id:'team',label:'Nome da equipe (3 a 45 letras)',max:45}]));
    return present(i,ui.v2('🕒 SEU TURNO','Você possui mais de um cargo de turno ativo. Escolha o turno do cartão.',[ui.select('begin:shift',ready.map(k=>({label:core.SHIFTS[k],value:k})))]));
@@ -409,6 +414,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
  }
  if(prefix==='just'&&verb==='home')return present(i,ui.justificationPanel(true,s.justifications.panelVisual));
  if(prefix==='just'&&verb==='open'){
+  if(await guard.warn(i,'Justificativas',[guard.channel(s.justifications.reviewChannelId,'Canal de análise')]))return;
   return i.showModal(modal('just:submit','Justificar ausência',[{id:'day',label:'Início (DD/MM/AAAA)',placeholder:'23/11/2026',max:10},{id:'days',label:'Dias de serviço (1 a 60)',placeholder:'3',max:2},{id:'reason',label:'Motivo (não inclua dados sensíveis)',style:TextInputStyle.Paragraph,max:500}]));
  }
  if(prefix==='justify'){
@@ -443,6 +449,7 @@ async function onButton(i){const [prefix,verb,arg]=i.customId.split(':');const g
   const lead=await member(guild,i.user.id);
   if(!core.allowedFor(s.shifts,session.shift,rolesOf(lead),'normal'))return fail(i,'Você perdeu o cargo necessário para iniciar.');
   for(const id of session.selected){const m=await member(guild,id);if(!core.allowedFor(s.shifts,session.shift,rolesOf(m),'normal'))return fail(i,'Um convidado perdeu o cargo do turno. Atualize a lista.');}
+  if(await guard.warn(i,'Bate-ponto',pointRequirements(s,session.shift)))return;
   await defer(i);const c=core.createCard(g,{shift:session.shift,name:session.draft.name,leaderId:i.user.id,invitees:session.selected});
   try{
    const log=await fetchText(guild,c.logChannelId,'de logs do turno');const card=await log.send(ui.logCard(c));c.logMessageId=card.id;store.save();
@@ -528,6 +535,7 @@ async function onSelect(i){const [prefix,verb,arg]=i.customId.split(':');const g
   const shift=i.values[0],possible=await eligibleShifts(guild,i.user.id);
   if(!possible.includes(shift))return fail(i,'Você não pode iniciar neste turno.');
   if(s.pointMode==='individual')return startSolo(i,shift);
+  if(await guard.warn(i,'Bate-ponto',pointRequirements(s,shift)))return;
   return i.showModal(modal(`start:${shift}`,'Criar equipe',[{id:'team',label:'Nome da equipe',max:45}]));
  }
  if(prefix==='pick'){
@@ -612,7 +620,7 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   ses.search=i.fields.getTextInputValue('query').trim();ses.page=0;return showCandidates(i,ses);
  }
  if(prefix==='just'&&verb==='submit'){
-  if(!s.justifications.reviewChannelId)return fail(i,'O canal de análise ainda não foi configurado.');
+  if(await guard.warn(i,'Justificativas',[guard.channel(s.justifications.reviewChannelId,'Canal de análise')]))return;
   const dateInput=i.fields.getTextInputValue('day').trim(),reason=i.fields.getTextInputValue('reason').trim();
    const count=Number(i.fields.getTextInputValue('days').trim());
    if(!Number.isInteger(count)||count<1||count>60)return fail(i,'Informe de 1 a 60 dias de serviço.');
@@ -656,7 +664,7 @@ async function onModal(i){const [prefix,verb,arg]=i.customId.split(':');const gu
   if(name.length<3||name.length>45)return fail(i,'Nome precisa ter 3 a 45 letras.');
   if(ownOpen(guild,i.user.id))return fail(i,'Você já tem ponto em andamento.');
   if(!(await eligibleShifts(guild,i.user.id)).includes(shift))return fail(i,'Turno indisponível para o seu cargo/horário.');
-  if(!s.shifts[shift].logChannelId||!s.serviceRoleId)return fail(i,'Configure logs e cargo Em Serviço antes.');
+  if(await guard.warn(i,'Bate-ponto',pointRequirements(s,shift)))return;
   return startCandidateSession(i,{kind:'draft',shift,type:'normal',draft:{name}});
  }
  if(prefix==='cancelreason'){
@@ -822,10 +830,10 @@ async function handleChannelLock(i) {
   : `🔓 **${target.name}** desbloqueado. As permissões anteriores foram restauradas em ${count} canal(is).`});
 }
 async function syncGuild(guild){return syncGuildCommands(guild);}
-ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of require("./panel-rollout").orderedGuilds(client)){await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));if(!await syncGuild(guild))registered=false;await refreshAllPanels(guild);
+ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of require("./panel-rollout").orderedGuilds(client)){await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));if(!await syncGuild(guild))registered=false;await guard.scan(guild);await refreshAllPanels(guild);
  await require('./panel-rollout').rollout(guild).catch(e=>console.warn('[Nero painéis]',guild.id,e.message));
  }if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});
-client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));await syncGuild(guild);await refreshAllPanels(guild);});
+client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));await syncGuild(guild);await guard.scan(guild);await refreshAllPanels(guild);});
 client.on(Events.GuildUpdate,async(_oldGuild,guild)=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));});
 client.on(Events.InteractionCreate,async i=>{
  let interactionFailed=false;
@@ -876,7 +884,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton())return await onButton(i);
   if(i.isAnySelectMenu())return await onSelect(i);
   if(i.isModalSubmit())return await onModal(i);
- }catch(e){interactionFailed=true;console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',guildId:i.guildId||i.guild?.id,guildName:i.guild?.name,event:i.commandName||i.customId||'interaction'});try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
+ }catch(e){interactionFailed=true;guard.observeError(i.guild,e);console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',guildId:i.guildId||i.guild?.id,guildName:i.guild?.name,event:i.commandName||i.customId||'interaction'});try{await fail(i,guard.explain(e));}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
  finally{void require('./usage-monitor').observe(client,i,false,interactionFailed);}
 });
 client.on(Events.MessageCreate,m=>{music.handleMessage(m,client).catch(e=>console.error('[Nero Music] Erro ao processar !play:',e));recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e));});
@@ -893,6 +901,7 @@ siteSync.install(client);
 metas.install(client);
 attendRuntime.install(client);
 presenceReports.install(client);
+setInterval(async()=>{for(const guild of client.guilds.cache.values())await guard.scan(guild).catch(e=>console.warn('[Configuração]',guild.id,e.message));},300000).unref?.();
 setInterval(()=>autoCloseAll().catch(err=>console.error('Ponto automático:',err.message)),15000).unref?.();
 music.install(client);
 await client.login(token);

@@ -80,13 +80,15 @@ test('Gerenciar servidor não permite configurar cargos do registro',async t=>{
  assert.match(replies[0],/administradores/);
 });
 test('registro interrompe a entrega de foto e telefone se o canal se tornou público',async t=>{
- const {i,replies}=fixture(t);
+ const {i,db,replies}=fixture(t);
+ const roleId='123456789012345699';db.registration.settings.approvedRoleIds=[roleId];
+ i.guild.members.me={permissions:{has:()=>true}};
  let sent=false;
- i.guild.roles={everyone:{}};
+ i.guild.roles={everyone:{},cache:new Map([[roleId,{id:roleId,editable:true,permissions:{has:()=>false}}]])};
  i.guild.channels={fetch:async()=>({guildId:i.guild.id,isTextBased:()=>true,
   permissionsFor:()=>({has:()=>true}),send:async()=>{sent=true;}})};
  i.fields={getTextInputValue:()=> '123456789',getUploadedFiles:()=>({first:()=>({contentType:'image/png',size:25})})};
- await registration.handle({...i,customId:'nero-reg:submit'});
+ await registration.handle({...i,customId:'nero-reg:submit',reply:async p=>replies.push(p.components?.[0]?.toJSON().components[0].content||p.content)});
  assert.equal(sent,false);
  assert.match(replies[0],/privado/);
 });

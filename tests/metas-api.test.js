@@ -40,8 +40,8 @@ test('Metas mantém a quantidade no formulário, API, análise e comprovante pri
   return Response.json({id:'123',config:{participantRoles:['role'],reviewChannelId:'channel'}});
  });
  const interaction={
-  guildId:'guild',guild:{name:'Nero',members:{fetch:async()=>({roles:{cache:new Set(['role'])}})},
-   channels:{fetch:async()=>({id:'channel',isTextBased:()=>true,send:async payload=>{review=payload;return {id:'message'};}})}},
+  guildId:'guild',guild:{id:'guild',name:'Nero',members:{me:{permissions:{has:()=>true}},fetch:async()=>({roles:{cache:new Set(['role'])}})},roles:{cache:new Map([['role',{id:'role'}]])},
+   channels:{cache:new Map([['channel',{id:'channel',guildId:'guild',isTextBased:()=>true,permissionsFor:()=>({has:()=>true}),send:async()=>{}}]]),fetch:async()=>({id:'channel',guildId:'guild',isTextBased:()=>true,permissionsFor:()=>({has:()=>true}),send:async payload=>{review=payload;return {id:'message'};}})}},
   user:{id:'123',username:'Ana',send:async payload=>{receipt=payload;}},
   inGuild:()=>true,isChatInputCommand:()=>false,isButton:()=>true,customId:'metas:register',
   showModal:async m=>{modal=m.toJSON();}

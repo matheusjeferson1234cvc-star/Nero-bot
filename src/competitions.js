@@ -1,4 +1,5 @@
 'use strict';
+const guard=require('./resource-guard');
 const panelGif=require('./panel-gif');
 const {sendDM}=require('./private-message');
 const dmCards=require('./panel-cards');
@@ -369,6 +370,7 @@ async function handle(i){
  if(act==='publish'){
   if(c?.status!=='draft'||c.id!==a||locks.has(g.id))throw Error('Rascunho indisponível.');
   locks.add(g.id);try{
+   if(await guard.warn(i,'Competições',[guard.channel(s.settings.announce,'Canal de anúncios',{permissions:['ViewChannel','SendMessages',...(publicAnnouncement(g,c).files?.length?['AttachFiles']:[])]})]))return true;
    await deferPanel(i);const dest=await ch(g,s.settings.announce).catch(()=>{throw Error('Configure um canal de anúncios válido em Configurações.');});
    const start=Date.now();c.endAt=deadline(c.days,c.hour,start);c.startedAt=start;
    checkPublishPermissions(g,dest,announcement(g,c));

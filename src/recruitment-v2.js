@@ -6,6 +6,7 @@ const ready=require('./ready');
 
 const D = require('discord.js');
 const store = require('./store');
+const guard = require('./resource-guard');
 const siteSync = require('./site-sync');
 const path = require('node:path');
 
@@ -86,9 +87,10 @@ async function refreshPublicPanel(client, guildId, s) {
   if (!s.panel?.channelId || !s.panel?.messageId) return false;
   const guild = client.guilds.cache.get(guildId);
   if (!guild) return false;
-  const channel = await guild.channels.fetch(s.panel.channelId).catch(() => null);
+  const channelId=s.panel.channelId,messageId=s.panel.messageId;
+  const channel = await guild.channels.fetch(channelId).catch(e => {guard.clearOnError(guild,'channel',channelId,e);return null;});
   if (!channel?.isTextBased()) return false;
-  const message = await channel.messages.fetch(s.panel.messageId).catch(() => null);
+  const message = await channel.messages.fetch(messageId).catch(e => {guard.clearOnError(guild,'message',messageId,e,channelId);return null;});
   if (!message || message.author?.id !== client.user.id) return false;
   await message.edit({ ...publicPanel(s, guild), attachments: [] });
   return true;
@@ -440,6 +442,7 @@ function clearTimer(id) {
   timers.delete(id);
 }
 
+function recruitmentRequirements(s){return [guard.category(s.categoryId,'Categoria de recrutamento'),guard.channel(s.reportChannelId,'Canal de relatórios',{private:true}),guard.guildPerms('ManageChannels','ManageRoles'),...(s.approvedRoleIds.length?s.approvedRoleIds.map(id=>guard.role(id,'Cargo de aprovado',{editable:true,safe:true})):[guard.role(null,'Cargo de aprovado')]),...s.removeRoleIds.map(id=>guard.role(id,'Cargo a remover',{editable:true})),guard.role(s.recruiterRoleId,'Cargo de recrutador',{optional:true})];}
 async function createCandidateTicket(i, client, s, name, rpId, image) {
   if (!s.categoryId) throw new Error('A administração ainda não configurou a categoria dos recrutamentos.');
   const appId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -971,6 +974,7 @@ async function handle(i, client) {
       await i.reply({ content: 'Esta prova não está disponível para sua conta ou já foi iniciada.', flags: EPHEMERAL });
       return true;
     }
+    if(await guard.warn(i,'Recrutamento',[guard.channel(app.channelId,'Canal da prova',{permissions:['ViewChannel','SendMessages','ReadMessageHistory']}),guard.channel(s.reportChannelId,'Canal de relatórios',{private:true})]))return true;
     app.status = 'answers';
     app.questionIndex = 0;
     app.questionDeadline = Date.now() + 60000;
@@ -994,10 +998,7 @@ async function handle(i, client) {
       await i.reply({ content: 'Você já possui uma inscrição em andamento neste servidor.', flags: EPHEMERAL });
       return true;
     }
-    if (!s.categoryId || !s.reportChannelId) {
-      await i.reply({ content: 'O recrutamento ainda não está totalmente configurado. A equipe precisa definir a categoria e o canal de relatórios.', flags: EPHEMERAL });
-      return true;
-    }
+    if (await guard.warn(i,'Recrutamento',recruitmentRequirements(s))) return true;
     await i.showModal(candidateModal(s));
     return true;
   }
@@ -1025,6 +1026,7 @@ async function handle(i, client) {
       }
       if (image && image.size > MAX_IMAGE_SIZE) throw new Error('A imagem ultrapassa o limite de 8 MB.');
       await i.deferReply({ flags: EPHEMERAL });
+      if(await guard.warn(i,'Recrutamento',recruitmentRequirements(s)))return true;
       const ticket = await createCandidateTicket(i, client, s, name, rpId, image);
       await i.editReply('✅ Inscrição iniciada. Seu ticket privado foi criado: <#' + ticket.id + '>.');
       return true;

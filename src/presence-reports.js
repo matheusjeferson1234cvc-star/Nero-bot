@@ -4,6 +4,7 @@ const ready=require('./ready');
 const core=require('./core');
 const attendance=require('./attendance');
 const store=require('./store');
+const guard=require('./resource-guard');
 const ui=require('./ui');
 const memberSnapshot=require('./member-snapshot');
 const MINUTE=60000,HOUR=3600000;
@@ -87,7 +88,9 @@ async function runGuild(guild,now=Date.now()){
   if(a.presenceReports[key]||close>now||now-close>24*HOUR||close<a.presenceReportStartedAt)continue;
   const report=compileReport(g,date,shift,now);
   if(!report){console.warn('[Presença] Escala não capturada: '+guild.id+' '+key);continue;}
-  const channel=await guild.channels.fetch(s.presenceLogChannelId);
+  const channelId=s.presenceLogChannelId;
+  const channel=await guild.channels.fetch(channelId).catch(e=>{if(guard.missing('channel',e)){guard.clearOnError(guild,'channel',channelId,e);return null;}throw e;});
+  if(!channel&&!s.presenceLogChannelId)return {skipped:true};
   if(!channel?.isTextBased()||!channel.send)throw Error('Canal de relatório de presença inacessível');
   const pages=chunks(report),messageIds=[];
   for(let n=0;n<pages.length;n++){

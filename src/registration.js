@@ -5,6 +5,7 @@ const dmCards=require('./panel-cards');
 const D=require('discord.js');
 const path=require('node:path');
 const store=require('./store');
+const guard=require('./resource-guard');
 const {PermissionFlagsBits:P,ButtonStyle:B,MessageFlags:F}=D;
 const safe=v=>String(v??'').replace(/@/g,'@\u200b').replace(/[<>]/g,'').slice(0,900);
 function approvedRoleIds(settings={}){const current=Array.isArray(settings.approvedRoleIds)?settings.approvedRoleIds:[];const legacy=settings.approvedRoleId?[settings.approvedRoleId]:[];return [...new Set((current.length?current:legacy).filter(id=>typeof id==='string'&&/^\d{15,25}$/.test(id)))];}
@@ -105,6 +106,7 @@ function nicknameFor(settings,record){
  const available=Math.max(0,32-Array.from(prefix+suffix).length);
  return Array.from(prefix).concat(Array.from(name).slice(0,available),Array.from(suffix)).join('').trim();
 }
+function registrationRequirements(s){const approved=approvedRoleIds(s);return [guard.channel(s.logChannelId,'Canal de análise do Registro',{private:true,permissions:['ViewChannel','SendMessages','EmbedLinks']}),guard.guildPerms('ManageRoles','ManageNicknames'),...(approved.length?approved.map(id=>guard.role(id,'Cargo de aprovado',{editable:true,safe:true})):[guard.role(null,'Cargo de aprovado')]),...(s.removeRoleIds||[]).map(id=>guard.role(id,'Cargo a remover',{editable:true}))];}
 function registrationModal(){
  const m=new D.ModalBuilder().setCustomId('nero-reg:submit').setTitle('Registro oficial');
  const field=(id,label,max)=>new D.LabelBuilder().setLabel(label).setTextInputComponent(new D.TextInputBuilder().setCustomId(id).setStyle(D.TextInputStyle.Short).setMaxLength(max).setRequired(true));
@@ -154,6 +156,7 @@ async function processInteraction(i,client,siteSync){
  if(i.isButton()&&action==='apply'){
   if(s.settings.enabled===false)return i.reply({...eph,content:'As inscrições de registro estão temporariamente fechadas.'});
   if(Object.values(s.records).some(r=>r.userId===i.user.id&&r.status==='pending'))return i.reply({...eph,content:'Você já possui um registro aguardando análise.'});
+  if(await guard.warn(i,'Registro',registrationRequirements(s.settings)))return true;
   const shown=await i.showModal(registrationModal());
   require('./usage-monitor').confirmed(i,'Abriu o formulário de registro.');
   return shown;
@@ -162,6 +165,7 @@ async function processInteraction(i,client,siteSync){
   if(s.settings.enabled===false)return i.reply({...eph,content:'As inscrições de registro estão temporariamente fechadas.'});
   if(Object.values(s.records).some(r=>r.userId===i.user.id&&r.status==='pending'))return i.reply({...eph,content:'Você já possui um registro aguardando análise.'});
   await i.deferReply(eph);
+  if(await guard.warn(i,'Registro',registrationRequirements(s.settings)))return true;
   const cityName=i.fields.getTextInputValue('city').trim(),playerId=i.fields.getTextInputValue('playerId').trim(),whatsapp=i.fields.getTextInputValue('whatsapp').trim();
   if(!cityName||!playerId||whatsapp.replace(/\D/g,'').length<8)return i.editReply({content:'Confira o nome, ID e número do WhatsApp.'});
   const photo=i.fields.getUploadedFiles('evidence',true)?.first();
