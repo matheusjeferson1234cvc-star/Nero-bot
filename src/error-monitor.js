@@ -28,13 +28,21 @@ function details(error) {
   let raw; try { raw = typeof error === 'string' ? error : JSON.stringify(error); } catch { raw = String(error); }
   return { message: sanitize(raw, 1000), stack: sanitize(raw, 3500) };
 }
-function embedFor({ system = 'NERO BOT', source, error, guildId, event, forwardedBy = 'Nero Bot • Monitoramento automático' }) {
+function embedFor({ system = 'NERO BOT', source, error, guildId, guildName, event, forwardedBy = 'Nero Bot • Monitoramento automático' }) {
   const d = details(error), safe = s => s.replaceAll(fence, "'''");
   const normalizedSystem = String(system).toUpperCase() === 'NERO SITE' ? 'NERO SITE' : 'NERO BOT';
+  const id = String(guildId || '');
+  let origin = 'Sem servidor identificado';
+  if (/^\d{17,20}$/.test(id)) {
+    const name = guildName || clientRef?.guilds?.cache?.get(id)?.name;
+    const label = name ? sanitize(name, 120).replace(/[\r\n`]/g, ' ').trim() : '';
+    origin = (label ? '`' + label + '`' : 'Nome indisponível') + '\nID: `' + id + '`';
+  }
   const embed = new D.EmbedBuilder().setColor(0xef4444)
     .setTitle('🚨 ALERTA DE ERRO • ' + normalizedSystem)
     .setDescription('Falha detectada e encaminhada automaticamente pelo monitoramento do Nero.')
     .addFields(
+      { name: 'Servidor de origem', value: origin, inline: false },
       { name: 'Sistema afetado', value: normalizedSystem, inline: true },
       { name: 'Origem técnica', value: sanitize(source || 'Processo principal', 200), inline: true },
       { name: 'Evento', value: sanitize(event || 'Erro capturado', 200), inline: true },
@@ -43,7 +51,6 @@ function embedFor({ system = 'NERO BOT', source, error, guildId, event, forwarde
       { name: 'Mensagem', value: fence + '\n' + safe(d.message).slice(0, 1000) + '\n' + fence, inline: false },
       { name: 'Detalhes técnicos', value: fence + '\n' + safe(d.stack).slice(0, 950) + '\n' + fence, inline: false }
     ).setFooter({ text: 'NERO • Central de monitoramento' });
-  if (guildId && /^\d{17,20}$/.test(String(guildId))) embed.addFields({ name: 'Servidor relacionado', value: String(guildId), inline: true });
   return embed;
 }
 async function send(client, payload) {
@@ -62,7 +69,7 @@ async function report(error, options = {}) {
   if (!clientRef) return false;
   const d = details(error), source = options.source || 'Processo principal';
   const system = String(options.system || 'NERO BOT').toUpperCase() === 'NERO SITE' ? 'NERO SITE' : 'NERO BOT';
-  const key = crypto.createHash('sha256').update(system + '|' + source + '|' + d.message + '|' + d.stack).digest('hex');
+  const key = crypto.createHash('sha256').update(system + '|' + (options.guildId || '') + '|' + source + '|' + d.message + '|' + d.stack).digest('hex');
   const now = Date.now();
   for (const [id, at] of recent) if (now - at > DEDUPE_MS) recent.delete(id);
   if (recent.has(key)) return false;
@@ -100,7 +107,7 @@ async function handle(i) {
     await i.deferReply({ flags: D.MessageFlags.Ephemeral });
     // Erro sintético e controlado: é capturado e reportado sem derrubar o processo.
     const simulatedError = new Error('[TESTE CONTROLADO] Falha simulada para validar os logs do Nero.');
-    const ok = await report(simulatedError, { source: 'Teste controlado', event: 'simulatedError' });
+    const ok = await report(simulatedError, { source: 'Teste controlado', event: 'simulatedError', guildId: i.guildId, guildName: i.guild?.name });
     await i.editReply(ok
       ? '✅ Erro de teste gerado e enviado ao canal de logs. O bot continua funcionando normalmente.'
       : '⚠️ O erro foi gerado, mas não foi possível publicar o alerta. Confira /monitoramento e /configurarmonitoramento.');
