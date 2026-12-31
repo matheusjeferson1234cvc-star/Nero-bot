@@ -74,7 +74,10 @@ function invite(g){
 async function ownerId(app){
  const configured=String(process.env.BOT_OWNER_DISCORD_ID||'').trim();
  if(configured)return /^\d{17,20}$/.test(configured)?configured:null;
- const account=app.owner||(await app.fetch().catch(()=>null))?.owner;
+ let account=app?.owner;
+ if(!account&&typeof app?.fetch==='function'){
+  try{account=(await app.fetch())?.owner;}catch{}
+ }
  const id=account?.ownerId||account?.id;
  return /^\d{17,20}$/.test(id||'')?id:null;
 }
