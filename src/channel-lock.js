@@ -117,7 +117,11 @@ async function lock(guild, target, guildData, actorId, checkAccess = () => {}) {
 async function unlock(guild, target, guildData, checkAccess = () => {}) {
   guildData.channelLocks ??= {};
   const record = guildData.channelLocks[target.id];
-  if (!record) throw new Error('Não encontrei um bloqueio salvo para este canal ou categoria.');
+  if (!record) {
+    throw Object.assign(new Error('Não encontrei um bloqueio salvo para este canal ou categoria. Confira onde usou /lock.'), {
+      code: 'NERO_NO_SAVED_LOCK'
+    });
+  }
 
   const restored = [];
   const deleted = [];
