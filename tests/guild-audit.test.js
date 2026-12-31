@@ -76,7 +76,8 @@ test('sincronização aplica canais e filtros de forma independente por servidor
 test('Boas-vindas abre Log Geral e volta ao menu sem publicar',async()=>{
  const welcome=require('../src/welcome'),{g}=fixture();
  let payload;
- const i={guild:g,guildId:g.id,memberPermissions:{has:()=>true},commandName:'boasvindas',isChatInputCommand:()=>!i.customId,reply:p=>payload=p,update:p=>payload=p};
+ const i={guild:g,guildId:g.id,memberPermissions:{has:()=>true},commandName:'boasvindas',isChatInputCommand:()=>!i.customId,reply:p=>payload=p,update:p=>payload=p,
+  deferUpdate:async()=>{i.deferred=true;},editReply:p=>{assert(i.deferred);payload=p;}};
  const ui=()=>JSON.stringify(payload.components[0].toJSON());
  await welcome.handle(i);
  for(const key of ['join','leave','invites','boost','audit'])assert(ui().includes('wel:open:'+key));
@@ -84,7 +85,10 @@ test('Boas-vindas abre Log Geral e volta ao menu sem publicar',async()=>{
  i.customId='wel:open:audit';
  await welcome.handle(i);
  for(const key of ['ga:canal','ga:eventos','ga:off','wel:back'])assert(ui().includes(key));
- i.customId='wel:back';await welcome.handle(i);
+ assert.equal(payload.files[0].name,'nero-logs-gerais.gif');
+ assert.match(ui(),/attachment:\/\/nero-logs-gerais\.gif/);
+ i.deferred=false;i.customId='wel:back';await welcome.handle(i);
+ assert.deepEqual(payload.attachments,[]);
  assert.match(ui(),/wel:open:audit/);
  assert(!ui().includes('ga:canal'));
  i.memberPermissions.has=()=>false;i.customId='wel:open:audit';await welcome.handle(i);
