@@ -868,7 +868,7 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton())return await onButton(i);
   if(i.isAnySelectMenu())return await onSelect(i);
   if(i.isModalSubmit())return await onModal(i);
- }catch(e){console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',event:i.commandName||i.customId||'interaction'});try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
+ }catch(e){console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',guildId:i.guildId||i.guild?.id,guildName:i.guild?.name,event:i.commandName||i.customId||'interaction'});try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
 });
 client.on(Events.MessageCreate,m=>{music.handleMessage(m,client).catch(e=>console.error('[Nero Music] Erro ao processar !play:',e));recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e));});
 recruitment.install(client);
