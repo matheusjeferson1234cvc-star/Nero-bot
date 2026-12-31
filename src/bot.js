@@ -828,6 +828,7 @@ ready.register(client,async()=>{console.log(`✅ Central de Ponto conectada como
 client.on(Events.GuildCreate,async guild=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));await syncGuild(guild);await refreshAllPanels(guild);});
 client.on(Events.GuildUpdate,async(_oldGuild,guild)=>{await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));});
 client.on(Events.InteractionCreate,async i=>{
+ let interactionFailed=false;
  try{
   if(i.isButton()&&/^(dm|dj):/.test(i.customId))return await handleDM(i);
   if(i.isButton()&&i.customId.startsWith('nrate:')&&!i.inGuild())return await neroModules.handleRating(i);
@@ -875,7 +876,8 @@ client.on(Events.InteractionCreate,async i=>{
   if(i.isButton())return await onButton(i);
   if(i.isAnySelectMenu())return await onSelect(i);
   if(i.isModalSubmit())return await onModal(i);
- }catch(e){console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',guildId:i.guildId||i.guild?.id,guildName:i.guild?.name,event:i.commandName||i.customId||'interaction'});try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
+ }catch(e){interactionFailed=true;console.error('Erro na interação:',e);errorMonitor.report(e,{source:'Interações do Discord',guildId:i.guildId||i.guild?.id,guildName:i.guild?.name,event:i.commandName||i.customId||'interaction'});try{await fail(i,e.message||'Erro inesperado.');}catch(e2){console.error('Falha ao enviar erro:',e2.message);}}
+ finally{void require('./usage-monitor').observe(client,i,false,interactionFailed);}
 });
 client.on(Events.MessageCreate,m=>{music.handleMessage(m,client).catch(e=>console.error('[Nero Music] Erro ao processar !play:',e));recruitment.onMessage(m).catch(e=>console.error('[Recrutamento] Erro ao processar mensagem:',e));});
 recruitment.install(client);

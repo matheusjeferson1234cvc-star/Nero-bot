@@ -154,7 +154,9 @@ async function processInteraction(i,client,siteSync){
  if(i.isButton()&&action==='apply'){
   if(s.settings.enabled===false)return i.reply({...eph,content:'As inscrições de registro estão temporariamente fechadas.'});
   if(Object.values(s.records).some(r=>r.userId===i.user.id&&r.status==='pending'))return i.reply({...eph,content:'Você já possui um registro aguardando análise.'});
-  return i.showModal(registrationModal());
+  const shown=await i.showModal(registrationModal());
+  require('./usage-monitor').confirmed(i,'Abriu o formulário de registro.');
+  return shown;
  }
  if(i.isModalSubmit()&&action==='submit'){
   if(s.settings.enabled===false)return i.reply({...eph,content:'As inscrições de registro estão temporariamente fechadas.'});
@@ -172,6 +174,7 @@ async function processInteraction(i,client,siteSync){
    return i.editReply({content:'O canal de registro precisa ser privado e pertencer ao servidor. Avise a administração.'});
   const msg=await log.send({embeds:[reviewEmbed(g,record)],components:[row(btn('nero-reg:approve:'+record.id,'Aprovar',B.Success,'✅'),btn('nero-reg:reject:'+record.id,'Reprovar',B.Danger,'❌'))],allowedMentions:{parse:[]}});
   record.messageId=msg.id;record.logChannelId=log.id;s.records[record.id]=record;saveHistory(s,record);store.save();try{await siteSync?.pushRegistrationRecord(g.id,record)}catch(e){console.warn('[Registro] Sincronização do histórico pendente:',e.message)}
+  require('./usage-monitor').confirmed(i,'Enviou o formulário de registro para análise.');
   return i.editReply({content:'✅ Registro enviado para análise. Você receberá o resultado no privado.'});
  }
  if(i.isButton()&&(action==='approve'||action==='reject')){
@@ -211,6 +214,7 @@ async function processInteraction(i,client,siteSync){
    .addFields({name:'👤 Nome na cidade',value:safe(record.cityName),inline:true},{name:'🆔 ID',value:safe(record.playerId),inline:true},{name:'🏷️ TAG aplicada',value:safe(record.appliedTag||'Não configurada'),inline:true},{name:'🎖️ Cargo recebido',value:safe(approvedRoles.map(approvedRole=>approvedRole.name).join(', ')),inline:true},{name:'🪪 Seu nome no Discord',value:safe(nick),inline:false})
    .setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp();
   const dmSent=await sendDM(target,g,{embeds:[dm],allowedMentions:{parse:[]}},dmCards.registration(record)).then(()=>true).catch(()=>false);
+  require('./usage-monitor').confirmed(i,'Aprovou o registro e aplicou o apelido e os cargos.');
   return i.editReply({content:'✅ Registro aprovado. Apelido aplicado: **'+safe(nick)+'**. Cargo atribuído.'+(dmSent?' PV enviado.':' Não foi possível enviar PV.')});
  }
  if(i.isModalSubmit()&&action==='reject'){
@@ -225,6 +229,7 @@ async function processInteraction(i,client,siteSync){
   }catch(error){console.warn('[Registro] Falha ao atualizar a análise:',error.code||error.message);}
   const target=await g.members.fetch(record.userId).catch(()=>null);
   const dm=target?await sendDM(target,g,{embeds:[new D.EmbedBuilder().setColor(0xb42332).setTitle('❌ | REGISTRO NÃO APROVADO').setDescription('A equipe de **'+safe(g.name)+'** analisou seu registro e solicitou correções.\n\n**Motivo informado pela equipe:**\n'+safe(reason)+'\n\nApós corrigir as informações, procure a administração para enviar um novo registro.').setFooter({text:'NERO • Sistema Oficial de Registro'}).setTimestamp()],allowedMentions:{parse:[]}},dmCards.registration(record)).then(()=>true).catch(()=>false):false;
+  require('./usage-monitor').confirmed(i,'Reprovou o registro.');
   return i.editReply({content:'Registro reprovado.'+(dm?' PV enviado.':' Não foi possível enviar PV.')});
  }
  if(i.isButton()&&action==='settings'){
