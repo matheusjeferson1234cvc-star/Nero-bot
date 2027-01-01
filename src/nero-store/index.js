@@ -36,10 +36,22 @@ function modal(){
 }
 const isStore=i=>i.isChatInputCommand?.()&&i.commandName==='nero-store'||(i.isButton?.()||i.isStringSelectMenu?.()||i.isModalSubmit?.())&&i.customId?.startsWith('nstore:');
 const authorized=(i,c)=>c.enabled&&c.testMode&&/^\d{17,20}$/.test(c.owner)&&i.user.id===c.owner&&i.memberPermissions?.has(D.PermissionFlagsBits.Administrator);
+function accessMessage(i,c){
+ if(!i.memberPermissions?.has(D.PermissionFlagsBits.Administrator))return 'Nero Pay: este comando exige permissão de administrador.';
+ if(!/^\d{17,20}$/.test(c.owner))return 'Nero Pay desconfigurado: defina NERO_STORE_OWNER_ID (ou BOT_OWNER_DISCORD_ID) no bot e no site.';
+ if(i.user.id!==c.owner)return 'Nero Pay: acesso de homologação restrito ao proprietário.';
+ const pending=[];
+ if(!c.enabled)pending.push('NERO_STORE_ENABLED=true');
+ if(!c.testMode)pending.push('NERO_STORE_TEST_MODE=true');
+ if(!c.secret)pending.push('NERO_STORE_INTERNAL_SECRET (ou BOT_SYNC_SECRET)');
+ if(pending.length)return 'Nero Pay em homologação: confira as variáveis no bot e no site: '+pending.join(', ')+'. Nenhuma cobrança real está ativa.';
+ return null;
+}
 async function handle(i){
  if(!isStore(i))return false;
  const c=config();
- if(!authorized(i,c)){await i.reply({content:!c.enabled||!c.testMode?'Nero Pay ainda está em homologação.':'Nero Pay: acesso de teste restrito ao proprietário com permissão de administrador.',flags:Ephemeral});return true;}
+ const access=accessMessage(i,c);
+ if(access){await i.reply({content:access,flags:Ephemeral});return true;}
  try{
   if(i.isChatInputCommand()&&i.options.getBoolean('publicar')){
    if(!i.channel?.send)throw Error('Canal inválido.');
@@ -96,4 +108,4 @@ async function handle(i){
  }
  return true;
 }
-module.exports={command,handle,config,authorized,amount,uuidFrom,home,panel};
+module.exports={command,handle,config,authorized,accessMessage,amount,uuidFrom,home,panel};

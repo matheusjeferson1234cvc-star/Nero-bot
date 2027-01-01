@@ -2,11 +2,11 @@
 const { commands } = require('./commands');
 const {forGuild}=require('./official-status-logic');
 
-const CRITICAL_COMMANDS = new Set(['lock', 'unlock']);
+const CRITICAL_COMMANDS = new Set(['lock', 'unlock', 'nero-store']);
 
 // Substitui os slash commands do aplicativo em cada servidor.
 // Se algum comando antigo/inválido impedir a sincronização em lote, registra
-// /lock e /unlock individualmente para que eles não fiquem indisponíveis.
+// /lock, /unlock e /nero-store individualmente para evitar indisponibilidade.
 async function ensureCriticalCommands(guild, definitions, logger = console) {
   const critical = definitions.filter(command => CRITICAL_COMMANDS.has(command.name));
   if (!critical.length) return false;
@@ -36,11 +36,11 @@ async function syncGuildCommands(guild, definitions = commands, logger = console
     try {
       const recovered = await ensureCriticalCommands(guild, definitions, logger);
       if (recovered) {
-        logger.warn(`⚠️ [${guild.name} / ${guild.id}] /lock e /unlock foram garantidos apesar da falha na sincronização geral.`);
+        logger.warn(`⚠️ [${guild.name} / ${guild.id}] Comandos críticos foram garantidos apesar da falha na sincronização geral.`);
         return false;
       }
     } catch (fallbackError) {
-      logger.error(`❌ [${guild.name} / ${guild.id}] Também falhou o registro individual de /lock e /unlock: ${fallbackError.message}`);
+      logger.error(`❌ [${guild.name} / ${guild.id}] Também falhou o registro individual dos comandos críticos: ${fallbackError.message}`);
     }
     return false;
   }

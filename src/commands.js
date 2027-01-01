@@ -11,7 +11,8 @@ const metas=require('./metas');
 const recruitment=require('./recruitment-v2');
 const music=require('./music');
 const neroStore=require('./nero-store');
-const storeCommands=neroStore.config().enabled?[neroStore.command]:[];
+// O comando precisa ser registrado mesmo com a loja desativada.
+const storeCommands=[neroStore.command];
 const registrationCommand=new SlashCommandBuilder().setName('painelregistro').setDescription('Publicar ou atualizar a Central de Registro').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addChannelOption(o=>o.setName('canal').setDescription('Canal para publicar a Central de Registro').addChannelTypes(ChannelType.GuildText).setRequired(false));
 const command=new SlashCommandBuilder().setName('painelbateponto').setDescription('Publicar a Central de Ponto por equipes e turnos')
  .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)

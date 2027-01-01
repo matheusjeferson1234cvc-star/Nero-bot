@@ -19,3 +19,14 @@ test('instalador bloqueia operações se faltar permissão',async()=>{
  const guild={members:{me:{permissions:new D.PermissionsBitField(0n)}}};
  assert.ok(missing(guild).includes('Gerenciar cargos'));await assert.rejects(install(guild,'familia'),/Permissões ausentes/);
 });
+
+test('comando é registrado com a loja desativada e informa as variáveis pendentes',()=>{
+ const {commands}=require('../src/commands');
+ const {forGuild}=require('../src/official-status-logic');
+ assert.ok(forGuild('123456789012345678',commands).some(c=>c.name==='nero-store'&&c.default_member_permissions==='8'));
+ const owner='123456789012345678',i={user:{id:owner},memberPermissions:new D.PermissionsBitField(D.PermissionFlagsBits.Administrator)};
+ assert.match(store.accessMessage(i,{owner,enabled:false,testMode:true,secret:'secret'}),/NERO_STORE_ENABLED=true/);
+ assert.match(store.accessMessage(i,{owner:'',enabled:true,testMode:true,secret:'secret'}),/NERO_STORE_OWNER_ID/);
+ assert.match(store.accessMessage(i,{owner,enabled:true,testMode:true,secret:''}),/NERO_STORE_INTERNAL_SECRET/);
+ assert.equal(store.accessMessage(i,{owner,enabled:true,testMode:true,secret:'secret'}),null);
+});

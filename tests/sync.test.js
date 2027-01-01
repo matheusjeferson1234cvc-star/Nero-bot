@@ -8,7 +8,7 @@ const {forGuild}=require('../src/official-status-logic');
 test('os painéis atuais não incluem atalhos aposentados',()=>{
  const names=commands.map(c=>c.name);
  assert.equal(names.length,new Set(names).size);
- for(const name of ['painelregistro','painelrecrutamento','painelbateponto'])assert.ok(names.includes(name));
+ for(const name of ['painelregistro','painelrecrutamento','painelbateponto','nero-store'])assert.ok(names.includes(name));
  for(const name of ['penielrecrutamento','painelgestao'])assert.ok(!names.includes(name));
 });
 test('o sincronizador substitui comandos do aplicativo em cada servidor',async()=>{
@@ -25,7 +25,7 @@ test('falha de API retorna false e gera log, sem derrubar o bot',async()=>{
  assert.equal(await syncGuildCommands(guild,undefined,{log(){},error(){logged=true;}}),false);
  assert.equal(logged,true);
 });
-test('falha em lote recupera lock e unlock sem alterar permissões',async()=>{
+test('falha em lote recupera lock, unlock e Nero Store sem alterar permissões',async()=>{
  const saved=[];
  const guild={id:'1234',commands:{
   set:async()=>{throw Error('indisponível');},
@@ -34,5 +34,5 @@ test('falha em lote recupera lock e unlock sem alterar permissões',async()=>{
   create:async c=>saved.push(c)
  }};
  assert.equal(await syncGuildCommands(guild,commands,{log(){},warn(){},error(){}}),false);
- assert.deepEqual(saved.map(x=>[x.name,x.default_member_permissions]),[['lock','16'],['unlock','16']]);
+ assert.deepEqual(saved.map(x=>[x.name,x.default_member_permissions]).sort(),[['lock','16'],['nero-store','8'],['unlock','16']]);
 });
