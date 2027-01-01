@@ -109,16 +109,16 @@ function preview(key,guild,user){
 function confirmation(key,guild,balance,intent){
  const cancel=intent?button('reform-cancel:'+intent.id,'Cancelar'):button('open','Cancelar');
  const action=balance<pricing.price?button('pix','Recarregar via Pix',D.ButtonStyle.Primary):intent?
-  button('reform-approve:'+intent.id,'Continuar',D.ButtonStyle.Primary):
+  button('reform-final:'+intent.id+':'+intent.approval,'Sim, reformular',D.ButtonStyle.Danger):
   button('install:'+key+':'+crypto.randomUUID(),'Instalar por '+money(pricing.price),D.ButtonStyle.Success);
- const view=panel(intent?'Revisar reformulação':'Confirmar instalação',summary(key,guild));
+ const view=panel(intent?'Tem certeza que deseja reformular?':'Confirmar instalação',summary(key,guild));
  const box=view.components[0];
  box.addSeparatorComponents(line());
  if(intent){
   const p=intent.plan;
   box.setAccentColor(0xf05c65).addTextDisplayComponents(
    txt('**Excluir**  '+p.channels.length+' canais e categorias · '+p.roles.length+' cargos\n**Manter**  '+p.protectedChannels.length+' canais e categorias · '+p.protectedRoles.length+' cargos'),
-   txt('-# Os cargos removíveis serão excluídos antes da criação. A exclusão é permanente.')
+   txt('-# Os cargos serão apagados primeiro, mesmo se a criação falhar. Mensagens, anexos e atribuições removidos não poderão ser recuperados.\n-# Expira <t:'+Math.floor(intent.expiresAt/1000)+':R>')
   );
   const name='inventario.json';
   view.files=[{attachment:Buffer.from(JSON.stringify({
@@ -131,15 +131,12 @@ function confirmation(key,guild,balance,intent){
  box.addActionRowComponents(row(cancel,action));
  return view;
 }
-function finalReview(intent,guild){
- const p=intent.plan;
- const view=panel('Confirmar exclusão', '**'+safeName(guild.name)+'**  ·  '+templates[intent.key].label+
-  '\n-# Servidor '+guild.id+'\n\n**Excluir '+p.channels.length+' canais e categorias e '+p.roles.length+' cargos?**'+
-  '\nAs mensagens, os anexos e as atribuições desses itens serão perdidos. Não é possível desfazer.'+
-  '\n\nOs cargos antigos serão apagados primeiro, mesmo se a criação falhar. Os canais antigos só serão removidos após validar os novos.\n**Custo**  '+money(pricing.price)+' fictícios\n-# Expira <t:'+Math.floor(intent.expiresAt/1000)+':R>',
-  [row(button('reform-cancel:'+intent.id,'Cancelar')),row(button('reform-final:'+intent.id+':'+intent.approval,'Excluir e reformular',D.ButtonStyle.Danger))]);
- view.components[0].setAccentColor(0xff3844);
- return view;
+async function reformReview(i,key){
+ const {problems}=await inspect(i,key,'reform');
+ if(problems.length)throw Error(problems.join(' • '));
+ const {balanceCents}=await api(i,'balance');
+ const intent=reform.makeIntent(await reform.preview(i.guild,i.user.id,key),i.user.id,key);
+ return confirmation(key,i.guild,balanceCents,reform.prepareIntent(intent.id,i.guild,i.user.id));
 }
 async function navigate(i,render){
  const privateView=i.message?.flags?.has(Ephemeral);
@@ -350,7 +347,7 @@ async function handle(i){
    }
    const mode=action==='operation'?i.values[0]:action==='verify'?a:'review';
    if(!['review','reform'].includes(mode))throw Error('Operação inválida.');
-   if(mode==='reform')reform.ownerOnly(i.guild,i.user.id);
+   if(mode==='reform')return navigate(i,()=>reformReview(i,key));
    return navigate(i,()=>action==='verify'?diagnostic(i,key,mode):configuration(i,key,mode));
   }
   if(i.isButton()&&/^nstore:(details|preview):/.test(i.customId)){
@@ -363,7 +360,7 @@ async function handle(i){
   if(i.isButton()&&/^nstore:(review|reform):/.test(i.customId)){
    const [,mode,key]=i.customId.split(':');
    if(!Object.hasOwn(templates,key))throw Error('Modelo inválido.');
-   if(mode==='reform')reform.ownerOnly(i.guild,i.user.id);
+   if(mode==='reform')return navigate(i,()=>reformReview(i,key));
    return navigate(i,async()=>{
     if(mode==='review'){
      const matches=await conflicts(i.guild,key);
@@ -377,16 +374,14 @@ async function handle(i){
     const {problems}=await inspect(i,key,mode);
     if(problems.length)throw Error(problems.join(' • '));
     const {balanceCents}=await api(i,'balance');
-    const intent=mode==='reform'?reform.makeIntent(await reform.preview(i.guild,i.user.id,key),i.user.id,key):null;
-    return confirmation(key,i.guild,balanceCents,intent);
+    return confirmation(key,i.guild,balanceCents);
    });
   }
   if(i.isButton()&&i.customId.startsWith('nstore:reform-cancel:')){
    reform.cancelIntent(i.customId.split(':')[2],i.guild,i.user.id);return navigate(i,()=>panel('Reformulação cancelada','Nenhum canal ou cargo foi apagado. Seu saldo permanece intacto.',[row(back())]));
   }
   if(i.isButton()&&i.customId.startsWith('nstore:reform-approve:')){
-   const id=i.customId.split(':')[2];
-   return navigate(i,()=>finalReview(reform.prepareIntent(id,i.guild,i.user.id),i.guild));
+   throw Error('Painel antigo. Abra /nero-store para revisar a reformulação.');
   }
   if(i.isModalSubmit()&&i.customId.startsWith('nstore:reformmodal:')){
    await i.reply({content:'Esta tela foi substituída. Abra /nero-store e revise a reformulação sem digitar um código.',flags:Ephemeral});return true;

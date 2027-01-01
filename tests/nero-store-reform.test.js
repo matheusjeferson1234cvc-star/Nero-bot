@@ -126,9 +126,9 @@ test('BOPE no celular • somente o dono revisa e confirma sem teclado, sem cobr
  });
  let payload;
  const click=async customId=>{
-  const menu=customId==='nstore:model';
+  const menu=customId==='nstore:model'||customId.startsWith('nstore:operation:');
   const i={guild,user:{id:O},channelId:'old-text',memberPermissions:new D.PermissionsBitField(P.Administrator),
-   message:{flags:new D.MessageFlagsBitField(D.MessageFlags.Ephemeral)},customId,values:['bope'],
+   message:{flags:new D.MessageFlagsBitField(D.MessageFlags.Ephemeral)},customId,values:[customId.startsWith('nstore:operation:')?'reform':'bope'],
    isChatInputCommand:()=>false,isModalSubmit:()=>false,isStringSelectMenu:()=>menu,isButton:()=>!menu,
    deferUpdate:async()=>{i.deferred=true;},editReply:async p=>{payload=p;},reply:async p=>{payload=p;}};
   await store.handle(i);
@@ -145,10 +145,11 @@ test('BOPE no celular • somente o dono revisa e confirma sem teclado, sem cobr
  assert.ok(!blocked.some(id=>id.startsWith('nstore:install:')));
  assert.deepEqual(calls,[]);
  channels.delete('conflict');
- const review=await click('nstore:reform:bope');
+ const review=await click('nstore:operation:bope');
  assert.equal(payload.files[0].name,'inventario.json');
- const proceed=review.find(id=>id.startsWith('nstore:reform-approve:'));
- const final=(await click(proceed)).find(id=>id.startsWith('nstore:reform-final:'));
+ assert.equal(review.length,2);
+ assert.ok(review.some(id=>id.startsWith('nstore:reform-cancel:')));
+ const final=review.find(id=>id.startsWith('nstore:reform-final:'));
  assert.ok(final&&final.length<=100);
  assert.deepEqual(calls,['balance']);assert.deepEqual(events,[]);
  await click(final);

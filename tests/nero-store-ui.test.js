@@ -30,8 +30,8 @@ for(const key of Object.keys(templates)){
 }
 test('reforma dispensa digitação e separa os recursos no arquivo',()=>{
  const plan={guildId:guild.id,guildName:guild.name,channels:[{id:'removed'}],protectedChannels:[{id:'kept'}],roles:[],protectedRoles:[]};
- const view=confirmation('pm',guild,500,{id:'intent',plan,expiresAt:Date.now()+600000});
- assert.deepEqual(actions(view),['nstore:reform-cancel:intent','nstore:reform-approve:intent']);
+ const view=confirmation('pm',guild,500,{id:'intent',approval:'token',plan,expiresAt:Date.now()+600000});
+ assert.deepEqual(actions(view),['nstore:reform-cancel:intent','nstore:reform-final:intent:token']);
  const file=JSON.parse(view.files[0].attachment);
  assert.equal(file.excluir.canais[0].id,'removed');
  assert.equal(file.preservar.canais[0].id,'kept');

@@ -74,7 +74,7 @@ function getIntent(id,guild,userId,now=Date.now()){
  if(!item||item.expiresAt<=now||item.guildId!==guild.id||item.userId!==userId){if(item?.expiresAt<=now)intents.delete(id);throw Error('Confirmação expirada ou inválida. Abra a loja e gere uma nova prévia.');}
  return item;
 }
-// A segunda ação só existe após o dono abrir a tela de exclusão.
+// A autorização de uso único é vinculada à prévia exibida ao dono.
 function prepareIntent(id,guild,userId,now=Date.now()){
  const item=getIntent(id,guild,userId,now);
  item.approval=crypto.randomUUID();
