@@ -1,7 +1,8 @@
 'use strict';
 const D=require('discord.js');
 const crypto=require('node:crypto');
-const {templates,missing,install,channelNames}=require('./templates');
+const {templates,missing,install,channelNames,layout}=require('./templates');
+const reform=require('./reform');
 const {Ephemeral,IsComponentsV2}=D.MessageFlags;
 // A homologação é o modo padrão, mas a pausa explícita continua funcionando.
 const testFlag=value=>['','true','1','yes','on'].includes(String(value??'').trim().toLowerCase());
@@ -28,8 +29,8 @@ async function api(i,action,data={},c=config()){
  return response;
 }
 function home(balance){
- const select=new D.StringSelectMenuBuilder().setCustomId('nstore:model').setPlaceholder('Escolha um modelo de servidor').addOptions(Object.entries(templates).map(([value,t])=>({label:t.label,value,description:'R$ 2,50 • instalação de teste'})));
- return panel('NERO PAY','### Sua carteira de teste\n**Saldo fictício:** '+money(balance)+'\n**Instalação:** R$ 2,50 por servidor\n**Recarga mínima:** R$ 10,00\n-# Homologação exclusiva do proprietário. Nenhuma cobrança real.',[row(select),row(button('pix','Recarregar via Pix',D.ButtonStyle.Primary),button('open','Atualizar saldo'))]);
+ const select=new D.StringSelectMenuBuilder().setCustomId('nstore:model').setPlaceholder('Escolha um modelo de servidor').addOptions(Object.entries(templates).map(([value,t])=>({label:t.label,value,description:'R$ 2,50 • instalar ou reformular'})));
+ return panel('NERO PAY','### Sua carteira de teste\n**Saldo fictício:** '+money(balance)+'\n**Instalação ou reformulação:** R$ 2,50 por servidor\n**Recarga mínima:** R$ 10,00\n-# Homologação exclusiva do proprietário. Nenhuma cobrança real.',[row(select),row(button('pix','Recarregar via Pix',D.ButtonStyle.Primary),button('open','Atualizar saldo'))]);
 }
 function modal(){
  return new D.ModalBuilder().setCustomId('nstore:pixmodal').setTitle('Nero Pay • Pix de teste').addComponents(
@@ -49,6 +50,14 @@ function accessMessage(i,c){
  if(pending.length)return 'Nero Pay em homologação: confira as variáveis no bot e no site: '+pending.join(', ')+'. Nenhuma cobrança real está ativa.';
  return null;
 }
+async function reportReform(i,channelId,message){
+ const suffix=channelId?'\nRelatório: <#'+channelId+'>':'';
+ let sent=false;
+ if(channelId){
+  try{const channel=await i.guild.channels.fetch(channelId);if(channel?.send){await channel.send({content:message,allowedMentions:{parse:[]}});sent=true;}}catch{}
+ }
+ try{await i.editReply({content:message+(sent?suffix:''),allowedMentions:{parse:[]}});}catch{}
+}
 async function handle(i){
  if(!isStore(i))return false;
  const c=config();
@@ -67,8 +76,58 @@ async function handle(i){
   if(i.isStringSelectMenu()&&i.customId==='nstore:model'){
    const key=i.values[0];if(!templates[key])throw Error('Modelo inválido.');
    const missingPerms=missing(i.guild);if(missingPerms.length)throw Error('Faltam permissões: '+missingPerms.join(', ')+'.');
-   const operation=crypto.randomUUID();
-   await i.reply(panel('Confirmar instalação','**Servidor:** '+i.guild.name+'\n**Modelo:** '+templates[key].label+'\n**Valor:** R$ 2,50 fictícios\n**Canais:** '+channelNames(key).join(' • ')+'\n**Cargos:** '+templates[key].roles.join(', ')+'\nA instalação adiciona uma categoria privada e cargos sem privilégios, preservando os canais antigos. A alteração no Discord será real, mas a cobrança é de teste.',[row(button('confirm:'+key+':'+operation,'Confirmar instalação',D.ButtonStyle.Success),button('open','Voltar'))]));return true;
+   const operation=crypto.randomUUID(),groups=layout(key);
+   const choices=[button('install:'+key+':'+operation,'Instalar sem apagar',D.ButtonStyle.Success)];
+   if(i.guild.ownerId===i.user.id)choices.push(button('reform:'+key,'Reformular servidor',D.ButtonStyle.Danger));
+   await i.reply(panel('Escolher instalação','**Servidor:** '+i.guild.name+'\n**Modelo:** '+templates[key].label+'\n**Valor:** R$ 2,50 fictícios\n**Nova estrutura:** '+groups.length+' categorias, '+channelNames(key).length+' canais e '+templates[key].roles.length+' cargos.\n'+groups.map(g=>'• '+g.name+' ('+g.channels.length+')').join('\n')+'\n\n**Instalar sem apagar:** mantém a estrutura atual.\n**Reformular:** substitui canais e cargos antigos, sujeito à confirmação do dono do servidor. Nenhum dinheiro real será cobrado.',[row(...choices),row(button('open','Voltar'))]));return true;
+  }
+  if(i.isButton()&&i.customId.startsWith('nstore:reform:')){
+   const key=i.customId.split(':')[2];if(!templates[key])throw Error('Modelo inválido.');
+   reform.ownerOnly(i.guild,i.user.id);
+   await i.deferReply({flags:Ephemeral});
+   const plan=await reform.preview(i.guild,i.user.id),intent=reform.makeIntent(plan,i.user.id,key);
+   const protectedList=[...plan.protectedRoles.map(x=>'• Cargo: '+x.name+' — '+x.reason),...plan.protectedChannels.map(x=>'• Canal: '+x.name+' — '+x.reason)];
+   const info=panel('Reformular servidor','**Servidor:** '+plan.guildName+' (`'+plan.guildId+'`)\n**Modelo:** '+templates[key].label+'\n**Exclusão definitiva:** '+plan.channels.length+' canal(is)/categorias e '+plan.roles.length+' cargo(s). O histórico, mensagens, anexos e atribuições dos cargos excluídos não poderão ser recuperados pelo Nero.\n**Preservar:** '+plan.protectedChannels.length+' canal(is)/categorias e '+plan.protectedRoles.length+' cargo(s), incluindo o próprio Nero e integrações.\n'+protectedList.slice(0,12).join('\n')+(protectedList.length>12?'\n-# Consulte todas as exceções no inventário.':'')+'\n\nO Nero cria a estrutura nova antes da exclusão. Confira o inventário e digite `'+intent.code+'` na próxima etapa. A autorização expira em 10 minutos. **R$ 2,50 fictícios.**',[row(button('reform-approve:'+intent.id,'Continuar com a exclusão',D.ButtonStyle.Danger),button('reform-cancel:'+intent.id,'Cancelar'))]);
+   const buffer=Buffer.from(JSON.stringify(reform.backup(plan),null,2),'utf8');
+   info.files=[{attachment:buffer,name:'nero-inventario-estrutura.json'}];
+   info.components[0].addFileComponents(new D.FileBuilder().setURL('attachment://nero-inventario-estrutura.json'));
+   info.flags=IsComponentsV2;await i.editReply(info);return true;
+  }
+  if(i.isButton()&&i.customId.startsWith('nstore:reform-cancel:')){
+   reform.cancelIntent(i.customId.split(':')[2],i.guild,i.user.id);await i.reply({content:'Reformulação cancelada. Nenhum canal ou cargo foi apagado.',flags:Ephemeral});return true;
+  }
+  if(i.isButton()&&i.customId.startsWith('nstore:reform-approve:')){
+   const id=i.customId.split(':')[2],intent=reform.getIntent(id,i.guild,i.user.id);
+   const m=new D.ModalBuilder().setCustomId('nstore:reformmodal:'+id).setTitle('Exclusão definitiva de canais e cargos');
+   m.addLabelComponents(new D.LabelBuilder().setLabel('Digite '+intent.code).setDescription('Confirme a reformulação do servidor e a exclusão irreversível dos itens listados.').setTextInputComponent(new D.TextInputBuilder().setCustomId('confirmation').setStyle(D.TextInputStyle.Short).setRequired(true).setMaxLength(40)));
+   await i.showModal(m);return true;
+  }
+  if(i.isModalSubmit()&&i.customId.startsWith('nstore:reformmodal:')){
+   const id=i.customId.split(':')[2],intent=reform.consumeIntent(id,i.guild,i.user.id,i.fields.getTextInputValue('confirmation'));
+   await i.deferReply({flags:Ephemeral});
+   // Validar novamente antes de reservar saldo; não utilizar planos expirados ou
+   // que apontem para recursos diferentes dos apresentados ao dono.
+   const refreshed=await reform.preview(i.guild,i.user.id);
+   if(refreshed.digest!==intent.digest)throw Error('O servidor mudou depois da prévia. Gere uma nova confirmação; nada foi apagado.');
+   const reserved=await api(i,'install_begin',{id,guildId:i.guild.id,template:intent.key});
+   if(!reserved.start){await i.editReply('Reformulação não iniciada: '+({busy:'já existe uma instalação em andamento neste servidor',running:'já está em andamento',completed:'já concluída',failed:'já encerrada',insufficient:'saldo insuficiente'}[reserved.status]||'operação indisponível')+'.');return true;}
+   // O canal de origem poderá ser excluído. O relatório também fica no novo
+   // canal privado de auditoria, sem depender da mensagem de interação antiga.
+   await i.editReply('Reformulação iniciada. A estrutura nova será construída antes da exclusão; acompanhe o relatório em Auditoria Nero.').catch(()=>{});
+   let result;
+   try{result=await reform.execute(i.guild,intent.key,intent.plan,i.user.id,{sourceChannelId:i.channelId,operationId:id});}
+   catch(e){
+    result=e.reformResult||{created:{roles:0,channels:0},deletedChannels:0,deletedRoles:0};
+    let refunded=false;try{refunded=(await api(i,'install_fail',{id})).status==='failed'}catch{}
+    const message='⚠️ '+String(e.message||'Reformulação interrompida.').slice(0,300)+'\nCriados: '+result.created.channels+' canal(is)/categorias, '+result.created.roles+' cargo(s). Excluídos: '+result.deletedChannels+' canal(is)/categorias, '+result.deletedRoles+' cargo(s). '+(refunded?'Saldo fictício estornado.':'Estorno não confirmado; código: '+id+'.');
+    await reportReform(i,result.created.reportChannelId,message);
+    console.warn('[Nero Store] reforma incompleta',i.guild.id,id,result.deletedChannels,result.deletedRoles,e.cause?.code||e.name);
+    return true;
+   }
+   let settled=false;try{settled=(await api(i,'install_complete',{id})).status==='completed'}catch{}
+   const message='✅ Reformulação concluída!\n**Nova estrutura:** '+result.created.channels+' canal(is)/categorias e '+result.created.roles+' cargo(s).\n**Antigos removidos:** '+result.deletedChannels+' canal(is)/categorias e '+result.deletedRoles+' cargo(s).\n**Preservados por segurança/Discord:** '+result.protectedChannels+' canal(is)/categorias e '+result.protectedRoles+' cargo(s).\n'+(settled?'Custo fictício: R$ 2,50.':'Estrutura pronta, mas a carteira não confirmou a finalização; não repita a compra. Código: '+id+'.')+'\nOs cargos novos ainda precisam ser atribuídos e os módulos configurados.';
+   await reportReform(i,result.created.reportChannelId,message);
+   return true;
   }
   if(i.isModalSubmit()&&i.customId==='nstore:pixmodal'){
    const cents=amount(i.fields.getTextInputValue('amount')),email=i.fields.getTextInputValue('email').trim();
@@ -88,7 +147,7 @@ async function handle(i){
   if(i.isButton()&&i.customId.startsWith('nstore:status:')){
    await i.deferReply({flags:Ephemeral});const p=await api(i,'pix_status',{id:i.customId.split(':')[2]});await i.editReply('Pix de teste: '+(p.status==='approved'?'aprovado':'não aprovado')+' • saldo fictício: '+money(p.balanceCents));return true;
   }
-  if(i.isButton()&&i.customId.startsWith('nstore:confirm:')){
+  if(i.isButton()&&i.customId.startsWith('nstore:install:')){
    const [, ,key,id]=i.customId.split(':');if(!templates[key])throw Error('Modelo inválido.');
    const m=missing(i.guild);if(m.length)throw Error('Faltam permissões: '+m.join(', ')+'.');
    await i.deferReply({flags:Ephemeral});

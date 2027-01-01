@@ -1,0 +1,123 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),D=require('discord.js');
+const {templates,layout,install,overwrites}=require('../src/nero-store/templates');
+const R=require('../src/nero-store/reform');
+const O='123456789012345678',G='234567890123456789',B='345678901234567890',T=D.ChannelType,P=D.PermissionFlagsBits;
+function mock({failCreate=false,failDelete=false}={}){
+ const events=[],roles=new D.Collection(),channels=new D.Collection();let seq=100;
+ const me={id:B,permissions:new D.PermissionsBitField(P.Administrator),roles:{cache:new D.Collection()}};
+ const guild={id:G,name:'Servidor de teste',ownerId:O,systemChannelId:null,publicUpdatesChannelId:null,rulesChannelId:'rules',afkChannelId:null,safetyAlertsChannelId:null,members:{me,fetchMe:async()=>me},fetch:async()=>guild};
+ const role=(id,name,opts={})=>{
+  const r={id,name,position:1,managed:false,editable:true,permissions:new D.PermissionsBitField(0n),color:0,...opts,delete:async()=>{events.push('delete-role:'+id);roles.delete(id);}};
+  roles.set(id,r);return r;
+ };
+ const channel=(id,name,opts={})=>{
+  const c={id,name,type:T.GuildText,parentId:null,deletable:true,position:1,permissionOverwrites:{cache:new D.Collection()},...opts,delete:async()=>{if(failDelete&&id==='old-text')throw Error('sem acesso');events.push('delete-channel:'+id);channels.delete(id);}};
+  channels.set(id,c);return c;
+ };
+ role(G,'@everyone',{editable:false});const own=role('nero','Nero Bot');me.roles.cache.set(own.id,own);
+ role('managed','Integração',{managed:true});role('upper','Dono',{editable:false});role('old-role','Antigo');
+ channel('protected-category','Comunidade',{type:T.GuildCategory});channel('rules','Regras exigidas',{parentId:'protected-category'});
+ channel('old-category','Categoria antiga',{type:T.GuildCategory});channel('old-text','Texto antigo',{parentId:'old-category'});channel('old-voice','Voz antiga',{type:T.GuildVoice});
+ guild.roles={cache:roles,fetch:async()=>roles,create:async(data)=>{events.push('create-role');return role('new-r'+(++seq),data.name,{permissions:new D.PermissionsBitField(data.permissions),color:data.color});}};
+ guild.channels={cache:channels,fetch:async()=>channels,create:async(data)=>{events.push('create-channel');if(failCreate)throw Error('limite');return channel('new-c'+(++seq),data.name,{type:data.type,parentId:data.parent||null});}};
+ return {guild,events,roles,channels,role,channel};
+}
+test('todos os modelos têm categorias separadas, recepção pública e auditoria privada; PRF não tem metas',()=>{
+ for(const key of Object.keys(templates)){
+  const cats=layout(key);assert.equal(cats.length,5);
+  assert.equal(cats[0].access,'public');assert.equal(cats.find(c=>c.id==='audit').access,'leaders');
+  assert.equal(new Set(cats.flatMap(c=>c.channels.map(ch=>ch.id))).size,cats.flatMap(c=>c.channels).length);
+ }
+ assert.ok(!layout('prf').some(c=>c.channels.some(x=>x.id.includes('metas'))));
+ const {guild}=mock(),def=templates['fac-coop'],rs=def.roles.map((name,i)=>({id:'r'+i}));
+ const audit=overwrites(guild,def,rs,'leaders',true);
+ assert.deepEqual(audit.filter(x=>x.id.startsWith('r')).map(x=>x.id),['r0','r1']);
+ assert.ok(audit.find(x=>x.id===G).deny.includes(P.ViewChannel));
+ assert.ok(!audit.some(x=>(x.allow||[]).includes(P.Administrator)));
+ const registration=overwrites(guild,def,rs,'registration');
+ assert.ok(registration.some(x=>x.id==='r'+def.roles.indexOf('Responsável Registro')));
+ assert.ok(!registration.some(x=>x.id==='r'+def.roles.indexOf('Recrutador')));
+});
+test('prévia é do dono, preserva cargos do Nero, integrações, hierarquia e categoria de regras',async()=>{
+ const {guild}=mock();await assert.rejects(R.preview(guild,'outro'),/dono real/);
+ const p=await R.preview(guild,O);
+ assert.deepEqual(p.roles.map(x=>x.id),['old-role']);
+ assert.deepEqual(p.protectedRoles.map(x=>x.id).sort(),[G,'managed','nero','upper'].sort());
+ assert.deepEqual(p.channels.map(x=>x.id),['old-category','old-text','old-voice']);
+ assert.deepEqual(p.protectedChannels.map(x=>x.id),['protected-category','rules']);
+ assert.equal(R.backup(p).channels.length,5);
+});
+test('confirmação expira, vincula servidor e usuário e é consumida uma só vez',async()=>{
+ const {guild}=mock(),p=await R.preview(guild,O),a=R.makeIntent(p,O,'familia',1000);
+ assert.throws(()=>R.getIntent(a.id,{...guild,id:'outro'},O,1001),/expirada|inválida/);
+ assert.throws(()=>R.consumeIntent(a.id,guild,O,'APAGAR',1001),/incorreto/);
+ assert.equal(R.consumeIntent(a.id,guild,O,a.code,1001).key,'familia');
+ assert.throws(()=>R.consumeIntent(a.id,guild,O,a.code,1002),/expirada|inválida/);
+ const cancelled=R.makeIntent(p,O,'familia');R.cancelIntent(cancelled.id,guild,O);assert.throws(()=>R.getIntent(cancelled.id,guild,O),/expirada|inválida/);
+ const b=R.makeIntent(p,O,'familia',1000);assert.throws(()=>R.getIntent(b.id,guild,O,1000+R.TTL),/expirada/);
+});
+test('mudança após prévia impede qualquer criação ou exclusão',async()=>{
+ const {guild,events,channel}=mock(),p=await R.preview(guild,O);channel('new-old','Novo canal');
+ await assert.rejects(R.execute(guild,'familia',p,O),/mudou desde a prévia/);
+ assert.deepEqual(events,[]);
+});
+test('reforma cria tudo antes de apagar, protege Nero, integrações, regras e objetos novos',async()=>{
+ const {guild,events,roles,channels}=mock(),p=await R.preview(guild,O);
+ const result=await R.execute(guild,'fac-coop',p,O,{sourceChannelId:'old-text'});
+ assert.equal(result.deletedRoles,1);assert.equal(result.deletedChannels,3);
+ assert.ok(events.lastIndexOf('create-channel')<events.findIndex(x=>x.startsWith('delete-')));
+ assert.ok(events.indexOf('delete-channel:old-text')<events.indexOf('delete-channel:old-category'));
+ assert.ok(events.indexOf('delete-role:old-role')>events.indexOf('delete-channel:old-category'));
+ for(const id of ['nero','managed','upper',G,...result.created.roleIds])assert.ok(roles.has(id),id);
+ for(const id of ['rules','protected-category',...result.created.channelIds])assert.ok(channels.has(id),id);
+ assert.equal(channels.has('old-category'),false);
+});
+test('falha na construção preserva integralmente os objetos antigos',async()=>{
+ const {guild,events,roles,channels}=mock({failCreate:true}),p=await R.preview(guild,O);
+ await assert.rejects(R.execute(guild,'familia',p,O),e=>e.reformResult.deletedChannels===0&&e.reformResult.deletedRoles===0);
+ assert.ok(!events.some(x=>x.startsWith('delete-')));assert.ok(roles.has('old-role'));assert.ok(channels.has('old-text'));
+});
+test('mudança na proteção durante a construção interrompe antes de apagar',async()=>{
+ const {guild,events,roles}=mock(),p=await R.preview(guild,O);
+ const installFn=async(...args)=>{const fresh=await install(...args);guild.members.me.roles.cache.set('old-role',roles.get('old-role'));return fresh;};
+ await assert.rejects(R.execute(guild,'familia',p,O,{installFn}),e=>e.reformResult.deletedChannels===0&&e.reformResult.deletedRoles===0);
+ assert.ok(!events.some(x=>x.startsWith('delete-')));
+});
+test('falha na exclusão não prossegue para apagar cargos e mantém relatório novo',async()=>{
+ const {guild,events,roles}=mock({failDelete:true}),p=await R.preview(guild,O);
+ await assert.rejects(R.execute(guild,'familia',p,O),e=>e.reformResult.deletedRoles===0&&Boolean(e.reformResult.created.reportChannelId));
+ assert.ok(!events.some(x=>x.startsWith('delete-role')));assert.ok(roles.has('old-role'));
+});
+test('instalação aditiva preserva itens antigos e impede duplicação da nova estrutura',async()=>{
+ const {guild,events,roles,channels}=mock();await install(guild,'familia');
+ assert.ok(roles.has('old-role'));assert.ok(channels.has('old-text'));assert.ok(!events.some(x=>x.startsWith('delete-')));
+ await assert.rejects(install(guild,'familia'),/Já existe/);
+});
+
+test('falha ao registrar o início da exclusão impede apagar objetos antigos',async()=>{
+ const {guild,events}=mock(),p=await R.preview(guild,O);
+ const journal=async stage=>{if(stage==='deleting')throw Error('disco indisponível');};
+ await assert.rejects(R.execute(guild,'familia',p,O,{journal}),e=>e.reformResult.deletedChannels===0&&e.reformResult.deletedRoles===0);
+ assert.ok(!events.some(x=>x.startsWith('delete-')));
+});
+test('interface oferece reforma somente ao dono e produz prévia privada e modal de confirmação',async()=>{
+ const store=require('../src/nero-store'),{guild}=mock();
+ const env=process.env,prior={...env};Object.assign(env,{NERO_STORE_ENABLED:'true',NERO_STORE_TEST_MODE:'true',NERO_STORE_OWNER_ID:O,NERO_STORE_INTERNAL_SECRET:'internal'});
+ try{
+  let payload,modal;
+  const common={guild,user:{id:O},memberPermissions:new D.PermissionsBitField(P.Administrator),isChatInputCommand:()=>false,isModalSubmit:()=>false,reply:async p=>{payload=p},deferReply:async()=>{},editReply:async p=>{payload=p}};
+  await store.handle({...common,isStringSelectMenu:()=>true,isButton:()=>false,customId:'nstore:model',values:['familia']});
+  assert.ok(JSON.stringify(payload.components[0].toJSON()).includes('Reformular servidor'));
+  await store.handle({...common,isStringSelectMenu:()=>false,isButton:()=>true,customId:'nstore:reform:familia'});
+  assert.ok(payload.files?.[0].name==='nero-inventario-estrutura.json');
+  const flat=payload.components[0].toJSON().components;
+  const b=flat.flatMap(x=>x.components||[]).find(x=>x.custom_id?.startsWith('nstore:reform-approve:'));
+  assert.ok(b);
+  await store.handle({...common,isStringSelectMenu:()=>false,isButton:()=>true,customId:b.custom_id,showModal:async m=>modal=m.toJSON()});
+  assert.ok(modal.custom_id.startsWith('nstore:reformmodal:'));
+  guild.ownerId='outro';
+  await store.handle({...common,isStringSelectMenu:()=>true,isButton:()=>false,customId:'nstore:model',values:['familia']});
+  assert.ok(!JSON.stringify(payload.components[0].toJSON()).includes('Reformular servidor'));
+ }finally{for(const key of ['NERO_STORE_ENABLED','NERO_STORE_TEST_MODE','NERO_STORE_OWNER_ID','NERO_STORE_INTERNAL_SECRET']){if(prior[key]===undefined)delete env[key];else env[key]=prior[key];}}
+});
