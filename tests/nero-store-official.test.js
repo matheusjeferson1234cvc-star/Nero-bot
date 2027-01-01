@@ -74,8 +74,8 @@ test('comunidade dispensa apelidos e movimentação de candidatos',()=>{
 test('recarga • presets em centavos e valor livre',()=>{
  const menu=recharge().components[0].toJSON().components.find(b=>b.components?.[0].options).components[0];
  assert.deepEqual(menu.options.map(o=>o.value),['250','500','1000','2000','5000','custom']);
- assert.equal(modal('custom').toJSON().components.length,2);
- assert.equal(modal(250).toJSON().components.length,1);
+ assert.equal(modal().toJSON().components.length,1);
+ assert.equal(modal().toJSON().components[0].component.custom_id,'amount');
  assert.equal(amount('2,5'),250);assert.equal(amount('2.499'),null);
 });
 test('carteira e recibo sempre privados',()=>{

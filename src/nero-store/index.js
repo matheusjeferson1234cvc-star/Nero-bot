@@ -118,7 +118,7 @@ function confirmation(key,guild,balance,intent){
   const p=intent.plan;
   box.setAccentColor(0xf05c65).addTextDisplayComponents(
    txt('**Excluir**  '+p.channels.length+' canais e categorias · '+p.roles.length+' cargos\n**Manter**  '+p.protectedChannels.length+' canais e categorias · '+p.protectedRoles.length+' cargos'),
-   txt('-# A lista abaixo não inclui mensagens nem anexos. A exclusão é permanente.')
+   txt('-# Os cargos removíveis serão excluídos antes da criação. A exclusão é permanente.')
   );
   const name='inventario.json';
   view.files=[{attachment:Buffer.from(JSON.stringify({
@@ -136,7 +136,7 @@ function finalReview(intent,guild){
  const view=panel('Confirmar exclusão', '**'+safeName(guild.name)+'**  ·  '+templates[intent.key].label+
   '\n-# Servidor '+guild.id+'\n\n**Excluir '+p.channels.length+' canais e categorias e '+p.roles.length+' cargos?**'+
   '\nAs mensagens, os anexos e as atribuições desses itens serão perdidos. Não é possível desfazer.'+
-  '\n\nA nova estrutura será criada primeiro.\n**Custo**  '+money(pricing.price)+' fictícios\n-# Expira <t:'+Math.floor(intent.expiresAt/1000)+':R>',
+  '\n\nOs cargos antigos serão apagados primeiro, mesmo se a criação falhar. Os canais antigos só serão removidos após validar os novos.\n**Custo**  '+money(pricing.price)+' fictícios\n-# Expira <t:'+Math.floor(intent.expiresAt/1000)+':R>',
   [row(button('reform-cancel:'+intent.id,'Cancelar')),row(button('reform-final:'+intent.id+':'+intent.approval,'Excluir e reformular',D.ButtonStyle.Danger))]);
  view.components[0].setAccentColor(0xff3844);
  return view;
@@ -160,11 +160,11 @@ function recharge(selected=pricing.minimum){
  return panel('💳 Adicionar saldo','**Recarga mínima**  '+money(pricing.minimum)+'\n-# Homologação • Não utilize dinheiro real.',
   [row(menu),row(button('generate:'+selected,'Gerar pagamento',D.ButtonStyle.Primary),back())]);
 }
-function modal(value){
- const m=new D.ModalBuilder().setCustomId('nstore:pixmodal:'+value).setTitle('Pix de teste • '+(value==='custom'?'Outro valor':money(value)));
+function modal(){
+ const m=new D.ModalBuilder().setCustomId('nstore:pixmodal:custom').setTitle('Pix de teste • Outro valor');
  const field=(id,label,max)=>new D.LabelBuilder().setLabel(label).setTextInputComponent(new D.TextInputBuilder().setCustomId(id).setStyle(D.TextInputStyle.Short).setRequired(true).setMaxLength(max));
- if(value==='custom')m.addLabelComponents(field('amount','Valor em reais (mín. '+money(pricing.minimum)+')',8));
- return m.addLabelComponents(field('email','E-mail do pagador de teste',180));
+ m.addLabelComponents(field('amount','Valor em reais (mín. '+money(pricing.minimum)+')',8));
+ return m;
 }
 const statusText={pending:'🟡 Aguardando pagamento',approved:'✅ Pagamento confirmado',cancelled:'Pix cancelado',expired:'Pix expirado'};
 function receipt(p){
@@ -332,10 +332,6 @@ async function handle(i){
    const v=Number(i.values[0]);if(!presets.includes(v))throw Error('Valor inválido.');
    return navigate(i,()=>recharge(v));
   }
-  if(i.isButton()&&i.customId.startsWith('nstore:generate:')){
-   const v=Number(i.customId.split(':')[2]);if(!presets.includes(v))throw Error('Valor inválido.');
-   await i.showModal(modal(v));return true;
-  }
   if(i.isStringSelectMenu()&&i.customId==='nstore:model'){
    const key=i.values[0];if(!templates[key])throw Error('Modelo inválido.');
 
@@ -411,8 +407,8 @@ async function handle(i){
    let result;
    try{
    pending.save(id,i.user.id,'install_fail');
-   await progress(i,'Reformulando o servidor','Criando a nova estrutura antes de excluir a antiga. O relatório ficará em **Logs gerais**.').catch(()=>{});
-   result=await reform.execute(i.guild,intent.key,intent.plan,i.user.id,{sourceChannelId:i.channelId,operationId:id,installFn:(_,k,opts)=>build(i,k,id,opts)});}
+   await progress(i,'Reformulando o servidor','Removendo cargos antigos e criando a nova hierarquia. O relatório ficará em **Logs gerais**.').catch(()=>{});
+   result=await reform.execute(i.guild,intent.key,intent.plan,i.user.id,{rolesFirst:true,sourceChannelId:i.channelId,operationId:id,installFn:(_,k,opts)=>build(i,k,id,opts)});}
    catch(e){
     result=e.reformResult||{created:{roles:0,channels:0},deletedChannels:0,deletedRoles:0};
     let refunded=false;try{refunded=(await pending.settle(api,i,'install_fail',id)).status==='failed'}catch{}
@@ -429,12 +425,12 @@ async function handle(i){
    await reportReform(i,result.created.reportChannelId,message);
    return true;
   }
-  if(i.isModalSubmit()&&i.customId.startsWith('nstore:pixmodal:')){
+  if((i.isModalSubmit()&&i.customId==='nstore:pixmodal:custom')||(i.isButton()&&/^nstore:generate:\d+$/.test(i.customId))){
    const value=i.customId.split(':')[2],cents=value==='custom'?amount(i.fields.getTextInputValue('amount')):Number(value);
    if(cents===null||(value!=='custom'&&!presets.includes(cents)))throw Error('Informe entre '+money(pricing.minimum)+' e '+money(pricing.maximum)+'.');
-   const email=i.fields.getTextInputValue('email').trim();
+
    await i.deferReply({flags:Ephemeral});
-   const p=await api(i,'pix_create',{id:uuidFrom(i.id),amountCents:cents,email});
+   const p=await api(i,'pix_create',{id:uuidFrom(i.id),amountCents:cents});
    if(p.status!=='pending'){
     await i.editReply({...receipt({...p,...await api(i,'balance')}),flags:IsComponentsV2});return true;
    }

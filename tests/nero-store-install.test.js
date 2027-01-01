@@ -36,7 +36,7 @@ for(const [key,def] of Object.entries(templates)){
  test(key+' • cargos sem privilégios globais',async()=>{
   const {roles}=await create();assert.equal(roles.size,def.roles.length);
   for(const r of roles.values()){assert.deepEqual(r.permissions,[]);assert.ok(r.color);}
-  assert.equal(roles.filter(r=>r.hoist).size,2);
+  assert.equal(roles.filter(r=>r.hoist).size,key==='familia'?3:2);
  });
  test(key+' • auditoria privada e somente leitura',async()=>{
   const {guild,channels,result:r}=await create();

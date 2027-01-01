@@ -1,6 +1,6 @@
 'use strict';
 const D=require('discord.js'),crypto=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
-const {install,missing}=require('./templates');
+const {install,missing,capacity}=require('./templates');
 const T=D.ChannelType,P=D.PermissionFlagsBits;
 const TTL=10*60*1000,intents=new Map();
 function ownerOnly(guild,userId){
@@ -102,18 +102,36 @@ function journalFor(operationId,guild,key,plan){
   const tmp=file+'.tmp';await fs.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600});await fs.rename(tmp,file);
  };
 }
-async function execute(guild,key,expected,userId,{installFn=install,sourceChannelId=null,operationId=null,journal=journalFor(operationId,guild,key,expected)}={}){
+async function execute(guild,key,expected,userId,{installFn=install,rolesFirst=false,sourceChannelId=null,operationId=null,journal=journalFor(operationId,guild,key,expected)}={}){
  // Todas as operações destrutivas são limitadas ao plano confirmado, nunca a
  // um filtro aberto da coleção atual. Mudanças antes do início invalidam a prévia.
  const current=await preview(guild,userId,key);
  if(current.digest!==expected.digest)throw Error('O servidor mudou desde a prévia. Abra uma nova confirmação. Nenhum item antigo foi apagado.');
  await journal('building');
  const reason='Nero Store: reformulação confirmada pelo proprietário';
+ const deletedRoleIds=[];
+ if(rolesFirst){
+  const issues=capacity(guild,key,await guild.roles.fetch(),await guild.channels.fetch());
+  if(issues.length)throw Error(issues.join(' '));
+  try{
+   await journal('deleting-roles',{deletedRoleIds});
+   for(const old of expected.roles){
+    ownerOnly(guild,userId);
+    const r=guild.roles.cache.get(old.id);
+    if(!r||roleReason(guild,r)||!equalRecord({...roleRecord(r),position:null},{...old,position:null}))throw Error('Cargo alterado ou protegido.');
+    await r.delete(reason);
+    deletedRoleIds.push(old.id);
+    await journal('deleting-roles',{deletedRoleIds});
+   }
+  }catch(e){
+   throw touchedError('Remoção de cargos interrompida. Nenhum canal foi apagado.',{created:{roles:0,channels:0},deletedChannels:0,deletedRoles:deletedRoleIds.length},e);
+  }
+ }
  let created;
  try{created=await installFn(guild,key,{reason,reform:true});}
- catch(e){await journal('build-failed',{created:e.installPartial||null}).catch(()=>{});throw touchedError('A nova estrutura não pôde ser concluída. Nenhum canal ou cargo antigo foi apagado.',{created:e.installPartial||{roles:0,channels:0},deletedChannels:0,deletedRoles:0},e);}
- const results={created,deletedChannels:0,deletedRoles:0,protectedChannels:expected.protectedChannels.length,protectedRoles:expected.protectedRoles.length};
- const deletedChannelIds=[],deletedRoleIds=[];
+ catch(e){await journal('build-failed',{deletedRoleIds,created:e.installPartial||null}).catch(()=>{});throw touchedError('A nova estrutura não pôde ser concluída. Nenhum canal antigo foi apagado.',{created:e.installPartial||{roles:0,channels:0},deletedChannels:0,deletedRoles:deletedRoleIds.length},e);}
+ const results={created,deletedChannels:0,deletedRoles:deletedRoleIds.length,protectedChannels:expected.protectedChannels.length,protectedRoles:expected.protectedRoles.length};
+ const deletedChannelIds=[];
  const checkpoint=(stage)=>journal(stage,{created,deletedChannelIds,deletedRoleIds});
  try{
   const inventory=await refresh(guild,userId,key),roleMap=new Map(inventory.roles.map(r=>[r.id,r])),channelMap=new Map(inventory.channels.map(c=>[c.id,c])),reasons=channelReasons(guild,inventory.channels);
@@ -123,9 +141,10 @@ async function execute(guild,key,expected,userId,{installFn=install,sourceChanne
    const c=channelMap.get(old.id);
    // A posição pode mudar devido à criação de novos canais, mas permissões,
    // nome, pai e tipo não podem ser alterados após a confirmação.
-   if(!c||reasons.has(c.id)||!equalRecord({...channelRecord(c),position:null},{...old,position:null}))throw Error('Um canal antigo mudou durante a construção. A exclusão foi cancelada.');
+   const overwrites=old.overwrites.filter(o=>!deletedRoleIds.includes(o.id));
+   if(!c||reasons.has(c.id)||!equalRecord({...channelRecord(c),position:null},{...old,overwrites,position:null}))throw Error('Um canal antigo mudou durante a construção. A exclusão foi cancelada.');
   }
-  for(const old of expected.roles){
+  if(!rolesFirst)for(const old of expected.roles){
    const r=roleMap.get(old.id);
    if(!r||roleReason(guild,r)||!equalRecord({...roleRecord(r),position:null},{...old,position:null}))throw Error('Um cargo antigo mudou durante a construção. A exclusão foi cancelada.');
   }
@@ -147,7 +166,7 @@ async function execute(guild,key,expected,userId,{installFn=install,sourceChanne
   // A última verificação impede apagar um cargo que passou a ser usado pelo
   // Nero durante a criação dos canais ou foi movido acima de sua hierarquia.
   if(typeof guild.members.fetchMe==='function')await guild.members.fetchMe({force:true});
-  for(const old of expected.roles){
+  if(!rolesFirst)for(const old of expected.roles){
    ownerOnly(guild,userId);
    const r=guild.roles.cache?.get(old.id)||roleMap.get(old.id);
    if(!r||roleReason(guild,r))throw Error('Cargo protegido durante a reforma: '+old.name);

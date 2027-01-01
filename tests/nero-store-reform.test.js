@@ -154,8 +154,23 @@ test('BOPE no celular • somente o dono revisa e confirma sem teclado, sem cobr
  await click(final);
  assert.deepEqual(calls,['balance','install_begin','structure','modules','install_complete','balance']);
  assert.ok(events.includes('delete-channel:old-text'));
+ assert.equal(events[0],'delete-role:old-role');
  assert.ok(events.some(v=>v.startsWith('post:')));
  assert.ok(channels.has('rules'));
  await click(final);
  assert.equal(calls.filter(x=>x==='install_begin').length,1);
+});
+test('reforma com limpeza prévia contabiliza a perda de cargos se a construção falhar',async()=>{
+ const {guild,events,roles}=mock({failCreate:true});
+ const plan=await R.preview(guild,O,'familia');
+ await assert.rejects(R.execute(guild,'familia',plan,O,{rolesFirst:true}),e=>e.reformResult.deletedRoles===1&&e.reformResult.deletedChannels===0);
+ assert.equal(events[0],'delete-role:old-role');
+ for(const id of [G,'nero','managed','upper'])assert.ok(roles.has(id));
+});
+test('reforma bloqueia criação se a limpeza dos cargos falhar',async()=>{
+ const {guild,events,roles}=mock();
+ roles.get('old-role').delete=async()=>{throw Error('Discord');};
+ const plan=await R.preview(guild,O,'familia');
+ await assert.rejects(R.execute(guild,'familia',plan,O,{rolesFirst:true}),/Remoção de cargos interrompida/);
+ assert.deepEqual(events,[]);
 });

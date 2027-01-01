@@ -90,6 +90,7 @@ function layout(key){if(!Object.hasOwn(templates,key))throw Error('Modelo inexis
 function roleName(label,index,key){
  if(label.startsWith('§'))return '━━━━ 『'+small(label.slice(1))+'』 ━━━━';
  const icons=key==='pc'?['👑','⚜️','🎖️','🏅','🔎','🔍','📑','📋','📝','🔬','🛡️']:['👑','💎','🎖️','🏅'];
- return (icons[index]||(/^Advertência/.test(label)?'⚠️':/^Resp/.test(label)?'📋':/^Aux/.test(label)?'🔹':/^Sup/.test(label)?'🛡️':'🔰'))+'・'+small(label);
+ const icon={Veterano:'🏆',Membro:'👤',Novato:'🌱',Visitante:'🚪',Booster:'🚀',Música:'🎧',Aliado:'🤝',Bots:'🤖',Efetivo:'🛡️',Instrutor:'🎓',Corregedoria:'⚖️','Alto Comando':'🎖️','Equipe de Recrutamento':'📋','Aguardando Registro':'🪪','Aguardando Entrevista':'⌛','Em Serviço':'🟢',Manhã:'🌅',Tarde:'☀️',Noite:'🌙',Madrugada:'🌌',Moderador:'🛡️'};
+ return (icon[label]||icons[index]||(/^Advertência/.test(label)?'⚠️':/^Resp/.test(label)?'📋':/^Aux/.test(label)?'🔹':/^Sup/.test(label)?'🛡️':'🔰'))+'・'+small(label);
 }
 module.exports={templates,layout,roleName,small,shifts};

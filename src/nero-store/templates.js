@@ -87,7 +87,7 @@ async function install(guild,key,{reason='Nero Store: instalação de teste conf
  // cargos de terceiros, nem movimentar cargos existentes, nem atribuir Administrator.
  try{
   for(const [index,label] of def.roles.entries()){
-   const role=await guild.roles.create({name:roleName(label,index,key),permissions:[],color:parseInt(def.colors[index],16),hoist:index<2,reason});
+   const role=await guild.roles.create({name:roleName(label,index,key),permissions:[],color:parseInt(def.colors[index],16),hoist:def.leaders.includes(label),reason});
    freshRoles.push(role);
   }
   const inventory=()=>({roleIds:freshRoles.map(r=>r.id),channelIds:freshChannels.map(c=>c.id)});
