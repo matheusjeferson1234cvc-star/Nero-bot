@@ -15,7 +15,7 @@ test('banner no topo e oito descrições distintas',()=>{
 for(const key of Object.keys(templates)){
  test(key+' • prévia sem cobrança, revisão e saldo',()=>{
   const first=actions(preview(key,guild,'owner'));
-  assert.deepEqual(first,['nstore:review:'+key,'nstore:reform:'+key,'nstore:open']);
+  assert.deepEqual(first,['nstore:review:'+key,'nstore:reform:'+key,'nstore:details:'+key,'nstore:open']);
   assert.ok(!actions(preview(key,guild,'another')).includes('nstore:reform:'+key));
   const ready=confirmation(key,guild,250);
   assert.ok(actions(ready).some(a=>a.startsWith('nstore:install:'+key+':')));
@@ -23,12 +23,12 @@ for(const key of Object.keys(templates)){
   assert.deepEqual(actions(confirmation(key,guild,249)),['nstore:open','nstore:pix']);
  });
 }
-test('reforma exige código e separa os recursos no arquivo',()=>{
+test('reforma dispensa digitação e separa os recursos no arquivo',()=>{
  const plan={guildId:guild.id,guildName:guild.name,channels:[{id:'removed'}],protectedChannels:[{id:'kept'}],roles:[],protectedRoles:[]};
- const view=confirmation('pm',guild,500,{id:'intent',plan,code:'REFORMULAR 456789',expiresAt:Date.now()+600000});
+ const view=confirmation('pm',guild,500,{id:'intent',plan,expiresAt:Date.now()+600000});
  assert.deepEqual(actions(view),['nstore:reform-cancel:intent','nstore:reform-approve:intent']);
  const file=JSON.parse(view.files[0].attachment);
  assert.equal(file.excluir.canais[0].id,'removed');
  assert.equal(file.preservar.canais[0].id,'kept');
- assert.match(JSON.stringify(data(view)),/REFORMULAR 456789/);
+ assert.doesNotMatch(JSON.stringify(data(view)),/Digite|REFORMULAR 456789/);
 });

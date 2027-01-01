@@ -1,7 +1,7 @@
 'use strict';
 const D=require('discord.js');
 const crypto=require('node:crypto');
-const {templates,missing,install,layout}=require('./templates');
+const {templates,missing,install,layout,conflicts}=require('./templates');
 const reform=require('./reform');
 const {Ephemeral,IsComponentsV2}=D.MessageFlags;
 // A homologação é o modo padrão, mas a pausa explícita continua funcionando.
@@ -29,7 +29,7 @@ async function api(i,action,data={},c=config()){
  return response;
 }
 const back=()=>button('open','Voltar à loja');
-const accent=0x9983ff;
+const accent=0xe12b37;
 function banner(view){
  const name='nero-pay.gif';
  view.files=[{attachment:require('node:path').join(__dirname,'../../assets/paineis',name),name}];
@@ -41,11 +41,11 @@ function home(balance){
  const icons=['🛡️','🏡','🚔','🔎','🎯','🛣️','🏥','💬'];
  const select=new D.StringSelectMenuBuilder().setCustomId('nstore:model').setPlaceholder('Ver modelos de servidor').addOptions(
   Object.entries(templates).map(([value,t],index)=>({label:t.label,value,emoji:icons[index],description:({pm:'Patrulha urbana • Escalas • Boletins',prf:'Rodovias • Blitz • Boletins'})[value]||t.extra.join('  •  ')})));
- const view=panel('Carteira','-# HOMOLOGAÇÃO  /  SALDO FICTÍCIO\n## '+money(balance),[
-  row(button('pix','Recarregar via Pix',D.ButtonStyle.Primary),button('overview','Extrato e gestão'),button('open','Atualizar'))
+ const view=panel('Saldo de teste','## '+money(balance)+'\n-# Homologação • Sem cobrança real',[
+  row(button('pix','Pix',D.ButtonStyle.Primary),button('overview','Extrato'),button('open','Atualizar'))
  ]);
  view.components[0].addSeparatorComponents(line()).addTextDisplayComponents(
-  txt('### Modelos de servidor\n**R$ 2,50** por instalação ou reformulação.\n-# Escolha um modelo para conferir a estrutura antes de confirmar.')
+  txt('**Modelos de servidor**  ·  R$ 2,50 por serviço\n-# Confira a estrutura antes de instalar ou reformular.')
  ).addActionRowComponents(row(select));
  return banner(view);
 }
@@ -56,32 +56,30 @@ function summary(key,guild){
  return '**'+templates[key].label+'**  →  '+safeName(guild.name)+'\n-# '+groups.length+' categorias  •  '+(channels.length-voice)+' de texto  •  '+voice+' de voz  •  '+templates[key].roles.length+' cargos';
 }
 function price(balance){
- return '### Carteira de teste\nDisponível   **'+money(balance)+'**\nCusto   **R$ 2,50**\n'+
- (balance>=250?'Saldo estimado após a operação   **'+money(balance-250)+'**':'Saldo insuficiente. A recarga mínima é R$ 10,00.')+
- '\n-# Sem cobrança real. Em caso de falha, a reserva é estornada.';
+ return '**Custo**  R$ 2,50 fictícios\n'+(balance>=250?'**Saldo após o serviço**  '+money(balance-250)+'\n-# Se falhar, a reserva é estornada.':'Saldo insuficiente. Recarga mínima de R$ 10,00.');
 }
 function preview(key,guild,user){
- const choices=[button('review:'+key,'Revisar instalação',D.ButtonStyle.Primary)];
- if(guild.ownerId===user)choices.push(button('reform:'+key,'Revisar reformulação'));
- const details=layout(key).map(g=>'**'+g.name.replace(/━━/g,'').trim()+'**\n-# '+g.channels.map(ch=>ch.id).join('  ·  ')).join('\n');
- return panel('01   /   Prévia do modelo',summary(key,guild)+'\n\n'+details+'\n\n**Instalar** mantém os canais e cargos atuais.'+
- (choices.length>1?'\n**Reformular** substitui os itens que você autorizar.':'')+'\n-# R$ 2,50 fictícios por operação. Nada foi alterado.',[row(...choices),row(back())]);
+ const choices=[button('review:'+key,'Instalar',D.ButtonStyle.Primary)];
+ if(guild.ownerId===user)choices.push(button('reform:'+key,'Reformular'));
+ const details=layout(key).map(g=>g.name.replace(/━━/g,'').trim()+'  ·  '+g.channels.length).join('\n');
+ return panel('Prévia do modelo',summary(key,guild)+'\n\n'+details+'\n\n**Instalar** mantém os canais e cargos atuais.'+
+ (choices.length>1?'\n**Reformular** permite excluir a estrutura antiga.':'')+'\n-# Você ainda vai revisar a operação.',[row(...choices),row(button('details:'+key,'Ver canais'),back())]);
 }
 function confirmation(key,guild,balance,intent){
  const cancel=intent?button('reform-cancel:'+intent.id,'Cancelar'):button('open','Cancelar');
  const action=balance<250?button('pix','Recarregar via Pix',D.ButtonStyle.Primary):intent?
-  button('reform-approve:'+intent.id,'Confirmar com código',D.ButtonStyle.Danger):
+  button('reform-approve:'+intent.id,'Continuar',D.ButtonStyle.Primary):
   button('install:'+key+':'+crypto.randomUUID(),'Instalar por R$ 2,50',D.ButtonStyle.Success);
- const view=panel(intent?'02   /   Revisar reformulação':'02   /   Confirmar instalação',summary(key,guild));
+ const view=panel(intent?'Revisar reformulação':'Confirmar instalação',summary(key,guild));
  const box=view.components[0];
  box.addSeparatorComponents(line());
  if(intent){
   const p=intent.plan;
   box.setAccentColor(0xf05c65).addTextDisplayComponents(
-   txt('### Exclusão permanente\n**Apagar**   '+p.channels.length+' canais e categorias · '+p.roles.length+' cargos\n**Preservar**   '+p.protectedChannels.length+' canais e categorias · '+p.protectedRoles.length+' cargos'),
-   txt('O NERO cria a nova estrutura primeiro. Depois, as mensagens, os anexos e as atribuições dos itens removidos serão perdidos.\n-# Confira a lista completa abaixo. O inventário não recupera mensagens.')
+   txt('**Excluir**  '+p.channels.length+' canais e categorias · '+p.roles.length+' cargos\n**Manter**  '+p.protectedChannels.length+' canais e categorias · '+p.protectedRoles.length+' cargos'),
+   txt('-# A lista abaixo não inclui mensagens nem anexos. A exclusão é permanente.')
   );
-  const name='nero-inventario-estrutura.json';
+  const name='inventario.json';
   view.files=[{attachment:Buffer.from(JSON.stringify({
    aviso:reform.backup(p).notice,servidor:p.guildName,id:p.guildId,
    excluir:{canais:p.channels,cargos:p.roles},preservar:{canais:p.protectedChannels,cargos:p.protectedRoles}
@@ -89,8 +87,17 @@ function confirmation(key,guild,balance,intent){
   box.addFileComponents(new D.FileBuilder().setURL('attachment://'+name));
  }else box.addTextDisplayComponents(txt('**O que muda**\nO NERO cria a estrutura e vincula os módulos aos novos canais. Os canais e cargos atuais serão mantidos.'));
  box.addSeparatorComponents(line()).addTextDisplayComponents(txt(price(balance)));
- if(intent&&balance>=250)box.addTextDisplayComponents(txt('Digite `'+intent.code+'` na próxima tela.\n-# Autorização válida até <t:'+Math.floor(intent.expiresAt/1000)+':T> · Servidor '+guild.id));
  box.addActionRowComponents(row(cancel,action));
+ return view;
+}
+function finalReview(intent,guild){
+ const p=intent.plan;
+ const view=panel('Confirmar exclusão', '**'+safeName(guild.name)+'**  ·  '+templates[intent.key].label+
+  '\n-# Servidor '+guild.id+'\n\n**Excluir '+p.channels.length+' canais e categorias e '+p.roles.length+' cargos?**'+
+  '\nAs mensagens, os anexos e as atribuições desses itens serão perdidos. Não é possível desfazer.'+
+  '\n\nA nova estrutura será criada primeiro.\n**Custo**  R$ 2,50 fictícios\n-# Expira <t:'+Math.floor(intent.expiresAt/1000)+':R>',
+  [row(button('reform-cancel:'+intent.id,'Cancelar')),row(button('reform-final:'+intent.id+':'+intent.approval,'Excluir e reformular',D.ButtonStyle.Danger))]);
+ view.components[0].setAccentColor(0xff3844);
  return view;
 }
 async function navigate(i,render){
@@ -129,7 +136,7 @@ async function reportReform(i,channelId,message){
  if(channelId){
   try{const channel=await i.guild.channels.fetch(channelId);if(channel?.send){await channel.send({content:message,allowedMentions:{parse:[]}});sent=true;}}catch{}
  }
- try{await i.editReply({content:message+(sent?suffix:''),allowedMentions:{parse:[]}});}catch{}
+ try{await progress(i,'Relatório da reformulação',message.replace(/^## /,'')+(sent?suffix:''),true);}catch{}
 }
 const pending=require('./recovery').ledger();
 async function recover(){
@@ -153,7 +160,7 @@ async function build(i,key,id,options){
   throw e;
  }
  try{
-  if(!options?.reform)await progress(i,'Instalando '+templates[key].label,'**▰▰▰▰▱▱**   Estrutura criada\nPublicando painéis e vinculando módulos…').catch(()=>{});
+  await progress(i,(options?.reform?'Reformulando • ':'Instalando • ')+templates[key].label,'**▰▰▰▰▱▱**   Estrutura criada\nPublicando painéis e vinculando módulos…').catch(()=>{});
   await require('./modules').configure(i.guild,key,created,i.user.id);
   await checkpoint('modules',created);
   return created;
@@ -198,11 +205,27 @@ async function handle(i){
    const missingPerms=missing(i.guild);if(missingPerms.length)throw Error('Faltam permissões: '+missingPerms.join(', ')+'.');
    return navigate(i,()=>preview(key,i.guild,i.user.id));
   }
+  if(i.isButton()&&/^nstore:(details|preview):/.test(i.customId)){
+   const [,mode,key]=i.customId.split(':');
+   if(!Object.hasOwn(templates,key))throw Error('Modelo inválido.');
+   if(mode==='preview')return navigate(i,()=>preview(key,i.guild,i.user.id));
+   const list=layout(key).map(g=>'**'+g.name.replace(/━━/g,'').trim()+'**\n'+g.channels.map(ch=>ch.id).join('  ·  ')).join('\n\n');
+   return navigate(i,()=>panel(templates[key].label,list,[row(button('preview:'+key,'Voltar ao modelo'),back())]));
+  }
   if(i.isButton()&&/^nstore:(review|reform):/.test(i.customId)){
    const [,mode,key]=i.customId.split(':');
    if(!Object.hasOwn(templates,key))throw Error('Modelo inválido.');
    if(mode==='reform')reform.ownerOnly(i.guild,i.user.id);
    return navigate(i,async()=>{
+    if(mode==='review'){
+     const matches=await conflicts(i.guild,key);
+     if(matches.length){
+      const options=[back()];
+      if(i.guild.ownerId===i.user.id)options.push(button('reform:'+key,'Revisar reforma'));
+      return panel('Estrutura já existente','O NERO encontrou categorias com os mesmos nomes. Nenhum saldo foi reservado.\n\n'+
+       matches.map(g=>g.name.replace(/━━/g,'').trim()).join('\n')+'\n\nPara testar sem apagar nada, use um servidor vazio.',[row(...options)]);
+     }
+    }
     const {balanceCents}=await api(i,'balance');
     const intent=mode==='reform'?reform.makeIntent(await reform.preview(i.guild,i.user.id),i.user.id,key):null;
     return confirmation(key,i.guild,balanceCents,intent);
@@ -212,23 +235,25 @@ async function handle(i){
    reform.cancelIntent(i.customId.split(':')[2],i.guild,i.user.id);return navigate(i,()=>panel('Reformulação cancelada','Nenhum canal ou cargo foi apagado. Seu saldo permanece intacto.',[row(back())]));
   }
   if(i.isButton()&&i.customId.startsWith('nstore:reform-approve:')){
-   const id=i.customId.split(':')[2],intent=reform.getIntent(id,i.guild,i.user.id);
-   const m=new D.ModalBuilder().setCustomId('nstore:reformmodal:'+id).setTitle('Exclusão definitiva de canais e cargos');
-   m.addLabelComponents(new D.LabelBuilder().setLabel('Digite '+intent.code).setDescription('Confirme a reformulação do servidor e a exclusão irreversível dos itens listados.').setTextInputComponent(new D.TextInputBuilder().setCustomId('confirmation').setStyle(D.TextInputStyle.Short).setRequired(true).setMaxLength(40)));
-   await i.showModal(m);return true;
+   const id=i.customId.split(':')[2];
+   return navigate(i,()=>finalReview(reform.prepareIntent(id,i.guild,i.user.id),i.guild));
   }
   if(i.isModalSubmit()&&i.customId.startsWith('nstore:reformmodal:')){
-   const id=i.customId.split(':')[2],intent=reform.consumeIntent(id,i.guild,i.user.id,i.fields.getTextInputValue('confirmation'));
-   await i.deferReply({flags:Ephemeral});
+   await i.reply({content:'Esta tela foi substituída. Abra /nero-store e revise a reformulação sem digitar um código.',flags:Ephemeral});return true;
+  }
+  if(i.isButton()&&i.customId.startsWith('nstore:reform-final:')){
+   const [,,id,approval]=i.customId.split(':');
+   await i.deferUpdate();
+   const intent=reform.consumeIntent(id,i.guild,i.user.id,approval);
    // Validar novamente antes de reservar saldo; não utilizar planos expirados ou
    // que apontem para recursos diferentes dos apresentados ao dono.
    const refreshed=await reform.preview(i.guild,i.user.id);
    if(refreshed.digest!==intent.digest)throw Error('O servidor mudou depois da prévia. Gere uma nova confirmação; nada foi apagado.');
    const reserved=await api(i,'install_begin',{id,guildId:i.guild.id,template:intent.key});
-   if(!reserved.start){await i.editReply('Reformulação não iniciada: '+({busy:'já existe uma instalação em andamento neste servidor',running:'já está em andamento',completed:'já concluída',failed:'já encerrada',insufficient:'saldo insuficiente'}[reserved.status]||'operação indisponível')+'.');return true;}
+   if(!reserved.start){await progress(i,'Reformulação não iniciada',({busy:'já existe uma instalação em andamento neste servidor',running:'já está em andamento',completed:'já concluída',failed:'já encerrada',insufficient:'saldo insuficiente'}[reserved.status]||'operação indisponível')+'.',true);return true;}
    // O canal de origem poderá ser excluído. O relatório também fica no novo
    // canal privado de auditoria, sem depender da mensagem de interação antiga.
-   await i.editReply('Reformulação iniciada. A estrutura nova será construída antes da exclusão; acompanhe o relatório em Auditoria Nero.').catch(()=>{});
+   await progress(i,'Reformulando o servidor','Criando a nova estrutura antes de excluir a antiga. O relatório ficará em **Auditoria Nero**.').catch(()=>{});
    let result;
    try{result=await reform.execute(i.guild,intent.key,intent.plan,i.user.id,{sourceChannelId:i.channelId,operationId:id,installFn:(_,k,opts)=>build(i,k,id,opts)});}
    catch(e){
@@ -299,7 +324,7 @@ async function handle(i){
   await i.reply({content:'Opção não reconhecida. Abra /nero-store novamente.',flags:Ephemeral});
  }catch(e){
   const message='⚠️ '+String(e.message||'Falha na loja.').slice(0,400);
-  if(i.deferred&&i.message?.flags?.has(Ephemeral))await progress(i,'Operação interrompida',message,true,0xf05c65).catch(()=>{});else if(i.deferred||i.replied)await i.editReply({content:message}).catch(()=>{});else await i.reply({content:message,flags:Ephemeral}).catch(()=>{});
+  if(i.deferred&&i.isButton()&&i.message?.flags?.has(Ephemeral))await progress(i,'Operação interrompida',message,true,0xf05c65).catch(()=>{});else if(i.deferred||i.replied)await i.editReply({content:message}).catch(()=>{});else await i.reply({content:message,flags:Ephemeral}).catch(()=>{});
  }
  return true;
 }

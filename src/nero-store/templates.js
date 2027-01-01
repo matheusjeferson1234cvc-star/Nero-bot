@@ -77,6 +77,10 @@ function overwrites(guild,def,roles,access,readOnly=false){
  all.push({id:me.id,type:D.OverwriteType.Member,allow:own});
  return all;
 }
+async function conflicts(guild,key){
+ const existing=await guild.channels.fetch();
+ return layout(key).filter(cat=>existing.some(c=>c?.type===T.GuildCategory&&c.name===cat.name));
+}
 async function install(guild,key,{reason='Nero Store: instalação de teste confirmada',reform=false}={}){
  const def=templates[key];if(!Object.hasOwn(templates,key))throw Error('Modelo inexistente.');
  const unavailable=missing(guild);if(unavailable.length)throw Error('Permissões ausentes: '+unavailable.join(', '));
@@ -84,8 +88,7 @@ async function install(guild,key,{reason='Nero Store: instalação de teste conf
  const existingRoles=await guild.roles.fetch();
  if(existingRoles.get(guild.id)?.permissions?.has?.(P.Administrator))throw Error('O cargo @everyone possui Administrador; remova essa permissão para proteger os canais privados.');
  if(!reform){
-  const existing=await guild.channels.fetch();
-  if(layout(key).some(cat=>existing.some(c=>c?.type===T.GuildCategory&&c.name===cat.name)))throw Error('Já existe uma estrutura com categorias deste modelo. Se quiser substituir, use Reformular servidor; nenhuma duplicata foi criada.');
+  if((await conflicts(guild,key)).length)throw Error('Já existe uma estrutura com categorias deste modelo. Se quiser substituir, use Reformular servidor; nenhuma duplicata foi criada.');
  }
  const freshRoles=[],freshChannels=[],byChannel={},byCategory={};
  // Cargos novos são criados no fim da hierarquia pelo Discord. Não reaproveitar
@@ -110,4 +113,4 @@ async function install(guild,key,{reason='Nero Store: instalação de teste conf
  }
  return {roles:freshRoles.length,channels:freshChannels.length,roleIds:freshRoles.map(r=>r.id),channelIds:freshChannels.map(c=>c.id),byChannel,byCategory,reportChannelId:byChannel['nero-reforma']};
 }
-module.exports={templates,missing,install,channelNames,layout,roleName,overwrites};
+module.exports={conflicts,templates,missing,install,channelNames,layout,roleName,overwrites};

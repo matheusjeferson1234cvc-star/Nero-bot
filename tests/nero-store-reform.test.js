@@ -51,9 +51,12 @@ test('prévia é do dono, preserva cargos do Nero, integrações, hierarquia e c
 test('confirmação expira, vincula servidor e usuário e é consumida uma só vez',async()=>{
  const {guild}=mock(),p=await R.preview(guild,O),a=R.makeIntent(p,O,'familia',1000);
  assert.throws(()=>R.getIntent(a.id,{...guild,id:'outro'},O,1001),/expirada|inválida/);
- assert.throws(()=>R.consumeIntent(a.id,guild,O,'APAGAR',1001),/incorreto/);
- assert.equal(R.consumeIntent(a.id,guild,O,a.code,1001).key,'familia');
- assert.throws(()=>R.consumeIntent(a.id,guild,O,a.code,1002),/expirada|inválida/);
+ assert.throws(()=>R.consumeIntent(a.id,guild,O,undefined,1001),/inválida/);
+ const stale=R.prepareIntent(a.id,guild,O,1001).approval;
+ R.prepareIntent(a.id,guild,O,1001);
+ assert.throws(()=>R.consumeIntent(a.id,guild,O,stale,1001),/inválida/);
+ assert.equal(R.consumeIntent(a.id,guild,O,a.approval,1001).key,'familia');
+ assert.throws(()=>R.consumeIntent(a.id,guild,O,a.approval,1002),/expirada|inválida/);
  const cancelled=R.makeIntent(p,O,'familia');R.cancelIntent(cancelled.id,guild,O);assert.throws(()=>R.getIntent(cancelled.id,guild,O),/expirada|inválida/);
  const b=R.makeIntent(p,O,'familia',1000);assert.throws(()=>R.getIntent(b.id,guild,O,1000+R.TTL),/expirada/);
 });
@@ -101,24 +104,57 @@ test('falha ao registrar o início da exclusão impede apagar objetos antigos',a
  await assert.rejects(R.execute(guild,'familia',p,O,{journal}),e=>e.reformResult.deletedChannels===0&&e.reformResult.deletedRoles===0);
  assert.ok(!events.some(x=>x.startsWith('delete-')));
 });
-test('interface oferece reforma somente ao dono e produz prévia privada e modal de confirmação',async()=>{
- const store=require('../src/nero-store'),{guild}=mock();
- const originalFetch=global.fetch;global.fetch=async(_,opts)=>{assert.equal(JSON.parse(opts.body).action,'balance');return {ok:true,json:async()=>({balanceCents:1000})}};
- const env=process.env,prior={...env};Object.assign(env,{NERO_STORE_ENABLED:'true',NERO_STORE_TEST_MODE:'true',NERO_STORE_OWNER_ID:O,NERO_STORE_INTERNAL_SECRET:'internal'});
- try{
-  let payload,modal;
-  const common={guild,user:{id:O},memberPermissions:new D.PermissionsBitField(P.Administrator),isChatInputCommand:()=>false,isModalSubmit:()=>false,reply:async p=>{payload=p},deferReply:async()=>{},editReply:async p=>{payload=p}};
-  await store.handle({...common,isStringSelectMenu:()=>true,isButton:()=>false,customId:'nstore:model',values:['familia']});
-  assert.ok(JSON.stringify(payload.components[0].toJSON()).includes('Revisar reformulação'));
-  await store.handle({...common,isStringSelectMenu:()=>false,isButton:()=>true,customId:'nstore:reform:familia'});
-  assert.ok(payload.files?.[0].name==='nero-inventario-estrutura.json');
-  const flat=payload.components[0].toJSON().components;
-  const b=flat.flatMap(x=>x.components||[]).find(x=>x.custom_id?.startsWith('nstore:reform-approve:'));
-  assert.ok(b);
-  await store.handle({...common,isStringSelectMenu:()=>false,isButton:()=>true,customId:b.custom_id,showModal:async m=>modal=m.toJSON()});
-  assert.ok(modal.custom_id.startsWith('nstore:reformmodal:'));
-  guild.ownerId='outro';
-  await store.handle({...common,isStringSelectMenu:()=>true,isButton:()=>false,customId:'nstore:model',values:['familia']});
-  assert.ok(!JSON.stringify(payload.components[0].toJSON()).includes('Revisar reformulação'));
- }finally{global.fetch=originalFetch;for(const key of ['NERO_STORE_ENABLED','NERO_STORE_TEST_MODE','NERO_STORE_OWNER_ID','NERO_STORE_INTERNAL_SECRET']){if(prior[key]===undefined)delete env[key];else env[key]=prior[key];}}
+test('BOPE no celular • somente o dono revisa e confirma sem teclado, sem cobrança duplicada',async t=>{
+ const tmp=require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'nero-reform-'));
+ const env={DATA_DIR:tmp,NERO_STORE_ENABLED:'true',NERO_STORE_TEST_MODE:'true',NERO_STORE_OWNER_ID:O,NERO_STORE_INTERNAL_SECRET:'internal'};
+ const prior={...process.env};Object.assign(process.env,env);
+ t.after(()=>{for(const k of Object.keys(env)){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];}});
+ const store=require('../src/nero-store'),{guild,events,channels}=mock(),calls=[];
+ guild.iconURL=()=>null;
+ const create=guild.channels.create;
+ guild.channels.create=async data=>{
+  const c=await create(data);
+  c.send=async payload=>{events.push('post:'+c.name);JSON.stringify(payload);return {id:'message'};};
+  return c;
+ };
+ guild.channels.fetch=async id=>id?channels.get(id):channels;
+ const sync=require('../src/site-sync');
+ for(const name of ['requestUpdate','requestRecruitmentUpdate','pushGuildSettings'])t.mock.method(sync,name,async()=>{});
+ t.mock.method(global,'fetch',async(_,opts)=>{
+  const {action,stage}=JSON.parse(opts.body);calls.push(stage||action);
+  return {ok:true,json:async()=>({balanceCents:1000,start:true,status:'completed'})};
+ });
+ let payload;
+ const click=async customId=>{
+  const menu=customId==='nstore:model';
+  const i={guild,user:{id:O},channelId:'old-text',memberPermissions:new D.PermissionsBitField(P.Administrator),
+   message:{flags:new D.MessageFlagsBitField(D.MessageFlags.Ephemeral)},customId,values:['bope'],
+   isChatInputCommand:()=>false,isModalSubmit:()=>false,isStringSelectMenu:()=>menu,isButton:()=>!menu,
+   deferUpdate:async()=>{i.deferred=true;},editReply:async p=>{payload=p;},reply:async p=>{payload=p;}};
+  await store.handle(i);
+  return payload.components[0].toJSON().components.flatMap(x=>x.components||[]).map(x=>x.custom_id);
+ };
+ guild.ownerId='outro';
+ assert.ok(!(await click('nstore:model')).includes('nstore:reform:bope'));
+ guild.ownerId=O;
+ assert.ok((await click('nstore:model')).includes('nstore:reform:bope'));
+ assert.ok((await click('nstore:details:bope')).includes('nstore:preview:bope'));
+ channels.set('conflict',{type:T.GuildCategory,name:layout('bope')[0].name});
+ const blocked=await click('nstore:review:bope');
+ assert.ok(!blocked.some(id=>id.startsWith('nstore:install:')));
+ assert.deepEqual(calls,[]);
+ channels.delete('conflict');
+ const review=await click('nstore:reform:bope');
+ assert.equal(payload.files[0].name,'inventario.json');
+ const proceed=review.find(id=>id.startsWith('nstore:reform-approve:'));
+ const final=(await click(proceed)).find(id=>id.startsWith('nstore:reform-final:'));
+ assert.ok(final&&final.length<=100);
+ assert.deepEqual(calls,['balance']);assert.deepEqual(events,[]);
+ await click(final);
+ assert.deepEqual(calls,['balance','install_begin','structure','modules','install_complete']);
+ assert.ok(events.includes('delete-channel:old-text'));
+ assert.ok(events.some(v=>v.startsWith('post:')));
+ assert.ok(channels.has('rules'));
+ await click(final);
+ assert.equal(calls.filter(x=>x==='install_begin').length,1);
 });

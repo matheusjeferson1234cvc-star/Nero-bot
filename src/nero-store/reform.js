@@ -55,8 +55,8 @@ function makeIntent(plan,userId,key,now=Date.now()){
  for(const [id,p] of intents)if(p.expiresAt<=now)intents.delete(id);
  // Um único plano pendente por dono e servidor; um novo preview invalida o anterior.
  for(const [id,p] of intents)if(p.userId===userId&&p.guildId===plan.guildId)intents.delete(id);
- const id=crypto.randomUUID(),code='REFORMULAR '+plan.guildId.slice(-6);
- const item={id,userId,guildId:plan.guildId,key,code,digest:plan.digest,expiresAt:now+TTL,plan};
+ const id=crypto.randomUUID();
+ const item={id,userId,guildId:plan.guildId,key,digest:plan.digest,expiresAt:now+TTL,plan};
  intents.set(id,item);return item;
 }
 function getIntent(id,guild,userId,now=Date.now()){
@@ -64,9 +64,15 @@ function getIntent(id,guild,userId,now=Date.now()){
  if(!item||item.expiresAt<=now||item.guildId!==guild.id||item.userId!==userId){if(item?.expiresAt<=now)intents.delete(id);throw Error('Confirmação expirada ou inválida. Abra a loja e gere uma nova prévia.');}
  return item;
 }
-function consumeIntent(id,guild,userId,input,now=Date.now()){
+// A segunda ação só existe após o dono abrir a tela de exclusão.
+function prepareIntent(id,guild,userId,now=Date.now()){
  const item=getIntent(id,guild,userId,now);
- if(String(input).trim()!==item.code)throw Error('Código de confirmação incorreto. Nenhum canal ou cargo foi apagado.');
+ item.approval=crypto.randomUUID();
+ return item;
+}
+function consumeIntent(id,guild,userId,approval,now=Date.now()){
+ const item=getIntent(id,guild,userId,now);
+ if(!item.approval||approval!==item.approval)throw Error('Confirmação inválida. Revise a reformulação novamente.');
  intents.delete(id);return item;
 }
 function cancelIntent(id,guild,userId){getIntent(id,guild,userId);intents.delete(id);}
@@ -141,4 +147,4 @@ async function execute(guild,key,expected,userId,{installFn=install,sourceChanne
   await checkpoint('completed');return results;
  }catch(e){await checkpoint('interrupted').catch(()=>{});throw touchedError('A reformulação foi interrompida. Os itens restantes foram preservados. '+String(e.message||'').slice(0,180),results,e);}
 }
-module.exports={preview,buildPlan,roleReason,channelReasons,makeIntent,getIntent,consumeIntent,cancelIntent,backup,execute,ownerOnly,TTL};
+module.exports={preview,buildPlan,roleReason,channelReasons,makeIntent,getIntent,prepareIntent,consumeIntent,cancelIntent,backup,execute,ownerOnly,TTL};
