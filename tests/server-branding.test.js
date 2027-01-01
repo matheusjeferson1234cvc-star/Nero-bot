@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const branding = require('../src/server-branding');
+const { PermissionFlagsBits } = require('discord.js');
 
 const icon = 'https://cdn.discordapp.com/icons/123456789012345678/example.png';
 
@@ -81,6 +82,24 @@ test('limita o apelido ao máximo de 32 caracteres do Discord', async () => {
   const client = { rest: { patch: async (...args) => calls.push(args) } };
   await branding.syncGuildProfile(client, guild);
   assert.equal(calls[0][1].body.nick.length, 32);
+});
+
+test('sem Alterar apelido, atualiza apenas o avatar e explica a permissão do servidor', async t => {
+  const guild = makeGuild({ avatar: 'antigo', iconUrl: null });
+  const calls = [];
+  const client = { rest: { patch: async (_route, { body }) => calls.push(body) } };
+  const warn = t.mock.method(console, 'warn', () => {});
+  guild.members.me.permissions = { has: flag => { assert.equal(flag, PermissionFlagsBits.ChangeNickname); return false; } };
+  assert.deepEqual(await branding.syncGuildProfile(client, guild), {
+    changed: true, fields: ['avatar'], reason: 'partial-permissions'
+  });
+  guild.members.me.avatar = null;
+  assert.deepEqual(await branding.syncGuildProfile(client, guild), { changed: false, reason: 'missing-permissions' });
+  assert.match(warn.mock.calls[0].arguments[0], /Servidor Japão.*123456789012345678.*Alterar apelido/);
+  assert.deepEqual(calls, [{ avatar: null }]);
+  guild.members.me.permissions.has = () => true;
+  await branding.syncGuildProfile(client, guild);
+  assert.deepEqual(calls[1], { nick: 'Servidor Japão' });
 });
 
 test('permissão negada no apelido não impede a atualização independente do avatar', async()=>{

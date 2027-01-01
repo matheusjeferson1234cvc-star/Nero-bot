@@ -17,9 +17,8 @@ const {PermissionFlagsBits}=require('discord.js');
 const panelSync=require('./panel-sync');
 const memberSnapshot=require('./member-snapshot');
 const ui=require('./ui');
+const {centralApiUrl,getSiteSettings,post}=require('./site-sync-api');
 const keys={manha:'Manhã',tarde:'Tarde',noite:'Noite',madrugada:'Madrugada'};
-const centralApiUrl=()=>String(process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'').trim();
-const apiBase=value=>String(value||'').trim().replace(/\/+$/,'').replace(/\/api$/i,'');
 let running=false;
 let scheduled=null;
 // O snapshot completo de membros é caro no Gateway. Atualizamos no máximo a cada 15 minutos;
@@ -41,16 +40,7 @@ function requestUpdate(client,delayMs=7000){
  return true;
 }
 
-async function post(data){
- const url=centralApiUrl(),secret=String(process.env.BOT_SYNC_SECRET||'').trim();
- if(!url||!secret)throw Error('Sincronização indisponível: configure NERO_BOT_API (ou CENTRAL_API_URL) e BOT_SYNC_SECRET no Nero Bot.');
- const res=await fetch(apiBase(url)+'/api/bot-sync',{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
- const body=await res.text();
- if(!res.ok)throw Error('API bot-sync HTTP '+res.status+': '+body.slice(0,180));
- let result={};if(body){try{result=JSON.parse(body)}catch{throw Error('API bot-sync retornou uma resposta inválida.')}if(result?.ok===false)throw Error(result.error||'A API recusou a sincronização.');}
- return result;
-}
-async function pushGuildSettings(guild){
+async function pushGuildSettings(guild,options){
  const g=store.get(guild.id),shifts=g.settings.shifts;
  const verifyStore=!!g.neroInstallation?.syncPending;
  const result=await post({type:'bot-settings',...(verifyStore?{verifyStore:true}:{}),guildId:guild.id,configRevision:g.siteConfigRevision??0,
@@ -58,7 +48,7 @@ async function pushGuildSettings(guild){
   shiftHours:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],[v.start,v.end]])),
   pointMode:g.settings.pointMode,
   fullConfig:{...g.settings,modules:siteModuleConfig.snapshot(g)}
- });
+ },options);
  if(verifyStore&&result?.verified){g.neroInstallation.syncPending=false;store.save();}
  return result;
 }
@@ -121,25 +111,8 @@ function validateDisciplineRoles(guild,modules){
  if(w.enabled&&(ids.length!==3||!w.publicationChannelId))throw Error('Para ativar advertências, configure os três cargos e o canal de publicação.');
 }
 async function pullSiteSettings(guild,g){
- const url=centralApiUrl(),secret=process.env.BOT_SYNC_SECRET;
- let res,lastError;
- // 502/503/504 podem ser falhas transitórias do proxy ou do banco; tentar novamente
- // sem disparar várias sincronizações simultâneas para o mesmo servidor.
- for(let attempt=0;attempt<3;attempt++){
-  try{
-   res=await fetch(apiBase(url)+'/api/bot-config?guildId='+encodeURIComponent(guild.id),{headers:{'X-Bot-Secret':secret},signal:AbortSignal.timeout(15000)});
-   if(res.ok)break;
-   const detail=(await res.text()).slice(0,180);
-   if(![429,502,503,504].includes(res.status)||attempt===2)throw Error('API bot-config HTTP '+res.status+': '+detail);
-   lastError=Error('HTTP '+res.status);
-  }catch(error){
-   lastError=error;
-   if(attempt===2||/^API bot-config HTTP (?!429|502|503|504)/.test(error.message))throw error;
-  }
-  await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));
- }
- if(!res?.ok)throw lastError||Error('API bot-config indisponível após 3 tentativas');
- const reply=await res.json();if(!reply||!reply.timeOff)throw Error('Configuração de folgas ausente');
+ const reply=await getSiteSettings(guild.id);
+ if(!reply?.timeOff)throw Error('Configuração de folgas ausente');
  g.siteOff={data:reply.timeOff,syncedAt:Date.now()};
 if(reply.recruitmentV2&&typeof reply.recruitmentV2==='object'){
   const local=g.recruitmentV2,remoteAt=Date.parse(reply.recruitmentV2UpdatedAt||'')||0,localAt=Date.parse(local?.updatedAt||'')||0;
@@ -257,7 +230,9 @@ function modulesSnapshot(g){
  return {meetings,courses,tickets,audit:audit.slice(0,700)};
 }
 async function syncOne(guild){
- const g=store.get(guild.id),shifts=g.settings.shifts;
+ const g=store.get(guild.id);
+ const snapshotOptions={retrySnapshot:true};
+ const postSnapshot=data=>post({guildId:guild.id,...data},snapshotOptions);
  let all;
  const lastSnapshot=memberSnapshotAt.get(guild.id)||0;
  if(!guild.members.cache.size||Date.now()-lastSnapshot>=MEMBER_SNAPSHOT_TTL){
@@ -268,22 +243,22 @@ async function syncOne(guild){
  }
  const relevant=[...all.values()].filter(m=>!m.user.bot);
  if(attendance.rosterSnapshot(g,relevant))store.save();
- await post({type:'guild',guildId:guild.id,name:guild.name});
+ await postSnapshot({type:'guild',name:guild.name});
  await guard.scan(guild);await pullSiteSettings(guild,g);store.save();
- try{await post({type:'modules-v43',guildId:guild.id,snapshot:modulesSnapshot(g)});}catch(e){console.warn('[Módulos] Sincronização:',e.message);}
+ try{await postSnapshot({type:'modules-v43',snapshot:modulesSnapshot(g)});}catch(e){console.warn('[Módulos] Sincronização:',guild.name,guild.id,e.message);}
  // As configurações do bot são a fonte oficial dos cargos e horários.
- await pushGuildSettings(guild);
+ await pushGuildSettings(guild,snapshotOptions);
  for(let i=0;i<relevant.length;i+=50){
-  await post({type:'members',guildId:guild.id,members:relevant.slice(i,i+50).map(m=>({userId:m.id,displayName:m.displayName,avatarUrl:m.displayAvatarURL({size:128}),roleIds:[...m.roles.cache.keys()]}))});
+  await postSnapshot({type:'members',members:relevant.slice(i,i+50).map(m=>({userId:m.id,displayName:m.displayName,avatarUrl:m.displayAvatarURL({size:128}),roleIds:[...m.roles.cache.keys()]}))});
  }
  const cards=cardsFor(g);
- for(let i=0;i<cards.length;i+=50)await post({type:'cards',guildId:guild.id,cards:cards.slice(i,i+50)});
+ for(let i=0;i<cards.length;i+=50)await postSnapshot({type:'cards',cards:cards.slice(i,i+50)});
  const days=Object.values(g.attendance.days);
- for(let i=0;i<days.length;i+=50)await post({type:'attendance',guildId:guild.id,days:days.slice(i,i+50)});
+ for(let i=0;i<days.length;i+=50)await postSnapshot({type:'attendance',days:days.slice(i,i+50)});
  const justifications=Object.values(g.justifications);
- for(let i=0;i<justifications.length;i+=50)await post({type:'justifications',guildId:guild.id,justifications:justifications.slice(i,i+50)});
+ for(let i=0;i<justifications.length;i+=50)await postSnapshot({type:'justifications',justifications:justifications.slice(i,i+50)});
  const warnings=Object.values(g.attendance.warnings);
- for(let i=0;i<warnings.length;i+=50)await post({type:'warnings',guildId:guild.id,warnings:warnings.slice(i,i+50)});
+ for(let i=0;i<warnings.length;i+=50)await postSnapshot({type:'warnings',warnings:warnings.slice(i,i+50)});
  // O bot nunca calcula autonomamente uma punição. A API do site avalia os
  // registros sincronizados e devolve uma autorização limitada aos dois dias.
  if(g.settings.justifications.autoWarnings){
@@ -294,7 +269,13 @@ async function syncOne(guild){
 }
 async function syncAll(client){
  if(running||!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return;
- running=true;try{for(const guild of client.guilds.cache.values())try{await syncOne(guild)}catch(e){console.error(`[Central de Horas] ${guild.id}:`,e.message)}}finally{running=false}
+ running=true;
+ try{
+  for(const guild of client.guilds.cache.values()){
+   try{await syncOne(guild);}
+   catch(e){console.error(`[Central de Horas] ${guild.name} (${guild.id}):`,e.message);}
+  }
+ }finally{running=false;}
 }
 async function syncMember(member){
  if(!member?.guild||member.user?.bot||!centralApiUrl()||!process.env.BOT_SYNC_SECRET)return;

@@ -1,6 +1,13 @@
 'use strict';
 
-const { Routes } = require('discord.js');
+const { PermissionFlagsBits, Routes } = require('discord.js');
+
+function warnPermission(guild, field) {
+  const action = field === 'nick'
+    ? 'Confira a permissão Alterar apelido do cargo do Nero.'
+    : 'Confira as permissões e os recursos do servidor.';
+  console.warn(`[Perfil por servidor] Sem permissão para atualizar ${field} em ${guild.name} (${guild.id}). ${action}`);
+}
 
 function serverIcon(guild) {
   if (!guild || typeof guild.iconURL !== 'function') return null;
@@ -52,7 +59,10 @@ async function syncGuildProfile(client, guild) {
   const body = {};
   const desiredNickname = String(guild.name || '').trim().slice(0, 32);
   const currentNickname = me.nickname || null;
-  if (desiredNickname && currentNickname !== desiredNickname) body.nick = desiredNickname;
+  const needsNickname = Boolean(desiredNickname && currentNickname !== desiredNickname);
+  const nickDenied = needsNickname && me.permissions?.has(PermissionFlagsBits.ChangeNickname) === false;
+  if (nickDenied) warnPermission(guild, 'nick');
+  else if (needsNickname) body.nick = desiredNickname;
 
   const icon = serverIcon(guild);
   if (!icon) {
@@ -61,16 +71,22 @@ async function syncGuildProfile(client, guild) {
     body.avatar = await imageData(icon);
   }
 
-  if (!Object.keys(body).length) return { changed: false, reason: 'already-current' };
+  if (!Object.keys(body).length) return { changed: false, reason: nickDenied ? 'missing-permissions' : 'already-current' };
 
   const route = Routes.guildMember(guild.id, '@me');
   try {
     await client.rest.patch(route, { body });
+    if (nickDenied) return { changed: true, fields: Object.keys(body), reason: 'partial-permissions' };
     console.log(`[Perfil por servidor] Avatar/nome do Nero sincronizado em ${guild.name || guild.id}.`);
     return { changed: true, fields: Object.keys(body) };
   } catch (error) {
     const code = Number(error?.code ?? error?.rawError?.code);
     if (code !== 50013 && code !== 50001) throw error;
+    const fields = Object.keys(body);
+    if (fields.length === 1) {
+      warnPermission(guild, fields[0]);
+      return { changed: false, fields: [], reason: 'missing-permissions' };
+    }
     // Um campo sem permissão não deve impedir a atualização do outro.
     const changed = [];
     for (const [field, value] of Object.entries(body)) {
@@ -80,7 +96,7 @@ async function syncGuildProfile(client, guild) {
       } catch (fieldError) {
         const fieldCode = Number(fieldError?.code ?? fieldError?.rawError?.code);
         if (fieldCode !== 50013 && fieldCode !== 50001) throw fieldError;
-        console.warn(`[Perfil por servidor] Sem permissão para atualizar ${field} em ${guild.name || guild.id}. Verifique as permissões/recursos do servidor.`);
+        warnPermission(guild, field);
       }
     }
     return { changed: changed.length > 0, fields: changed, reason: changed.length ? 'partial-permissions' : 'missing-permissions' };
