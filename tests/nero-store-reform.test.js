@@ -25,7 +25,7 @@ function mock({failCreate=false,failDelete=false}={}){
 }
 test('todos os modelos têm categorias separadas, recepção pública e auditoria privada; PRF não tem metas',()=>{
  for(const key of Object.keys(templates)){
-  const cats=layout(key);assert.equal(cats.length,5);
+  const cats=layout(key);assert.equal(cats.length,key==='comunidade'?5:6);assert.equal(cats.some(c=>c.id==='selection'),key!=='comunidade');
   assert.equal(cats[0].access,'public');assert.equal(cats.find(c=>c.id==='audit').access,'leaders');
   assert.equal(new Set(cats.flatMap(c=>c.channels.map(ch=>ch.id))).size,cats.flatMap(c=>c.channels).length);
  }

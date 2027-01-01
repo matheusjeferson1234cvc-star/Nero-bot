@@ -568,3 +568,9 @@ function install(client){
  const panelTimer=setInterval(()=>syncPanels(client).catch(e=>console.error('[Metas] Sincronização visual:',e.message)),60000);panelTimer.unref?.();
 }
 module.exports={command,commands:[command,testCommand],handle,install,panel,apiBase};
+
+module.exports.bindStore=async function(guildId,actorId,ref,bindings){
+ const current=await request(guildId);
+ await request(guildId,'POST',{action:'settings',config:{...current.config,...bindings},actorId});
+ await request(guildId,'POST',{action:'panel',...ref,actorId});
+};
