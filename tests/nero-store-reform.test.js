@@ -103,12 +103,13 @@ test('falha ao registrar o início da exclusão impede apagar objetos antigos',a
 });
 test('interface oferece reforma somente ao dono e produz prévia privada e modal de confirmação',async()=>{
  const store=require('../src/nero-store'),{guild}=mock();
+ const originalFetch=global.fetch;global.fetch=async(_,opts)=>{assert.equal(JSON.parse(opts.body).action,'balance');return {ok:true,json:async()=>({balanceCents:1000})}};
  const env=process.env,prior={...env};Object.assign(env,{NERO_STORE_ENABLED:'true',NERO_STORE_TEST_MODE:'true',NERO_STORE_OWNER_ID:O,NERO_STORE_INTERNAL_SECRET:'internal'});
  try{
   let payload,modal;
   const common={guild,user:{id:O},memberPermissions:new D.PermissionsBitField(P.Administrator),isChatInputCommand:()=>false,isModalSubmit:()=>false,reply:async p=>{payload=p},deferReply:async()=>{},editReply:async p=>{payload=p}};
   await store.handle({...common,isStringSelectMenu:()=>true,isButton:()=>false,customId:'nstore:model',values:['familia']});
-  assert.ok(JSON.stringify(payload.components[0].toJSON()).includes('Reformular servidor'));
+  assert.ok(JSON.stringify(payload.components[0].toJSON()).includes('Revisar reformulação'));
   await store.handle({...common,isStringSelectMenu:()=>false,isButton:()=>true,customId:'nstore:reform:familia'});
   assert.ok(payload.files?.[0].name==='nero-inventario-estrutura.json');
   const flat=payload.components[0].toJSON().components;
@@ -118,6 +119,6 @@ test('interface oferece reforma somente ao dono e produz prévia privada e modal
   assert.ok(modal.custom_id.startsWith('nstore:reformmodal:'));
   guild.ownerId='outro';
   await store.handle({...common,isStringSelectMenu:()=>true,isButton:()=>false,customId:'nstore:model',values:['familia']});
-  assert.ok(!JSON.stringify(payload.components[0].toJSON()).includes('Reformular servidor'));
- }finally{for(const key of ['NERO_STORE_ENABLED','NERO_STORE_TEST_MODE','NERO_STORE_OWNER_ID','NERO_STORE_INTERNAL_SECRET']){if(prior[key]===undefined)delete env[key];else env[key]=prior[key];}}
+  assert.ok(!JSON.stringify(payload.components[0].toJSON()).includes('Revisar reformulação'));
+ }finally{global.fetch=originalFetch;for(const key of ['NERO_STORE_ENABLED','NERO_STORE_TEST_MODE','NERO_STORE_OWNER_ID','NERO_STORE_INTERNAL_SECRET']){if(prior[key]===undefined)delete env[key];else env[key]=prior[key];}}
 });
