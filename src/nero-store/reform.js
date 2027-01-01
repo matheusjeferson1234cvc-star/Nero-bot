@@ -6,13 +6,14 @@ const TTL=10*60*1000,intents=new Map();
 function ownerOnly(guild,userId){
  if(!guild||guild.ownerId!==userId)throw Error('A reformulação completa exige o dono real deste servidor. Administradores comuns só podem instalar sem apagar.');
 }
-function countAvailable(guild){const m=missing(guild);if(m.length)throw Error('Faltam permissões do Nero: '+m.join(', ')+'.');}
+function countAvailable(guild,key){const m=missing(guild,key);if(m.length)throw Error('Faltam permissões do Nero: '+m.join(', ')+'.');}
 function asArray(collection){return [...collection.values()].filter(Boolean);}
 function roleRecord(r){return {id:r.id,name:r.name,position:r.position,permissions:String(r.permissions?.bitfield??0),managed:!!r.managed,color:r.color??0,hoist:!!r.hoist,mentionable:!!r.mentionable};}
 function channelRecord(c){return {id:c.id,name:c.name,type:c.type,parentId:c.parentId||null,position:c.position??null,topic:c.topic??null,nsfw:!!c.nsfw,rateLimitPerUser:c.rateLimitPerUser??null,overwrites:asArray(c.permissionOverwrites?.cache||new Map()).map(p=>({id:p.id,type:p.type,allow:String(p.allow?.bitfield??0),deny:String(p.deny?.bitfield??0)})).sort((a,b)=>a.id.localeCompare(b.id))};}
 const sorted=a=>a.slice().sort((x,y)=>x.id.localeCompare(y.id));
 function roleReason(guild,r){
  if(r.id===guild.id)return '@everyone';
+ if(r.members?.some?.(m=>m.user?.bot))return 'Cargo usado por um bot';
  if(r.managed)return 'Integração/bot gerenciado pelo Discord';
  if(guild.members.me?.roles?.cache?.has(r.id))return 'Cargo utilizado pelo Nero';
  if(r.editable!==true)return 'Cargo igual/acima da hierarquia do Nero ou não editável';
@@ -23,6 +24,15 @@ function specialChannels(guild){return new Map([
  ].filter(([id])=>id));}
 function channelReasons(guild,channels){
  const available=new Map(channels.map(c=>[c.id,c])),reasons=specialChannels(guild);
+ const saved=require('../store').peek(guild.id);
+ for(const id of [...Object.values(saved?.neroAdmin||{}),saved?.errorMonitor?.channelId,saved?.storePublication?.channelId]){
+  if(id&&available.has(id))reasons.set(id,'Canal administrativo do NERO');
+ }
+ for(const c of channels){
+  if(c.permissionOverwrites?.cache?.some?.(o=>o.id!==guild.members.me?.id&&(
+   guild.members.cache?.get(o.id)?.user?.bot||guild.roles.cache?.get(o.id)?.tags?.botId&&guild.roles.cache.get(o.id).tags.botId!==guild.members.me?.id
+  )))reasons.set(c.id,'Integração externa');
+ }
  for(const c of channels)if(c.deletable!==true&&!reasons.has(c.id))reasons.set(c.id,'Canal protegido ou sem permissão de exclusão');
  // Não orfanar um canal protegido ao apagar sua categoria.
  for(const id of [...reasons.keys()]){
@@ -30,11 +40,11 @@ function channelReasons(guild,channels){
  }
  return reasons;
 }
-async function refresh(guild,userId){
+async function refresh(guild,userId,key){
  if(typeof guild.fetch==='function')await guild.fetch();
  ownerOnly(guild,userId);
  if(typeof guild.members.fetchMe==='function')await guild.members.fetchMe({force:true});
- countAvailable(guild);
+ countAvailable(guild,key);
  const [roles,channels]=await Promise.all([guild.roles.fetch(),guild.channels.fetch()]);
  return {roles:asArray(roles),channels:asArray(channels)};
 }
@@ -46,8 +56,8 @@ function buildPlan(guild,inventory){
  const digest=crypto.createHash('sha256').update(JSON.stringify(structure)).digest('hex');
  return {...structure,digest};
 }
-async function preview(guild,userId){
- const inventory=await refresh(guild,userId);
+async function preview(guild,userId,key){
+ const inventory=await refresh(guild,userId,key);
  if(inventory.roles.find(r=>r.id===guild.id)?.permissions?.has?.(P.Administrator))throw Error('O cargo @everyone possui Administrador. Remova essa permissão antes de reformular canais privados.');
  return buildPlan(guild,inventory);
 }
@@ -95,7 +105,7 @@ function journalFor(operationId,guild,key,plan){
 async function execute(guild,key,expected,userId,{installFn=install,sourceChannelId=null,operationId=null,journal=journalFor(operationId,guild,key,expected)}={}){
  // Todas as operações destrutivas são limitadas ao plano confirmado, nunca a
  // um filtro aberto da coleção atual. Mudanças antes do início invalidam a prévia.
- const current=await preview(guild,userId);
+ const current=await preview(guild,userId,key);
  if(current.digest!==expected.digest)throw Error('O servidor mudou desde a prévia. Abra uma nova confirmação. Nenhum item antigo foi apagado.');
  await journal('building');
  const reason='Nero Store: reformulação confirmada pelo proprietário';
@@ -106,7 +116,7 @@ async function execute(guild,key,expected,userId,{installFn=install,sourceChanne
  const deletedChannelIds=[],deletedRoleIds=[];
  const checkpoint=(stage)=>journal(stage,{created,deletedChannelIds,deletedRoleIds});
  try{
-  const inventory=await refresh(guild,userId),roleMap=new Map(inventory.roles.map(r=>[r.id,r])),channelMap=new Map(inventory.channels.map(c=>[c.id,c])),reasons=channelReasons(guild,inventory.channels);
+  const inventory=await refresh(guild,userId,key),roleMap=new Map(inventory.roles.map(r=>[r.id,r])),channelMap=new Map(inventory.channels.map(c=>[c.id,c])),reasons=channelReasons(guild,inventory.channels);
   // Não iniciar exclusão sem todos os novos objetos, incluindo um canal de relatório.
   if(!created.reportChannelId||!created.channelIds.every(id=>channelMap.has(id))||!created.roleIds.every(id=>roleMap.has(id))||!channelMap.has(created.reportChannelId))throw Error('A nova estrutura não está íntegra.');
   for(const old of expected.channels){
@@ -126,7 +136,7 @@ async function execute(guild,key,expected,userId,{installFn=install,sourceChanne
   for(const old of channelOrder){
    ownerOnly(guild,userId);
    const c=channelMap.get(old.id);
-   if(!c||c.deletable!==true||specialChannels(guild).has(c.id))throw Error('Canal protegido durante a reforma: '+old.name);
+   if(!c||c.deletable!==true||channelReasons(guild,[...channelMap.values()]).has(c.id))throw Error('Canal protegido durante a reforma: '+old.name);
    if(c.type===T.GuildCategory){
     const actual=asArray(await guild.channels.fetch());
     if(actual.some(child=>child.parentId===c.id))throw Error('A categoria '+old.name+' ainda possui canais. Os itens restantes foram preservados.');

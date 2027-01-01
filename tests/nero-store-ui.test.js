@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),D=require('discord.js');
-const {preview,home,confirmation}=require('../src/nero-store');
+const {configuration,preview,home,confirmation}=require('../src/nero-store');
 const {templates}=require('../src/nero-store/templates');
 const guild={id:'123456789123456789',ownerId:'owner',name:'**Teste**'};
 const data=view=>view.components[0].toJSON().components;
@@ -9,14 +9,19 @@ test('banner no topo e oito descrições distintas',()=>{
  const view=home(250),parts=data(view);
  assert.equal(parts[0].items[0].media.url,'attachment://nero-pay.gif');
  assert.ok(require('node:fs').existsSync(view.files[0].attachment));
- assert.equal(new Set(parts.at(-1).components[0].options.map(o=>o.description)).size,8);
+ assert.equal(new Set(parts.find(p=>p.components?.[0].options).components[0].options.map(o=>o.description)).size,8);
  assert.ok(view.flags&D.MessageFlags.Ephemeral);
 });
 for(const key of Object.keys(templates)){
  test(key+' • prévia sem cobrança, revisão e saldo',()=>{
+  assert.ok(require('node:fs').existsSync(preview(key,guild,'owner').files[0].attachment));
   const first=actions(preview(key,guild,'owner'));
-  assert.deepEqual(first,['nstore:review:'+key,'nstore:reform:'+key,'nstore:details:'+key,'nstore:open']);
-  assert.ok(!actions(preview(key,guild,'another')).includes('nstore:reform:'+key));
+  assert.deepEqual(first,['nstore:details:'+key,'nstore:configure:'+key,'nstore:open']);
+  for(const id of ['owner','another']){
+   const setup=configuration({guild,user:{id}},key);
+   const opts=data(setup).find(c=>c.components?.[0].options).components[0].options;
+   assert.equal(opts.some(o=>o.value==='reform'),id==='owner');
+  }
   const ready=confirmation(key,guild,250);
   assert.ok(actions(ready).some(a=>a.startsWith('nstore:install:'+key+':')));
   assert.match(JSON.stringify(data(ready)),/0,00/);

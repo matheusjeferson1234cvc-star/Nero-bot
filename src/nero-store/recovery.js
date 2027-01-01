@@ -15,10 +15,19 @@ function ledger(root=process.env.DATA_DIR||path.resolve(__dirname,'../../data'),
   fs.renameSync(name+'.tmp',name);
  }
  async function settle(api,i,action,id){
-  save(id,i.user.id,action);
-  const result=await api(i,action,{id});
+  try{save(id,i.user.id,action);}catch{console.warn('[NERO] Falha de persistência',id);}
+  let result;
+  try{result=await api(i,action,{id});}
+  catch(e){
+   if(fs.existsSync(file(id))){
+    const record={instance,owner:i.user.id,action,retryAfter:Date.now()+60000};
+    fs.writeFileSync(file(id)+'.tmp',JSON.stringify(record),{mode:0o600});
+    fs.renameSync(file(id)+'.tmp',file(id));
+   }
+   throw e;
+  }
   if(result.status!==(action==='install_complete'?'completed':'failed'))throw Error('Situação divergente na carteira.');
-  fs.unlinkSync(file(id));
+  if(fs.existsSync(file(id)))fs.unlinkSync(file(id));
   return result;
  }
  async function recover(api,owner){
@@ -27,7 +36,7 @@ function ledger(root=process.env.DATA_DIR||path.resolve(__dirname,'../../data'),
    const id=name.slice(0,-5);
    try{
     const record=JSON.parse(fs.readFileSync(file(id),'utf8'));
-    if(record.instance===instance||record.owner!==owner||!['install_fail','install_complete'].includes(record.action))continue;
+    if((record.instance===instance&&!(record.retryAfter<=Date.now()))||record.owner!==owner||!['install_fail','install_complete'].includes(record.action))continue;
     const response=await api({user:{id:owner}},record.action,{id});
     if(['completed','failed'].includes(response.status))fs.unlinkSync(file(id));
    }catch{console.warn('[Nero Store] Reconciliação pendente',id);}

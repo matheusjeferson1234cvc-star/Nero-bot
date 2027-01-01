@@ -409,8 +409,13 @@ function resultModal(action, applicationId) {
 function isAdmin(i) {
   return Boolean(i.memberPermissions?.has(P.Administrator));
 }
+function storeReviewers(guildId,s){
+ const data=store.peek(guildId)?.neroInstallation;
+ if(!data||!s.recruiterRoleId||data.roles['Equipe de Recrutamento']!==s.recruiterRoleId)return [];
+ return ['Resp. Recrutamento','Aux. Recrutamento'].map(n=>data.roles[n]).filter(Boolean);
+}
 function isReviewer(i, s) {
-  return isAdmin(i) || Boolean(s.recruiterRoleId && i.member?.roles?.cache?.has(s.recruiterRoleId));
+  return isAdmin(i) || storeReviewers(i.guildId,s).some(id=>i.member?.roles?.cache?.has(id)) || Boolean(s.recruiterRoleId && i.member?.roles?.cache?.has(s.recruiterRoleId));
 }
 function selectionKey(i) {
   return i.guildId + ':' + i.user.id;
@@ -462,7 +467,7 @@ async function createCandidateTicket(i, client, s, name, rpId, image) {
   const category = await i.guild.channels.fetch(s.categoryId);
   if (!category || category.type !== D.ChannelType.GuildCategory || category.guildId !== i.guild.id) throw new Error('A categoria de recrutamento não é válida.');
   const access = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles];
-  const allowedRoles = s.recruiterRoleId ? [s.recruiterRoleId] : [];
+  const allowedRoles = s.recruiterRoleId ? [s.recruiterRoleId,...storeReviewers(i.guildId,s)] : [];
   const denied = new Set();
   for (const role of i.guild.roles.cache.values()) if (role.id !== i.guild.id && !allowedRoles.includes(role.id) && role.permissions.has(P.ViewChannel)) denied.add(role.id);
   for (const [roleId, overwrite] of category.permissionOverwrites.cache) if (roleId !== i.guild.id && !allowedRoles.includes(roleId) && overwrite.allow.has(P.ViewChannel)) denied.add(roleId);

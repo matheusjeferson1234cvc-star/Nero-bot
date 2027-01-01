@@ -831,7 +831,7 @@ async function handleChannelLock(i) {
 }
 async function syncGuild(guild){return syncGuildCommands(guild);}
 ready.register(client,async()=>{
- require('./nero-store').recover().catch(()=>console.warn('[Nero Store] Falha ao reconciliar a carteira.'));
+ require('./nero-store').recover(client).catch(()=>console.warn('[Nero Store] Falha ao reconciliar a carteira.'));
  console.log(`✅ Central de Ponto conectada como ${client.user.tag}`);let registered=true;for(const guild of require("./panel-rollout").orderedGuilds(client)){await serverBranding.syncGuildAvatar(client,guild).catch(err=>console.error(`[Avatar por servidor] ${guild.name}:`,err.message));if(!await syncGuild(guild))registered=false;await guard.scan(guild);await refreshAllPanels(guild);
  await require('./panel-rollout').rollout(guild).catch(e=>console.warn('[Nero painéis]',guild.id,e.message));
  }if(registered&&client.guilds.cache.size)await clearLegacyGlobalCommands(client);await autoCloseAll();});

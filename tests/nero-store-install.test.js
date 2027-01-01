@@ -43,40 +43,46 @@ for(const [key,def] of Object.entries(templates)){
   for(const [name,c] of Object.entries(r.byChannel))if(name.startsWith('log-')){
    const list=channels.get(c).permissionOverwrites;
    assert.ok(list.find(o=>o.id===guild.id).deny.includes(P.ViewChannel));
-   assert.deepEqual(list.filter(o=>o.id!==guild.members.me.id&&o.allow?.includes(P.ViewChannel)).map(o=>o.id),r.roleIds.slice(0,2));
+   const allowed=list.filter(o=>o.id!==guild.members.me.id&&o.allow?.includes(P.ViewChannel)).map(o=>def.roles[r.roleIds.indexOf(o.id)]);
+   for(const leader of def.leaders)assert.ok(allowed.includes(leader));
+   if(name==='log-geral')assert.deepEqual(allowed,def.leaders);
+   for(const label of allowed)assert.ok(def.leaders.includes(label)||/^(Resp|Aux|Equipe|Instrutor|Sup|Moderador)/.test(label),label);
    assert.ok(list[1].deny.includes(P.SendMessages));
   }
  });
  test(key+' • painéis públicos permitem interação e bloqueiam tópicos',async()=>{
   const {channels,result}=await create();
-  for(const name of ['registro','atendimento','avisos']){
+  for(const name of ['bem-vindo','saída','boosts','convites']){
    const all=channels.get(result.byChannel[name]).permissionOverwrites[0];
    assert.ok(all.allow.includes(P.UseApplicationCommands));assert.ok(all.deny.includes(P.CreatePublicThreads));
   }
  });
  test(key+' • seleção e isolamento dos candidatos',async()=>{
   const {channels,result:r}=await create();
-  if(key==='comunidade'){assert.ok(!r.byChannel.entrevista&&!r.byChannel.recrutamento);return;}
+  if(['comunidade','familia'].includes(key)){assert.ok(!r.byChannel.entrevista&&!r.byChannel.recrutamento);return;}
   const rules=k=>channels.get(r.byChannel[k]).permissionOverwrites;
   assert.ok(rules('entrevista')[0].allow.includes(P.ViewChannel));
   assert.ok(rules('entrevista')[0].deny.includes(P.Connect));
-  assert.ok(rules('espera').find(o=>o.id===r.roleIds.at(-1)).allow.includes(P.Connect));
-  assert.ok(!rules('chat').some(o=>o.id===r.roleIds.at(-1)));
-  assert.ok(rules('entrevista').find(o=>o.id===r.roleIds[def.roles.indexOf('Recrutador')]).allow.includes(P.MoveMembers));
+  assert.ok(rules('espera').find(o=>o.id===r.roleIds[def.roles.indexOf('Aguardando Entrevista')]).allow.includes(P.Connect));
+  assert.ok(!rules('chat').some(o=>o.id===r.roleIds[def.roles.indexOf('Aguardando Entrevista')]));
+  assert.ok(rules('entrevista').find(o=>o.id===r.roleIds[def.roles.indexOf('Equipe de Recrutamento')]).allow.includes(P.MoveMembers));
  });
  test(key+' • publicação, permissões de revisão e contrato do site',async()=>{
   const {guild,result:r,messages}=await create();
   let goals=false;
   const g=await configure(guild,key,r,id(),{notify:g=>g,publishGoals:async()=>{goals=true;}});
   const cfg=snapshot(g);require('../src/bot-config-schema').normalize(g.settings);
-  assert.equal(cfg.support.categoryId,r.byCategory.staff);
+  if(def.family)assert.equal(cfg.support,undefined);
+  else assert.equal(cfg.support.categoryId,r.byCategory.tickets);
+  if(def.community)assert.equal(cfg.registration,undefined);else
   assert.ok(!cfg.registration.reviewerRoleIds.includes(cfg.registration.approvedRoleIds[0]));
   assert.equal(goals,['familia','fac-coop'].includes(key));
   assert.equal(g.settings.auditChannelId,r.byChannel['log-geral']);
   assert.equal(g.settings.welcome.join.channelId,r.byChannel['bem-vindo']);
   if(def.extra.includes('bate-ponto'))assert.equal(g.settings.panel.published.channelId,r.byChannel['bate-ponto']);
   for(const name of ['atendimento','registro','recrutamento','academia','reuniões','hierarquia','justificativas','metas','boletins','bate-ponto']){
-   if(r.byChannel[name])assert.ok(messages.has(r.byChannel[name]),name);
+   if(name==='academia')assert.ok(!messages.has(r.byChannel[name]));
+   else if(r.byChannel[name])assert.ok(messages.has(r.byChannel[name]),name);
   }
  });
  test(key+' • interrupção preserva inventário parcial',async()=>{

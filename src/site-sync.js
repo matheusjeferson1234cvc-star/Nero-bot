@@ -47,16 +47,20 @@ async function post(data){
  const res=await fetch(apiBase(url)+'/api/bot-sync',{method:'POST',headers:{'Content-Type':'application/json','X-Bot-Secret':secret},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
  const body=await res.text();
  if(!res.ok)throw Error('API bot-sync HTTP '+res.status+': '+body.slice(0,180));
- if(body){let result;try{result=JSON.parse(body)}catch{throw Error('API bot-sync retornou uma resposta inválida.')}if(result?.ok===false)throw Error(result.error||'A API recusou a sincronização.');}
+ let result={};if(body){try{result=JSON.parse(body)}catch{throw Error('API bot-sync retornou uma resposta inválida.')}if(result?.ok===false)throw Error(result.error||'A API recusou a sincronização.');}
+ return result;
 }
 async function pushGuildSettings(guild){
  const g=store.get(guild.id),shifts=g.settings.shifts;
- await post({type:'bot-settings',guildId:guild.id,configRevision:g.siteConfigRevision??0,
+ const verifyStore=!!g.neroInstallation?.syncPending;
+ const result=await post({type:'bot-settings',...(verifyStore?{verifyStore:true}:{}),guildId:guild.id,configRevision:g.siteConfigRevision??0,
   shiftRoles:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],v.roleIds])),
   shiftHours:Object.fromEntries(Object.entries(shifts).map(([k,v])=>[keys[k],[v.start,v.end]])),
   pointMode:g.settings.pointMode,
   fullConfig:{...g.settings,modules:siteModuleConfig.snapshot(g)}
  });
+ if(verifyStore&&result?.verified){g.neroInstallation.syncPending=false;store.save();}
+ return result;
 }
 
 const recruitmentTimers=new Map();

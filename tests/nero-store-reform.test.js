@@ -25,7 +25,7 @@ function mock({failCreate=false,failDelete=false}={}){
 }
 test('todos os modelos têm categorias separadas, recepção pública e auditoria privada; PRF não tem metas',()=>{
  for(const key of Object.keys(templates)){
-  const cats=layout(key);assert.equal(cats.length,key==='comunidade'?5:6);assert.equal(cats.some(c=>c.id==='selection'),key!=='comunidade');
+  const cats=layout(key);assert.equal(cats.length,({'fac-coop':12,familia:7,comunidade:8})[key]??15);assert.equal(cats.some(c=>c.id==='selection'),!['familia','comunidade'].includes(key));
   assert.equal(cats[0].access,'public');assert.equal(cats.find(c=>c.id==='audit').access,'leaders');
   assert.equal(new Set(cats.flatMap(c=>c.channels.map(ch=>ch.id))).size,cats.flatMap(c=>c.channels).length);
  }
@@ -36,8 +36,8 @@ test('todos os modelos têm categorias separadas, recepção pública e auditori
  assert.ok(audit.find(x=>x.id===G).deny.includes(P.ViewChannel));
  assert.ok(!audit.some(x=>(x.allow||[]).includes(P.Administrator)));
  const registration=overwrites(guild,def,rs,'registration');
- assert.ok(registration.some(x=>x.id==='r'+def.roles.indexOf('Responsável Registro')));
- assert.ok(!registration.some(x=>x.id==='r'+def.roles.indexOf('Recrutador')));
+ assert.ok(registration.some(x=>x.id==='r'+def.roles.indexOf('Resp. Registro')));
+ assert.ok(!registration.some(x=>x.id==='r'+def.roles.indexOf('Resp. Recrutamento')));
 });
 test('prévia é do dono, preserva cargos do Nero, integrações, hierarquia e categoria de regras',async()=>{
  const {guild}=mock();await assert.rejects(R.preview(guild,'outro'),/dono real/);
@@ -137,7 +137,8 @@ test('BOPE no celular • somente o dono revisa e confirma sem teclado, sem cobr
  guild.ownerId='outro';
  assert.ok(!(await click('nstore:model')).includes('nstore:reform:bope'));
  guild.ownerId=O;
- assert.ok((await click('nstore:model')).includes('nstore:reform:bope'));
+ assert.ok((await click('nstore:model')).includes('nstore:configure:bope'));
+ assert.ok((await click('nstore:configure:bope')).includes('nstore:verify:review:bope'));
  assert.ok((await click('nstore:details:bope')).includes('nstore:preview:bope'));
  channels.set('conflict',{type:T.GuildCategory,name:layout('bope')[0].name});
  const blocked=await click('nstore:review:bope');
@@ -151,7 +152,7 @@ test('BOPE no celular • somente o dono revisa e confirma sem teclado, sem cobr
  assert.ok(final&&final.length<=100);
  assert.deepEqual(calls,['balance']);assert.deepEqual(events,[]);
  await click(final);
- assert.deepEqual(calls,['balance','install_begin','structure','modules','install_complete']);
+ assert.deepEqual(calls,['balance','install_begin','structure','modules','install_complete','balance']);
  assert.ok(events.includes('delete-channel:old-text'));
  assert.ok(events.some(v=>v.startsWith('post:')));
  assert.ok(channels.has('rules'));

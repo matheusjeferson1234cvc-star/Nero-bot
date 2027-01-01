@@ -7,12 +7,12 @@ test('Nero Pay limita acesso ao proprietário administrador em teste',()=>{
  assert.ok(store.authorized(i,c));assert.ok(!store.authorized(i,{...c,testMode:false}));assert.ok(!store.authorized({...i,user:{id:'other'}},c));assert.ok(!store.authorized({...i,memberPermissions:new D.PermissionsBitField(0n)},c));
 });
 test('valores de recarga e identificadores são estáveis',()=>{
- for(const [v,n] of [['10',1000],['10,10',1010],['10000',1000000],['9,99',null],['10001',null],['10.123',null],['1e3',null]])assert.equal(store.amount(v),n);
+ for(const [v,n] of [['10',1000],['10,10',1010],['10000',1000000],['9,99',999],['2,49',null],['2,50',250],['2.51',251],['10001',null],['10.123',null],['1e3',null]])assert.equal(store.amount(v),n);
  assert.equal(store.uuidFrom('interaction'),store.uuidFrom('interaction'));assert.notEqual(store.uuidFrom('interaction'),store.uuidFrom('other'));
 });
 test('oito modelos, PRF sem metas, carteira V2',()=>{
  assert.equal(Object.keys(templates).length,8);assert.ok(!templates.prf.extra.includes('metas'));assert.ok(templates.familia.extra.includes('metas'));
- for(const key of Object.keys(templates)){assert.equal(new Set(channelNames(key)).size,channelNames(key).length);}
+ for(const d of Object.values(templates))for(const g of d.groups)assert.equal(new Set(g.channels.map(c=>c.name)).size,g.channels.length);
  const p=store.home(10000000000);assert.ok(p.flags&D.MessageFlags.IsComponentsV2);assert.ok(p.flags&D.MessageFlags.Ephemeral);assert.doesNotThrow(()=>p.components[0].toJSON());
 });
 test('instalador bloqueia operações se faltar permissão',async()=>{
