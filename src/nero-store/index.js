@@ -3,7 +3,9 @@ const D=require('discord.js');
 const crypto=require('node:crypto');
 const {templates,missing,install,channelNames}=require('./templates');
 const {Ephemeral,IsComponentsV2}=D.MessageFlags;
-const config=()=>({enabled:process.env.NERO_STORE_ENABLED==='true',testMode:process.env.NERO_STORE_TEST_MODE!=='false',owner:String(process.env.NERO_STORE_OWNER_ID||process.env.BOT_OWNER_DISCORD_ID||'').trim(),secret:String(process.env.NERO_STORE_INTERNAL_SECRET||process.env.BOT_SYNC_SECRET||'').trim(),url:String(process.env.NERO_STORE_PUBLIC_URL||process.env.NERO_BOT_API||process.env.CENTRAL_API_URL||'https://nero.discloud.dev').trim().replace(/\/+$/,'').replace(/\/api$/i,'')});
+// A homologação é o modo padrão, mas a pausa explícita continua funcionando.
+const testFlag=value=>['','true','1','yes','on'].includes(String(value??'').trim().toLowerCase());
+const config=(env=process.env)=>({enabled:testFlag(env.NERO_STORE_ENABLED),testMode:testFlag(env.NERO_STORE_TEST_MODE),owner:String(env.NERO_STORE_OWNER_ID||env.BOT_OWNER_DISCORD_ID||'').trim(),secret:String(env.NERO_STORE_INTERNAL_SECRET||env.BOT_SYNC_SECRET||'').trim(),url:String(env.NERO_STORE_PUBLIC_URL||env.NERO_BOT_API||env.CENTRAL_API_URL||'https://nero.discloud.dev').trim().replace(/\/+$/,'').replace(/\/api$/i,'')});
 const command=new D.SlashCommandBuilder().setName('nero-store').setDescription('Nero Pay • carteira e loja de modelos de servidores').addBooleanOption(o=>o.setName('publicar').setDescription('Publicar o painel da loja neste canal'));
 const money=n=>(Number(n)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const uuidFrom=s=>{const h=crypto.createHash('sha256').update(String(s)).digest('hex');return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-a'+h.slice(17,20)+'-'+h.slice(20,32)};

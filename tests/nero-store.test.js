@@ -30,3 +30,14 @@ test('comando é registrado com a loja desativada e informa as variáveis penden
  assert.match(store.accessMessage(i,{owner,enabled:true,testMode:true,secret:''}),/NERO_STORE_INTERNAL_SECRET/);
  assert.equal(store.accessMessage(i,{owner,enabled:true,testMode:true,secret:'secret'}),null);
 });
+
+test('homologação não exige flag redundante e respeita a pausa explícita',()=>{
+ const owner='123456789012345678',env={NERO_STORE_OWNER_ID:owner,NERO_STORE_INTERNAL_SECRET:'secret'};
+ const i={user:{id:owner},memberPermissions:new D.PermissionsBitField(D.PermissionFlagsBits.Administrator)};
+ assert.equal(store.accessMessage(i,store.config(env)),null);
+ for(const flag of ['false','0','off','false ' ,'desconhecido']){
+  assert.match(store.accessMessage(i,store.config({...env,NERO_STORE_ENABLED:flag})),/NERO_STORE_ENABLED=true/);
+  assert.match(store.accessMessage(i,store.config({...env,NERO_STORE_TEST_MODE:flag})),/NERO_STORE_TEST_MODE=true/);
+ }
+ assert.match(store.accessMessage(i,store.config({})),/NERO_STORE_OWNER_ID/);
+});
